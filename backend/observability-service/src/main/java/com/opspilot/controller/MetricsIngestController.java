@@ -14,7 +14,7 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 
 @RestController
-@RequestMapping("/api/v1/ingest")
+@RequestMapping({"/api/v1/ingest", "/api/ingest"})
 public class MetricsIngestController {
 
     @Autowired

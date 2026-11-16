@@ -46,4 +46,24 @@ class GitHubWebhookAuthTest {
                         .contentType(MediaType.APPLICATION_JSON).content(BODY))
                 .andExpect(status().isUnauthorized());
     }
+
+    @Test
+    void gitlabIsDisabledWhenNoSecretIsConfigured() throws Exception {
+        ReflectionTestUtils.setField(controller, "gitlabWebhookSecret", "");
+
+        mvc.perform(post("/api/webhooks/gitlab").contentType(MediaType.APPLICATION_JSON).content(BODY))
+                .andExpect(status().isServiceUnavailable());
+    }
+
+    @Test
+    void gitlabRejectsUnsignedAndWronglySignedDeliveries() throws Exception {
+        ReflectionTestUtils.setField(controller, "gitlabWebhookSecret", "webhook-secret");
+
+        mvc.perform(post("/api/webhooks/gitlab").contentType(MediaType.APPLICATION_JSON).content(BODY))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/webhooks/gitlab")
+                        .header("X-Gitlab-Token", "not-the-secret")
+                        .contentType(MediaType.APPLICATION_JSON).content(BODY))
+                .andExpect(status().isUnauthorized());
+    }
 }

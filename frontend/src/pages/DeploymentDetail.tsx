@@ -1,12 +1,12 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { SidebarLayout } from '../components/SidebarLayout';
-import { api, type Deployment, type LogEntry } from '../services/api';
+import { api, type Deployment, type LogEntry, type AiDiagnosisResponse } from '../services/api';
 import { Badge } from '../components/Badge';
 import { Button } from '../components/Button';
 import { Card } from '../components/Card';
 import { Timeline } from '../components/Timeline';
-import { ArrowLeft, RefreshCw, Terminal, Clock, Building2, ExternalLink, GitBranch, User } from 'lucide-react';
+import { ArrowLeft, RefreshCw, Terminal, Clock, Building2, ExternalLink, GitBranch, User, Sparkles, AlertTriangle, ShieldCheck, CheckCircle2, Cpu } from 'lucide-react';
 import { DEPLOYMENT_SOURCE_LABEL, deployedBy, deploymentStatusVariant } from '../lib/deployments';
 
 /** While GitHub is still reporting progress, refresh on this interval; finished deployments don't change. */
@@ -19,6 +19,27 @@ export const DeploymentDetail: React.FC = () => {
   const [logs, setLogs] = useState<LogEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [diagnosing, setDiagnosing] = useState(false);
+  const [diagnosis, setDiagnosis] = useState<AiDiagnosisResponse | null>(null);
+  const [diagnosisError, setDiagnosisError] = useState<string | null>(null);
+
+  const handleRunAiDiagnosis = async () => {
+    if (!id) return;
+    setDiagnosing(true);
+    setDiagnosisError(null);
+    try {
+      const res = await api.queryAiAssistant({
+        deploymentId: Number(id),
+        prompt: `Diagnose deployment #${id}`
+      });
+      setDiagnosis(res);
+    } catch (err: unknown) {
+      console.error('Failed to run AI diagnosis', err);
+      setDiagnosisError(err instanceof Error ? err.message : 'AI diagnosis request failed');
+    } finally {
+      setDiagnosing(false);
+    }
+  };
 
   const fetchDetail = useCallback(async (isRefresh = false) => {
     if (!id) return;
@@ -92,6 +113,14 @@ export const DeploymentDetail: React.FC = () => {
             </div>
           </div>
           <div className="flex items-center gap-3">
+            <Button
+              variant="primary"
+              onClick={handleRunAiDiagnosis}
+              isLoading={diagnosing}
+              className="bg-violet-600 hover:bg-violet-700 text-white border-none shadow-lg shadow-violet-900/20"
+            >
+              <Sparkles className="w-4 h-4 mr-2" /> Run AI Diagnosis
+            </Button>
             {deployment.url && (
               <a href={deployment.url} target="_blank" rel="noreferrer"
                  className="inline-flex items-center rounded-lg border border-op-border px-4 py-2 text-sm font-semibold text-op-fg hover:bg-op-raised">
@@ -103,6 +132,94 @@ export const DeploymentDetail: React.FC = () => {
             </Button>
           </div>
         </div>
+
+        {/* Sovereign AI Diagnosis Card */}
+        {diagnosing && (
+          <Card className="border border-violet-500/40 bg-violet-950/20 animate-pulse p-6">
+            <div className="flex items-center gap-3 text-violet-400">
+              <Sparkles className="w-5 h-5 animate-spin" />
+              <div className="space-y-1">
+                <h4 className="text-sm font-semibold text-op-fg">OpsPilot Sovereign AI Engine Running</h4>
+                <p className="text-xs text-op-muted">
+                  Correlating telemetry within ±10 minutes of deployment #{deployment.id} and executing local diagnostic inference...
+                </p>
+              </div>
+            </div>
+          </Card>
+        )}
+
+        {diagnosis && (
+          <Card className="border border-violet-500/30 bg-op-surface relative overflow-hidden shadow-2xl p-6 space-y-5 animate-fade-in-up">
+            <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-violet-500 via-sky-400 to-violet-600" />
+            
+            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+              <div className="flex items-center gap-3">
+                <div className="p-2 rounded-lg bg-violet-500/10 border border-violet-500/30 text-violet-400">
+                  <Sparkles className="w-5 h-5" />
+                </div>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <h3 className="text-base font-bold text-op-fg">Sovereign AIOps Root-Cause Diagnosis</h3>
+                    <Badge variant="info" className="bg-violet-950/60 text-violet-300 border-violet-700/50">
+                      {diagnosis.engineModel || 'OpsPilot-AIOps-v1'}
+                    </Badge>
+                  </div>
+                  <p className="text-xs text-op-muted mt-0.5">
+                    Private on-premise inference · Zero data exfiltration
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                {diagnosis.inferenceLatencyMs ? (
+                  <span className="text-xs font-mono text-op-subtle px-2 py-1 bg-op-raised rounded border border-op-border flex items-center gap-1">
+                    <Cpu className="w-3 h-3 text-op-accent" /> {diagnosis.inferenceLatencyMs}ms
+                  </span>
+                ) : null}
+                <Badge variant={diagnosis.confidence.toLowerCase().includes('high') ? 'success' : 'warning'}>
+                  {diagnosis.confidence}
+                </Badge>
+              </div>
+            </div>
+
+            <div className="p-4 rounded-xl bg-violet-950/30 border border-violet-500/30 space-y-1">
+              <span className="text-xs font-bold uppercase tracking-wider text-violet-400 flex items-center gap-1.5">
+                <AlertTriangle className="w-3.5 h-3.5" /> Identified Root Cause
+              </span>
+              <p className="text-sm font-semibold text-op-fg leading-relaxed">
+                {diagnosis.rootCause}
+              </p>
+            </div>
+
+            <div className="space-y-1.5">
+              <span className="text-xs font-bold text-op-muted uppercase tracking-wider">
+                Impact & Telemetry Summary
+              </span>
+              <p className="text-sm text-op-fg/90 leading-relaxed bg-op-raised/40 p-3 rounded-lg border border-op-border/50">
+                {diagnosis.summary}
+              </p>
+            </div>
+
+            <div className="space-y-2">
+              <span className="text-xs font-bold text-op-muted uppercase tracking-wider flex items-center gap-1.5">
+                <ShieldCheck className="w-3.5 h-3.5 text-op-accent" /> Prescriptive Remediation Plan
+              </span>
+              <div className="grid grid-cols-1 gap-2">
+                {diagnosis.suggestedRemediation.split('\n').filter(Boolean).map((step, idx) => (
+                  <div key={idx} className="flex items-start gap-3 p-3 rounded-lg bg-op-raised/60 border border-op-border text-sm">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                    <span className="text-op-fg font-mono text-xs leading-relaxed">{step}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </Card>
+        )}
+
+        {diagnosisError && (
+          <Card className="border border-rose-500/40 bg-rose-950/20 text-rose-300 text-sm p-4">
+            Failed to run AI diagnosis: {diagnosisError}
+          </Card>
+        )}
 
         {deployment.source === 'SIMULATED' && (
           <Card className="border border-amber-200 bg-amber-50 text-sm text-amber-800">

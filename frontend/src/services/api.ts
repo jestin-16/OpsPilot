@@ -530,6 +530,8 @@ export interface AiDiagnosisResponse {
   correlatedDeploymentId: number | null;
   correlatedDeploymentVersion: string | null;
   correlatedLogs: LogEntry[];
+  engineModel?: string;
+  inferenceLatencyMs?: number;
 }
 
 export interface IntegrationSettings {

@@ -43,10 +43,14 @@ playwright-report/
 blob-report/
 playwright/.cache/
 
-# Python caches
+# Python caches & virtual environments
 __pycache__/
 *.pyc
 .pytest_cache/
+.venv/
+*/.venv/
+ai-service/.venv/
+ai-service/models/
 
 backup-*.sql
 sample-apps/

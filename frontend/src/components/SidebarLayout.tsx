@@ -29,6 +29,7 @@ import {
   ChevronRight,
 } from 'lucide-react';
 import { OpsPilotLogo } from './OpsPilotLogo';
+import { AiCopilotDrawer } from './AiCopilotDrawer';
 import '../styles/dashboard.css';
 import { canAccessRole } from '../utils/roles';
 import { useProject } from '../context/ProjectContext';
@@ -378,6 +379,7 @@ export const SidebarLayout: React.FC<{ children: React.ReactNode }> = ({ childre
           <div className="dashboard-page">{children}</div>
         </div>
       </main>
+      <AiCopilotDrawer />
     </div>
   );
 };

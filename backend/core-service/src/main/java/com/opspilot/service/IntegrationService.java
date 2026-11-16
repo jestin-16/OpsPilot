@@ -128,7 +128,15 @@ public class IntegrationService {
     /** Containers, namespaces, pods ... for the UI pickers. */
     public java.util.List<java.util.Map<String, Object>> discoverResources(Long projectId, Long integrationId, String kind, User currentUser) {
         Integration integration = loadAuthorized(projectId, integrationId, currentUser, "browse");
-        return connectorRegistry.require(integration.getProvider()).discoverResources(toConnectorConfig(integration), kind);
+        if (connectorRegistry != null && connectorRegistry.supports(integration.getProvider())) {
+            return connectorRegistry.require(integration.getProvider()).discoverResources(toConnectorConfig(integration), kind);
+        }
+        if (providerRegistry != null) {
+            return providerRegistry.getAdapter(integration.getProvider())
+                    .map(a -> a.discoverResources(integration))
+                    .orElse(java.util.List.of());
+        }
+        return java.util.List.of();
     }
 
     public ConnectorConfig toConnectorConfig(Integration integration) {

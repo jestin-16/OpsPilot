@@ -34,7 +34,14 @@ public class SourceWebhookService {
     public PipelineSource resolveSource(String providerSegment, Long sourceId) {
         PipelineSource source = sourceRepository.findById(sourceId)
                 .orElseThrow(() -> new ResourceNotFoundException("Unknown pipeline source"));
-        String expected = PipelineSource.GITHUB_ACTIONS.equals(source.getProvider()) ? "github" : "jenkins";
+        String expected;
+        if (PipelineSource.GITHUB_ACTIONS.equals(source.getProvider())) {
+            expected = "github";
+        } else if (PipelineSource.GITLAB_CI.equals(source.getProvider()) || "GITLAB".equalsIgnoreCase(source.getProvider())) {
+            expected = "gitlab";
+        } else {
+            expected = "jenkins";
+        }
         if (!expected.equalsIgnoreCase(providerSegment)) {
             throw new ResourceNotFoundException("Unknown pipeline source");
         }
@@ -138,6 +145,67 @@ public class SourceWebhookService {
         }
 
         response.put("message", "Jenkins build tracked successfully");
+        response.put("runId", run.getRunId());
+        response.put("status", run.getStatus());
+        return response;
+    }
+
+    public Map<String, Object> handleGitlab(PipelineSource source, String event, String token, byte[] rawBody) {
+        if (token == null || !constantTimeEquals(source.getWebhookSecret(), token)) {
+            throw new UnauthorizedException("Invalid token");
+        }
+        Map<String, Object> payload = parse(rawBody);
+        Map<String, Object> response = new HashMap<>();
+
+        String objectKind = str(payload.get("object_kind"), "");
+        if (!"pipeline".equalsIgnoreCase(objectKind) && !"push".equalsIgnoreCase(objectKind)) {
+            response.put("message", "Event ignored: " + objectKind);
+            return response;
+        }
+
+        String branch = "main";
+        String sha = "";
+        String message = "GitLab " + objectKind;
+        String author = "GitLab";
+        String finalStatus = "IN_PROGRESS";
+        String externalId = null;
+
+        if ("pipeline".equalsIgnoreCase(objectKind) && payload.get("object_attributes") instanceof Map<?, ?> attrs) {
+            branch = str(attrs.get("ref"), branch);
+            sha = str(attrs.get("sha"), sha);
+            externalId = attrs.get("id") != null ? attrs.get("id").toString() : null;
+            String status = str(attrs.get("status"), "running");
+            if ("success".equalsIgnoreCase(status)) {
+                finalStatus = "SUCCESS";
+            } else if ("failed".equalsIgnoreCase(status) || "canceled".equalsIgnoreCase(status)) {
+                finalStatus = "FAILED";
+            }
+        } else if ("push".equalsIgnoreCase(objectKind)) {
+            String ref = str(payload.get("ref"), "refs/heads/main");
+            branch = ref.replace("refs/heads/", "");
+            sha = str(payload.get("checkout_sha"), str(payload.get("after"), ""));
+            author = str(payload.get("user_name"), author);
+            finalStatus = "SUCCESS";
+        }
+
+        if (payload.get("commit") instanceof Map<?, ?> commit) {
+            message = str(commit.get("message"), message);
+            if (commit.get("author") instanceof Map<?, ?> a) {
+                author = str(a.get("name"), author);
+            }
+        }
+
+        String repoUrl = source.getBaseUrl() != null && !source.getBaseUrl().isBlank() ? source.getBaseUrl() : "https://gitlab.com";
+        if (payload.get("project") instanceof Map<?, ?> proj && proj.get("web_url") != null) {
+            repoUrl = proj.get("web_url").toString();
+        }
+
+        String logs = externalId != null ? repoUrl + "/-/pipelines/" + externalId : "No pipeline URL provided";
+
+        PipelineRunEntity run = ciCdService.trackSourceRun(source, "gitlab_" + objectKind, branch, sha, message, author,
+                finalStatus, logs, null, externalId, repoUrl);
+
+        response.put("message", "GitLab " + objectKind + " tracked successfully");
         response.put("runId", run.getRunId());
         response.put("status", run.getStatus());
         return response;

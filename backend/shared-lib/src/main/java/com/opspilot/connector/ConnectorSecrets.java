@@ -12,7 +12,9 @@ public final class ConnectorSecrets {
 
     /** Setting names that are always treated as secrets, whichever field the client sent them in. */
     public static final Set<String> SECRET_KEYS = Set.of(
-            "token", "apiToken", "username", "password", "caCert", "webhookSecret", "secret", "kubeconfig", "accessKey", "secretKey");
+            "token", "apiToken", "username", "password", "caCert", "webhookSecret", "secret",
+            "kubeconfig", "accessKey", "secretKey", "webhookUrl", "routingKey", "privateKey", "fingerprint", "tenantId", "userId",
+            "apiKey", "appKey");
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
@@ -20,7 +22,7 @@ public final class ConnectorSecrets {
     }
 
     public static boolean isSecret(String key) {
-        return SECRET_KEYS.contains(key) || key.toLowerCase().matches(".*(token|secret|password|passwd|apikey|credential).*");
+        return SECRET_KEYS.contains(key) || key.toLowerCase().matches(".*(token|secret|password|passwd|apikey|credential|routingkey|webhookurl|privatekey).*");
     }
 
     /** Result of splitting a client payload. */

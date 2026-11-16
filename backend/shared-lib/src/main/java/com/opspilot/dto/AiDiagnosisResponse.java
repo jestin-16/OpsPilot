@@ -13,10 +13,16 @@ public class AiDiagnosisResponse {
     private Long correlatedDeploymentId;
     private String correlatedDeploymentVersion;
     private List<LogEntity> correlatedLogs;
+    private String engineModel;
+    private Integer inferenceLatencyMs;
 
     public AiDiagnosisResponse() {}
 
     public AiDiagnosisResponse(String query, String rootCause, String confidence, String summary, String suggestedRemediation, Long correlatedDeploymentId, String correlatedDeploymentVersion, List<LogEntity> correlatedLogs) {
+        this(query, rootCause, confidence, summary, suggestedRemediation, correlatedDeploymentId, correlatedDeploymentVersion, correlatedLogs, "OpsPilot-RuleBased-Fallback", 0);
+    }
+
+    public AiDiagnosisResponse(String query, String rootCause, String confidence, String summary, String suggestedRemediation, Long correlatedDeploymentId, String correlatedDeploymentVersion, List<LogEntity> correlatedLogs, String engineModel, Integer inferenceLatencyMs) {
         this.query = query;
         this.rootCause = rootCause;
         this.confidence = confidence;
@@ -25,6 +31,8 @@ public class AiDiagnosisResponse {
         this.correlatedDeploymentId = correlatedDeploymentId;
         this.correlatedDeploymentVersion = correlatedDeploymentVersion;
         this.correlatedLogs = correlatedLogs;
+        this.engineModel = engineModel;
+        this.inferenceLatencyMs = inferenceLatencyMs;
     }
 
     public String getQuery() {
@@ -89,5 +97,21 @@ public class AiDiagnosisResponse {
 
     public void setCorrelatedLogs(List<LogEntity> correlatedLogs) {
         this.correlatedLogs = correlatedLogs;
+    }
+
+    public String getEngineModel() {
+        return engineModel;
+    }
+
+    public void setEngineModel(String engineModel) {
+        this.engineModel = engineModel;
+    }
+
+    public Integer getInferenceLatencyMs() {
+        return inferenceLatencyMs;
+    }
+
+    public void setInferenceLatencyMs(Integer inferenceLatencyMs) {
+        this.inferenceLatencyMs = inferenceLatencyMs;
     }
 }

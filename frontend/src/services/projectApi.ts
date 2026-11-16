@@ -1,6 +1,20 @@
 import { axiosInstance, type PagedResponse, type Project } from './api';
 
-export type IntegrationType = 'DOCKER' | 'KUBERNETES' | 'GITHUB' | 'CICD' | 'APP_LOGS';
+export type IntegrationType =
+  | 'DOCKER'
+  | 'KUBERNETES'
+  | 'GITHUB'
+  | 'CICD'
+  | 'APP_LOGS'
+  | 'AWS'
+  | 'VERCEL'
+  | 'ORACLE_CLOUD'
+  | 'SLACK'
+  | 'DISCORD'
+  | 'PAGERDUTY'
+  | 'GITLAB'
+  | 'DATADOG'
+  | 'GRAFANA';
 export type IntegrationStatus = 'CONNECTING' | 'CONNECTED' | 'DEGRADED' | 'DISCONNECTED' | 'ERROR';
 export type Environment = 'dev' | 'staging' | 'prod';
 

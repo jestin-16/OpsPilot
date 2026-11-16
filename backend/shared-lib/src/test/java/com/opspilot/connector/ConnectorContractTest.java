@@ -2,9 +2,15 @@ package com.opspilot.connector;
 
 import com.opspilot.connector.impl.AppLogsConnector;
 import com.opspilot.connector.impl.CicdConnector;
+import com.opspilot.connector.impl.DatadogConnector;
+import com.opspilot.connector.impl.DiscordConnector;
 import com.opspilot.connector.impl.DockerConnector;
 import com.opspilot.connector.impl.GitConnector;
+import com.opspilot.connector.impl.GitLabConnector;
+import com.opspilot.connector.impl.GrafanaConnector;
 import com.opspilot.connector.impl.KubernetesConnector;
+import com.opspilot.connector.impl.PagerDutyConnector;
+import com.opspilot.connector.impl.SlackConnector;
 import com.opspilot.enums.ProviderType;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -21,7 +27,19 @@ import static org.junit.jupiter.api.Assertions.*;
 public class ConnectorContractTest {
 
     static Stream<IntegrationConnector> connectors() {
-        return Stream.of(new DockerConnector(), new KubernetesConnector(), new GitConnector(), new CicdConnector(), new AppLogsConnector());
+        return Stream.of(
+                new DockerConnector(),
+                new KubernetesConnector(),
+                new GitConnector(),
+                new CicdConnector(),
+                new AppLogsConnector(),
+                new SlackConnector(),
+                new DiscordConnector(),
+                new PagerDutyConnector(),
+                new GitLabConnector(),
+                new DatadogConnector(),
+                new GrafanaConnector()
+        );
     }
 
     private static ConnectorConfig empty(IntegrationConnector c) {
@@ -72,7 +90,11 @@ public class ConnectorContractTest {
     void everyConnectorHasADistinctProviderType() {
         List<ProviderType> types = connectors().map(IntegrationConnector::type).toList();
         assertEquals(types.size(), types.stream().distinct().count());
-        assertTrue(types.containsAll(List.of(ProviderType.DOCKER, ProviderType.KUBERNETES, ProviderType.GITHUB, ProviderType.CICD, ProviderType.APP_LOGS)));
+        assertTrue(types.containsAll(List.of(
+                ProviderType.DOCKER, ProviderType.KUBERNETES, ProviderType.GITHUB, ProviderType.CICD, ProviderType.APP_LOGS,
+                ProviderType.SLACK, ProviderType.DISCORD, ProviderType.PAGERDUTY, ProviderType.GITLAB,
+                ProviderType.DATADOG, ProviderType.GRAFANA
+        )));
     }
 
     @Test

@@ -80,6 +80,8 @@ services:
         condition: service_healthy
       loki:
         condition: service_started
+      ai-service:
+        condition: service_started
     volumes:
       - ~/.kube:/home/opspilot/.kube:ro
     extra_hosts:
@@ -103,6 +105,23 @@ services:
       - OPSPILOT_INGEST_RATE_LIMIT_CAPACITY=2
       - OPSPILOT_INGEST_RATE_LIMIT_REFILL_TOKENS=2
       - OPSPILOT_PUBLIC_URL=${OPSPILOT_PUBLIC_URL:-https://opspilot.jestin16.dev}
+      - OPSPILOT_AI_SERVICE_URL=${OPSPILOT_AI_SERVICE_URL:-http://ai-service:8086}
+
+  ai-service:
+    image: opspilot-ai-service:latest
+    build:
+      context: ./ai-service
+      dockerfile: Dockerfile
+    container_name: opspilot-ai-service
+    ports:
+      - "127.0.0.1:8086:8086"
+    restart: unless-stopped
+    volumes:
+      - ./ai-service/data:/app/data
+      - ./ai-service/models:/app/models
+    environment:
+      - PORT=8086
+      - PYTHONUNBUFFERED=1
 
   log-watcher-service:
     image: opspilot-log-watcher-service:latest

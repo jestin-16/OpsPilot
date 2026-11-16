@@ -59,6 +59,10 @@ ingest:
   max-lines: ${INGEST_MAX_LINES:50000}
   stale-after: ${INGEST_STALE_AFTER:5m}
 
+opspilot:
+  ai:
+    service-url: ${OPSPILOT_AI_SERVICE_URL:http://localhost:8086}
+
 
 management:
   endpoints:

@@ -1,5 +1,7 @@
 package com.opspilot.service;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.opspilot.dto.AiDiagnosisResponse;
 import com.opspilot.dto.AiQueryRequest;
 import com.opspilot.entity.Deployment;
@@ -10,11 +12,20 @@ import com.opspilot.projectlogs.ProjectAccess;
 import com.opspilot.repository.DeploymentRepository;
 import com.opspilot.repository.LogRepository;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Duration;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -29,6 +40,15 @@ public class AiAssistantService {
 
     @Autowired
     private ProjectAccess projectAccess;
+
+    @Value("${opspilot.ai.service-url:http://localhost:8086}")
+    private String aiServiceUrl = "http://localhost:8086";
+
+    private final HttpClient httpClient = HttpClient.newBuilder()
+            .connectTimeout(Duration.ofMillis(1500))
+            .build();
+
+    private final ObjectMapper objectMapper = new ObjectMapper();
 
     private static final Pattern DEPLOYMENT_ID = Pattern.compile("#?(\\d+)");
 
@@ -69,6 +89,12 @@ public class AiAssistantService {
         }
 
         if (targetDeployment == null || targetDeployment.getDeployedAt() == null) {
+            if (prompt != null && !prompt.isBlank()) {
+                AiDiagnosisResponse sovereignChat = callSovereignAiChat(prompt);
+                if (sovereignChat != null) {
+                    return sovereignChat;
+                }
+            }
             return new AiDiagnosisResponse(
                     prompt,
                     "No deployments found in system",
@@ -91,6 +117,11 @@ public class AiAssistantService {
                 project.getId(), from, to, true, PageRequest.of(0, MAX_ERROR_LOGS));
 
         if (!errorLogs.isEmpty()) {
+            AiDiagnosisResponse sovereignDiagnosis = callSovereignAiService(prompt, targetDeployment, project, errorLogs);
+            if (sovereignDiagnosis != null) {
+                return sovereignDiagnosis;
+            }
+
             LogEntity primaryError = errorLogs.get(0);
             return new AiDiagnosisResponse(
                     prompt,
@@ -108,6 +139,14 @@ public class AiAssistantService {
 
         List<LogEntity> correlatedLogs = logRepository.findProjectLogsBetween(
                 project.getId(), from, to, false, PageRequest.of(0, MAX_CONTEXT_LOGS));
+
+        if (prompt != null && !prompt.isBlank()) {
+            AiDiagnosisResponse sovereignChat = callSovereignAiService(prompt, targetDeployment, project, correlatedLogs);
+            if (sovereignChat != null) {
+                return sovereignChat;
+            }
+        }
+
         return new AiDiagnosisResponse(
                 prompt,
                 "Deployment #" + targetDeployment.getId() + " (" + project.getProjectName() + ") operating normally with status [" + targetDeployment.getStatus() + "]",
@@ -119,5 +158,97 @@ public class AiAssistantService {
                 targetDeployment.getVersion(),
                 correlatedLogs
         );
+    }
+
+    private AiDiagnosisResponse callSovereignAiChat(String prompt) {
+        try {
+            Map<String, Object> payload = Map.of("prompt", prompt);
+            String requestBody = objectMapper.writeValueAsString(payload);
+            String url = (aiServiceUrl != null ? aiServiceUrl : "http://localhost:8086") + "/api/v1/ai/chat";
+
+            HttpRequest req = HttpRequest.newBuilder()
+                    .uri(URI.create(url))
+                    .header("Content-Type", "application/json")
+                    .timeout(Duration.ofSeconds(3))
+                    .POST(HttpRequest.BodyPublishers.ofString(requestBody))
+                    .build();
+
+            HttpResponse<String> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
+            if (resp.statusCode() == 200) {
+                JsonNode root = objectMapper.readTree(resp.body());
+                return new AiDiagnosisResponse(
+                        prompt,
+                        "Sovereign AIOps Copilot",
+                        "High (Neural Classification)",
+                        root.path("reply").asText(""),
+                        "Execute diagnostic commands recommended in telemetry analysis.",
+                        null,
+                        null,
+                        List.of(),
+                        root.path("model").asText("OpsPilot-NeuralTransformer-v2"),
+                        root.path("inferenceTimeMs").asInt(1)
+                );
+            }
+        } catch (Exception ignored) {
+            // fallback
+        }
+        return null;
+    }
+
+    private AiDiagnosisResponse callSovereignAiService(
+            String prompt,
+            Deployment deployment,
+            Project project,
+            List<LogEntity> logs) {
+        try {
+            List<Map<String, Object>> logList = new ArrayList<>();
+            for (LogEntity log : logs) {
+                Map<String, Object> item = new HashMap<>();
+                item.put("logId", log.getLogId());
+                item.put("sourceService", log.getSourceService());
+                item.put("logLevel", log.getLogLevel());
+                item.put("message", log.getMessage());
+                item.put("timestamp", log.getTimestamp() != null ? log.getTimestamp().toString() : null);
+                logList.add(item);
+            }
+
+            Map<String, Object> payload = new HashMap<>();
+            payload.put("deploymentId", deployment.getId());
+            payload.put("projectName", project.getProjectName());
+            payload.put("version", deployment.getVersion());
+            payload.put("environment", deployment.getEnvironment());
+            payload.put("prompt", prompt);
+            payload.put("errorLogs", logList);
+
+            String requestBody = objectMapper.writeValueAsString(payload);
+            String url = (aiServiceUrl != null ? aiServiceUrl : "http://localhost:8086") + "/api/v1/ai/diagnose";
+
+            HttpRequest req = HttpRequest.newBuilder()
+                    .uri(URI.create(url))
+                    .header("Content-Type", "application/json")
+                    .timeout(Duration.ofSeconds(3))
+                    .POST(HttpRequest.BodyPublishers.ofString(requestBody))
+                    .build();
+
+            HttpResponse<String> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
+            if (resp.statusCode() == 200) {
+                JsonNode root = objectMapper.readTree(resp.body());
+                return new AiDiagnosisResponse(
+                        prompt,
+                        root.path("rootCause").asText(""),
+                        root.path("confidence").asText(""),
+                        root.path("summary").asText(""),
+                        root.path("suggestedRemediation").asText(""),
+                        deployment.getId(),
+                        deployment.getVersion(),
+                        logs,
+                        root.path("engineModel").asText("OpsPilot-AIOps-v1"),
+                        root.path("inferenceLatencyMs").asInt(0)
+                );
+            }
+        } catch (Exception ignored) {
+            // Graceful fallback to deterministic rule engine
+        }
+        return null;
     }
 }

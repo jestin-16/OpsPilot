@@ -1,4 +1,4 @@
-import { Cpu, FileText, GitBranch, Server, Workflow, type LucideIcon } from 'lucide-react';
+import { Cpu, FileText, GitBranch, Server, Workflow, Cloud, Triangle, Database, MessageSquare, Radio, Bell, GitFork, Activity, LineChart, type LucideIcon } from 'lucide-react';
 import type { IntegrationType } from '../services/projectApi';
 import { DNS_LABEL_PATTERN, DNS_SUBDOMAIN_PATTERN, REPOSITORY_PATTERN, isEndpointUrl } from './formValidation';
 
@@ -25,7 +25,7 @@ export interface IntegrationTypeDef {
   description: string;
   category: string;
   /** Tailwind color family used for badges. */
-  color: 'sky' | 'indigo' | 'slate' | 'emerald' | 'amber';
+  color: 'sky' | 'indigo' | 'slate' | 'emerald' | 'amber' | 'rose' | 'violet' | 'cyan' | 'orange' | 'purple';
   fields: FieldDef[];
 }
 
@@ -104,6 +104,123 @@ export const INTEGRATION_TYPES: IntegrationTypeDef[] = [
       { key: 'app', label: 'Application label', kind: 'text', placeholder: 'django-demo', help: 'Shown on log lines from this source.' },
     ],
   },
+  {
+    type: 'AWS',
+    label: 'AWS CloudWatch & Compute',
+    description: 'CloudWatch log groups, EC2 instances, ECS services, and EKS telemetry.',
+    category: 'CLOUD',
+    color: 'orange',
+    fields: [
+      { key: 'region', label: 'AWS Region', kind: 'text', defaultValue: 'us-east-1', required: true, placeholder: 'us-east-1' },
+      { key: 'accessKey', label: 'AWS Access Key ID', kind: 'password', secret: true, required: true, placeholder: 'AKIA...' },
+      { key: 'secretKey', label: 'AWS Secret Access Key', kind: 'password', secret: true, required: true },
+    ],
+  },
+  {
+    type: 'VERCEL',
+    label: 'Vercel',
+    description: 'Serverless deployment previews, build activity, and serverless runtime logs.',
+    category: 'DEPLOYMENT',
+    color: 'slate',
+    fields: [
+      { key: 'token', label: 'API Token', kind: 'password', secret: true, required: true, help: 'Personal access token from Vercel account settings.' },
+      { key: 'teamId', label: 'Team ID (optional)', kind: 'text', placeholder: 'team_...' },
+    ],
+  },
+  {
+    type: 'ORACLE_CLOUD',
+    label: 'Oracle Cloud (OCI)',
+    description: 'OCI compute instances, OKE clusters, and unified infrastructure monitoring.',
+    category: 'CLOUD',
+    color: 'rose',
+    fields: [
+      { key: 'region', label: 'OCI Region', kind: 'text', defaultValue: 'us-ashburn-1', required: true },
+      { key: 'tenantId', label: 'Tenancy OCID', kind: 'password', secret: true, required: true },
+      { key: 'userId', label: 'User OCID', kind: 'password', secret: true, required: true },
+      { key: 'fingerprint', label: 'API Key Fingerprint', kind: 'password', secret: true, required: true },
+      { key: 'privateKey', label: 'Private Key (PEM)', kind: 'textarea', secret: true, required: true },
+    ],
+  },
+  {
+    type: 'SLACK',
+    label: 'Slack Alerts',
+    description: 'Stream deployment events, error spikes, and incident alerts to a Slack channel.',
+    category: 'NOTIFICATION',
+    color: 'violet',
+    fields: [
+      { key: 'webhookUrl', label: 'Incoming Webhook URL', kind: 'password', secret: true, required: true, placeholder: 'https://hooks.slack.com/services/...' },
+      { key: 'channel', label: 'Channel Name', kind: 'text', defaultValue: '#devops-alerts', placeholder: '#alerts' },
+    ],
+  },
+  {
+    type: 'DISCORD',
+    label: 'Discord Alerts',
+    description: 'Forward infrastructure warnings, audit logs, and deployment triggers to Discord.',
+    category: 'NOTIFICATION',
+    color: 'indigo',
+    fields: [
+      { key: 'webhookUrl', label: 'Discord Webhook URL', kind: 'password', secret: true, required: true, placeholder: 'https://discord.com/api/webhooks/...' },
+    ],
+  },
+  {
+    type: 'PAGERDUTY',
+    label: 'PagerDuty',
+    description: 'Automated on-call incident escalation and alert synchronization.',
+    category: 'MONITORING',
+    color: 'emerald',
+    fields: [
+      { key: 'routingKey', label: 'Events API v2 Routing Key', kind: 'password', secret: true, required: true, placeholder: '32-character integration key' },
+      { key: 'serviceName', label: 'Service Name', kind: 'text', defaultValue: 'Primary API Service' },
+    ],
+  },
+  {
+    type: 'GITLAB',
+    label: 'GitLab',
+    description: 'GitLab repository commits, webhooks, and CI/CD pipelines.',
+    category: 'SOURCE_CONTROL',
+    color: 'cyan',
+    fields: [
+      { key: 'repo', label: 'Project Path or ID', kind: 'text', required: true, placeholder: 'owner/project' },
+      { key: 'token', label: 'Access Token', kind: 'password', secret: true, help: 'Project access token with read_api and read_repository.' },
+      { key: 'apiBaseUrl', label: 'API Base URL', kind: 'text', defaultValue: 'https://gitlab.com/api/v4', placeholder: 'https://gitlab.example.com/api/v4' },
+      { key: 'pollSeconds', label: 'Poll Interval (seconds)', kind: 'number', defaultValue: '30' },
+    ],
+  },
+  {
+    type: 'DATADOG',
+    label: 'Datadog',
+    description: 'Datadog APM, events, metrics, and incident alerts.',
+    category: 'MONITORING',
+    color: 'purple',
+    fields: [
+      { key: 'apiKey', label: 'API Key', kind: 'password', secret: true, required: true, help: 'Datadog API key.' },
+      { key: 'appKey', label: 'Application Key', kind: 'password', secret: true, help: 'Datadog Application key for querying telemetry.' },
+      {
+        key: 'site',
+        label: 'Datadog Site',
+        kind: 'select',
+        defaultValue: 'datadoghq.com',
+        options: [
+          { value: 'datadoghq.com', label: 'US1 (datadoghq.com)' },
+          { value: 'us3.datadoghq.com', label: 'US3 (us3.datadoghq.com)' },
+          { value: 'us5.datadoghq.com', label: 'US5 (us5.datadoghq.com)' },
+          { value: 'datadoghq.eu', label: 'EU (datadoghq.eu)' },
+          { value: 'ap1.datadoghq.com', label: 'AP1 (ap1.datadoghq.com)' },
+        ],
+      },
+    ],
+  },
+  {
+    type: 'GRAFANA',
+    label: 'Grafana',
+    description: 'Grafana dashboards, unified alert rules, and telemetry datasources.',
+    category: 'MONITORING',
+    color: 'orange',
+    fields: [
+      { key: 'endpoint', label: 'Grafana Instance URL', kind: 'text', required: true, placeholder: 'https://grafana.example.com', help: 'Base URL of your Grafana instance.' },
+      { key: 'token', label: 'Service Account Token', kind: 'password', secret: true, required: true, help: 'Service account token or API key.' },
+    ],
+  },
 ];
 
 export const TYPE_BY_KEY: Record<string, IntegrationTypeDef> = Object.fromEntries(INTEGRATION_TYPES.map((t) => [t.type, t]));
@@ -114,6 +231,15 @@ export const TYPE_ICONS: Record<IntegrationType, LucideIcon> = {
   GITHUB: GitBranch,
   CICD: Workflow,
   APP_LOGS: FileText,
+  AWS: Cloud,
+  VERCEL: Triangle,
+  ORACLE_CLOUD: Database,
+  SLACK: MessageSquare,
+  DISCORD: Radio,
+  PAGERDUTY: Bell,
+  GITLAB: GitFork,
+  DATADOG: Activity,
+  GRAFANA: LineChart,
 };
 
 export const BADGE_COLORS: Record<IntegrationTypeDef['color'], string> = {
@@ -122,6 +248,11 @@ export const BADGE_COLORS: Record<IntegrationTypeDef['color'], string> = {
   slate: 'bg-slate-100 text-slate-700 border-slate-300',
   emerald: 'bg-emerald-50 text-emerald-700 border-emerald-200',
   amber: 'bg-amber-50 text-amber-700 border-amber-200',
+  rose: 'bg-rose-50 text-rose-700 border-rose-200',
+  violet: 'bg-violet-50 text-violet-700 border-violet-200',
+  cyan: 'bg-cyan-50 text-cyan-700 border-cyan-200',
+  orange: 'bg-orange-50 text-orange-700 border-orange-200',
+  purple: 'bg-purple-50 text-purple-700 border-purple-200',
 };
 
 export function isVisible(field: FieldDef, values: Record<string, string>): boolean {
@@ -162,7 +293,7 @@ export function validateFields(def: IntegrationTypeDef, values: Record<string, s
     if (f.kind === 'select' && !f.options?.some(option => option.value === value)) errors[f.key] = `Choose a valid ${f.label.toLowerCase()}`;
     if (f.kind === 'checkbox' && value !== 'true' && value !== 'false') errors[f.key] = `${f.label} must be a checkbox value`;
     if (f.kind === 'number' && (!/^\d+$/.test(value) || !Number.isSafeInteger(Number(value)) || Number(value) < 5 || Number(value) > 86400)) errors[f.key] = `${f.label} must be a whole number between 5 and 86400`;
-    if (['host', 'apiServer', 'baseUrl', 'apiBaseUrl'].includes(f.key)) {
+    if (['host', 'apiServer', 'baseUrl', 'apiBaseUrl', 'webhookUrl', 'endpoint'].includes(f.key)) {
       const protocols = f.key === 'host' ? ['http:', 'https:', 'tcp:'] : ['http:', 'https:'];
       if (!isEndpointUrl(value, protocols)) errors[f.key] = `${f.label} must be a valid ${f.key === 'host' ? 'http://, https:// or tcp://' : 'http:// or https://'} URL`;
     }

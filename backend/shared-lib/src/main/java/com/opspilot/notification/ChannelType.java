@@ -6,5 +6,6 @@ public enum ChannelType {
     WEBHOOK,
     SLACK,
     MICROSOFT_TEAMS,
-    DISCORD
+    DISCORD,
+    PAGERDUTY
 }

@@ -56,6 +56,9 @@ public class WebhookController {
     @Value("${GITHUB_WEBHOOK_SECRET:}")
     private String githubWebhookSecret;
 
+    @Value("${GITLAB_WEBHOOK_SECRET:}")
+    private String gitlabWebhookSecret;
+
     @PostMapping("/github")
     public ResponseEntity<Map<String, Object>> handleGitHubWebhook(
             @RequestHeader(value = "X-GitHub-Event", defaultValue = "push") String eventType,
@@ -160,5 +163,118 @@ public class WebhookController {
         response.put("eventType", eventType);
         response.put("commitSha", commitSha);
         return ResponseEntity.ok(response);
+    }
+
+    @PostMapping("/gitlab")
+    public ResponseEntity<Map<String, Object>> handleGitLabWebhook(
+            @RequestHeader(value = "X-Gitlab-Event", defaultValue = "Push Hook") String eventType,
+            @RequestHeader(value = "X-Gitlab-Token", required = false) String gitlabToken,
+            @RequestBody byte[] rawBody
+    ) {
+        if (gitlabWebhookSecret == null || gitlabWebhookSecret.isBlank()) {
+            return ResponseEntity.status(503).body(Map.of("message",
+                    "GitLab webhook secret is not configured (set GITLAB_WEBHOOK_SECRET), or use a project integration's webhook URL"));
+        }
+        if (gitlabToken == null || !java.security.MessageDigest.isEqual(
+                gitlabWebhookSecret.getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                gitlabToken.getBytes(java.nio.charset.StandardCharsets.UTF_8))) {
+            return ResponseEntity.status(401).body(Map.of("message", "Missing or invalid X-Gitlab-Token"));
+        }
+
+        Map<String, Object> payload;
+        try {
+            payload = objectMapper.readValue(rawBody, new com.fasterxml.jackson.core.type.TypeReference<Map<String, Object>>() {});
+        } catch (IOException e) {
+            return ResponseEntity.badRequest().body(Map.of("message", "Invalid JSON payload"));
+        }
+
+        String repoName = "unknown-repo";
+        if (payload.get("project") instanceof Map<?, ?> proj && proj.get("name") != null) {
+            repoName = proj.get("name").toString();
+        }
+        String ref = payload.get("ref") != null ? payload.get("ref").toString() : "refs/heads/main";
+        String branch = ref.replace("refs/heads/", "");
+        String commitSha = "none";
+        String commitMessage = "(no commit)";
+        String author = "unknown";
+
+        if (payload.get("commits") instanceof java.util.List<?> commits && !commits.isEmpty()) {
+            if (commits.get(0) instanceof Map<?, ?> firstCommit) {
+                commitSha = firstCommit.get("id") != null ? firstCommit.get("id").toString().substring(0, Math.min(7, firstCommit.get("id").toString().length())) : "none";
+                commitMessage = firstCommit.get("message") != null ? firstCommit.get("message").toString() : commitMessage;
+                if (firstCommit.get("author") instanceof Map<?, ?> auth && auth.get("name") != null) {
+                    author = auth.get("name").toString();
+                }
+            }
+        } else if (payload.get("checkout_sha") != null) {
+            String sha = payload.get("checkout_sha").toString();
+            commitSha = sha.substring(0, Math.min(7, sha.length()));
+            author = payload.get("user_name") != null ? payload.get("user_name").toString() : author;
+        }
+
+        Project matchedProject = projectRepository.findByRepositoryName(repoName.toLowerCase()).stream()
+                .findFirst()
+                .orElse(null);
+
+        PipelineRunEntity run = new PipelineRunEntity(
+                matchedProject,
+                eventType,
+                branch,
+                commitSha,
+                commitMessage,
+                author,
+                "RECEIVED"
+        );
+        PipelineRunEntity savedRun = pipelineRunRepository.save(run);
+
+        logRepository.save(new LogEntity(
+                null,
+                "cicd-webhook-service",
+                "INFO",
+                "GitLab Webhook [" + eventType + "] received for repo: " + repoName + " branch: " + branch + " commit: " + commitSha
+        ));
+
+        commitLogRepository.save(new CommitLogEntity(
+                matchedProject,
+                commitSha,
+                branch,
+                author,
+                commitMessage
+        ));
+
+        notificationRepository.save(new NotificationEntity(
+                matchedProject != null ? matchedProject.getOwner() : null,
+                null,
+                "GitLab " + eventType + " received on " + branch + " [" + commitSha + "] (run #" + savedRun.getRunId() + ")",
+                "SYSTEM_ALERT"
+        ));
+
+        String eventId = "gitlab-" + repoName + "-" + commitSha + "-" + eventType;
+        InfrastructureEvent infraEvent = new InfrastructureEvent();
+        infraEvent.setId(eventId);
+        infraEvent.setTimestamp(LocalDateTime.now());
+        infraEvent.setProjectId(matchedProject != null ? matchedProject.getId() : null);
+        infraEvent.setProvider(ProviderType.GITLAB);
+        infraEvent.setResourceId(repoName + "/" + branch);
+        infraEvent.setEventType(EventType.DEPLOYMENT_STARTED);
+        infraEvent.setSeverity("INFO");
+        infraEvent.setMessage("GitLab Webhook [" + eventType + "] received for repo: " + repoName);
+        infraEvent.setMetadata("commitSha: " + commitSha + ", branch: " + branch);
+
+        EventEnvelope envelope = new EventEnvelope();
+        envelope.setEventId(eventId);
+        envelope.setEventType(EventType.DEPLOYMENT_STARTED);
+        envelope.setProjectId(matchedProject != null ? matchedProject.getId() : null);
+        envelope.setSource("gitlab-webhook");
+        envelope.setPayload(infraEvent);
+
+        eventPublisher.publish(envelope);
+
+        Map<String, Object> resp = new HashMap<>();
+        resp.put("status", "processed");
+        resp.put("runId", savedRun.getRunId());
+        resp.put("eventType", eventType);
+        resp.put("commitSha", commitSha);
+        return ResponseEntity.ok(resp);
     }
 }

@@ -114,6 +114,18 @@ public class PipelineSourceService {
                 restTemplate.exchange("https://api.github.com/repos/" + s.getRepoFullName(), HttpMethod.GET, new HttpEntity<>(h), String.class);
                 result.put("success", true);
                 result.put("message", "Repository " + s.getRepoFullName() + (s.getAccessToken() != null && !s.getAccessToken().isBlank() ? " is reachable." : " (public) is reachable."));
+            } else if (PipelineSource.GITLAB_CI.equals(s.getProvider())) {
+                String base = (s.getBaseUrl() != null && !s.getBaseUrl().isBlank()) ? s.getBaseUrl().replaceAll("/+$", "") : "https://gitlab.com";
+                String encodedRepo = java.net.URLEncoder.encode(s.getRepoFullName(), java.nio.charset.StandardCharsets.UTF_8);
+                String url = base + "/api/v4/projects/" + encodedRepo;
+                HttpHeaders h = new HttpHeaders();
+                h.set("User-Agent", "OpsPilot");
+                if (s.getAccessToken() != null && !s.getAccessToken().isBlank()) {
+                    h.set("PRIVATE-TOKEN", s.getAccessToken());
+                }
+                restTemplate.exchange(URI.create(url), HttpMethod.GET, new HttpEntity<>(h), String.class);
+                result.put("success", true);
+                result.put("message", "GitLab project " + s.getRepoFullName() + " is reachable.");
             } else {
                 String base = s.getBaseUrl().replaceAll("/+$", "");
                 String url = base + "/job/" + s.getJobName() + "/api/json";
@@ -161,6 +173,19 @@ public class PipelineSourceService {
                     s.setAccessToken(req.getAccessToken().trim());
                 }
             }
+        } else if (PipelineSource.GITLAB_CI.equals(s.getProvider())) {
+            String repo = req.getRepoFullName() == null ? "" : req.getRepoFullName().trim();
+            if (repo.isBlank()) throw new IllegalArgumentException("GitLab project path (e.g. group/project) is required");
+            s.setRepoFullName(repo);
+            String base = req.getBaseUrl() == null || req.getBaseUrl().isBlank() ? "https://gitlab.com" : req.getBaseUrl().trim();
+            s.setBaseUrl(base);
+            if (req.getAccessToken() != null) {
+                if ("CLEAR".equalsIgnoreCase(req.getAccessToken().trim()) || req.getAccessToken().trim().isEmpty()) {
+                    s.setAccessToken(null);
+                } else {
+                    s.setAccessToken(req.getAccessToken().trim());
+                }
+            }
         } else {
             String base = req.getBaseUrl() == null ? "" : req.getBaseUrl().trim();
             if (base.isBlank()) throw new IllegalArgumentException("Base URL is required");
@@ -185,10 +210,12 @@ public class PipelineSourceService {
     }
 
     private static String normalizeProvider(String p) {
-        if (p != null && (p.equalsIgnoreCase(PipelineSource.GITHUB_ACTIONS) || p.equalsIgnoreCase(PipelineSource.JENKINS))) {
-            return p.toUpperCase();
+        if (p != null) {
+            if (p.equalsIgnoreCase(PipelineSource.GITHUB_ACTIONS)) return PipelineSource.GITHUB_ACTIONS;
+            if (p.equalsIgnoreCase(PipelineSource.JENKINS)) return PipelineSource.JENKINS;
+            if (p.equalsIgnoreCase(PipelineSource.GITLAB_CI) || p.equalsIgnoreCase("GITLAB")) return PipelineSource.GITLAB_CI;
         }
-        throw new IllegalArgumentException("Provider must be GITHUB_ACTIONS or JENKINS");
+        throw new IllegalArgumentException("Provider must be GITHUB_ACTIONS, JENKINS, or GITLAB_CI");
     }
 
     static String generateSecret() {

@@ -25,12 +25,16 @@ public class SourceWebhookController {
             @PathVariable Long sourceId,
             @RequestHeader(value = "X-GitHub-Event", required = false) String githubEvent,
             @RequestHeader(value = "X-Hub-Signature-256", required = false) String signature,
+            @RequestHeader(value = "X-Gitlab-Event", required = false) String gitlabEvent,
+            @RequestHeader(value = "X-Gitlab-Token", required = false) String gitlabToken,
             @RequestHeader(value = "X-Jenkins-Token", required = false) String jenkinsToken,
             @RequestBody byte[] rawBody) {
 
         PipelineSource source = webhookService.resolveSource(provider, sourceId);
         if (PipelineSource.GITHUB_ACTIONS.equals(source.getProvider())) {
             return ResponseEntity.ok(webhookService.handleGithub(source, githubEvent, signature, rawBody));
+        } else if (PipelineSource.GITLAB_CI.equals(source.getProvider()) || "GITLAB".equalsIgnoreCase(source.getProvider())) {
+            return ResponseEntity.ok(webhookService.handleGitlab(source, gitlabEvent, gitlabToken, rawBody));
         }
         return ResponseEntity.ok(webhookService.handleJenkins(source, jenkinsToken, rawBody));
     }

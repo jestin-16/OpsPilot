@@ -13,7 +13,7 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 
 @RestController
-@RequestMapping("/api/v1/events")
+@RequestMapping({"/api/v1/events", "/api/events"})
 public class InfrastructureEventController {
 
     @Autowired

@@ -144,6 +144,30 @@ class SourceWebhookTest {
     }
 
     @Test
+    void gitlabRequiresMatchingTokenAndTracksPipeline() {
+        PipelineSource gl = new PipelineSource();
+        gl.setId(9L);
+        gl.setProvider(PipelineSource.GITLAB_CI);
+        gl.setWebhookSecret(SECRET);
+        gl.setBaseUrl("https://gitlab.com/test-group/test-proj");
+
+        String pipelineBody = "{\"object_kind\":\"pipeline\",\"object_attributes\":{\"id\":555,\"ref\":\"main\",\"sha\":\"feedbeef\",\"status\":\"success\"},\"project\":{\"web_url\":\"https://gitlab.com/test-group/test-proj\"},\"commit\":{\"message\":\"feat: support gitlab\",\"author\":{\"name\":\"GitLab Dev\"}}}";
+        byte[] body = pipelineBody.getBytes(StandardCharsets.UTF_8);
+
+        assertThrows(com.opspilot.exception.UnauthorizedException.class, () -> webhookService.handleGitlab(gl, "Pipeline Hook", "wrong", body));
+        assertThrows(com.opspilot.exception.UnauthorizedException.class, () -> webhookService.handleGitlab(gl, "Pipeline Hook", null, body));
+
+        PipelineRunEntity saved = new PipelineRunEntity(null, "gitlab_pipeline", "main", "feedbeef", "feat: support gitlab", "GitLab Dev", "SUCCESS");
+        saved.setRunId(10L);
+        when(ciCdService.trackSourceRun(eq(gl), eq("gitlab_pipeline"), eq("main"), eq("feedbeef"), any(), any(), eq("SUCCESS"), any(), isNull(), eq("555"), any()))
+                .thenReturn(saved);
+
+        var result = webhookService.handleGitlab(gl, "Pipeline Hook", SECRET, body);
+        assertEquals(10L, result.get("runId"));
+        assertEquals("SUCCESS", result.get("status"));
+    }
+
+    @Test
     void controllerMaps404AndSignatureFailureTo401() throws Exception {
         SourceWebhookController controller = new SourceWebhookController();
         ReflectionTestUtils.setField(controller, "webhookService", webhookService);

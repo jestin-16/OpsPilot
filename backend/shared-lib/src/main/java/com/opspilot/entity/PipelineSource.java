@@ -14,6 +14,7 @@ public class PipelineSource {
 
     public static final String GITHUB_ACTIONS = "GITHUB_ACTIONS";
     public static final String JENKINS = "JENKINS";
+    public static final String GITLAB_CI = "GITLAB_CI";
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

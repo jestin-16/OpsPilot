@@ -19,7 +19,7 @@ import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 
 @RestController
-@RequestMapping("/api/v1/ingest")
+@RequestMapping({"/api/v1/ingest", "/api/ingest"})
 public class GenericWebhookIngestController {
 
     @Autowired

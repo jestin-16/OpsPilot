@@ -1,0 +1,144 @@
+"""
+OpsPilot Sovereign AI Automated Test Suite
+Validates Tokenizer, Neural Transformer, ONNX Quantization, Engine, and FastAPI Endpoints.
+"""
+
+import os
+import json
+import pytest
+import torch
+import numpy as np
+from fastapi.testclient import TestClient
+
+from model_def import LogTokenizer, OptimizedLogTransformer
+from engine import OpsPilotAiEngine, DiagnosisRequest, LogItem
+from service import app
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+MODELS_DIR = os.path.join(BASE_DIR, "models")
+
+@pytest.fixture(scope="session")
+def engine():
+    return OpsPilotAiEngine(models_dir=MODELS_DIR)
+
+@pytest.fixture(scope="session")
+def client():
+    return TestClient(app)
+
+class TestOpsPilotTokenizer:
+    def test_special_tokens_preservation(self):
+        tok = LogTokenizer(max_vocab_size=100)
+        tok.fit(["sample error message", "connection timeout"])
+        encoded = tok.encode("sample error", max_len=10)
+        
+        assert len(encoded) == 10
+        assert encoded[0] == tok.word2idx["<CLS>"]
+        assert encoded[-1] == tok.word2idx["<PAD>"]
+        assert tok.word2idx["<SEP>"] in encoded
+
+    def test_sanitization_rules(self):
+        tok = LogTokenizer(max_vocab_size=100)
+        tokens = tok._tokenize_text("Connection from 192.168.1.50:8080 at 2026-11-16T12:00:00")
+        assert "<IP>" in tokens
+        assert "<TIME>" in tokens
+
+class TestOpsPilotModelArchitecture:
+    def test_forward_tensor_shapes(self):
+        vocab_size = 100
+        num_classes = 15
+        model = OptimizedLogTransformer(vocab_size=vocab_size, num_classes=num_classes)
+        model.eval()
+        
+        dummy_input = torch.randint(0, vocab_size, (4, 64), dtype=torch.long)
+        with torch.no_grad():
+            logits = model(dummy_input)
+            
+        assert logits.shape == (4, num_classes)
+        assert not torch.isnan(logits).any()
+
+class TestEngineInference:
+    def test_onnx_or_pytorch_active(self, engine):
+        assert engine.is_neural_ready is True
+        assert engine.engine_mode in ["ONNX-INT8", "ONNX-FP32", "PyTorch-CPU", "PyTorch-CUDA"]
+
+    def test_inference_latency_sub_20ms(self, engine):
+        import time
+        t0 = time.perf_counter()
+        for _ in range(50):
+            _ = engine.classify_log_neural("ERROR: deadlock detected on relation 16398")
+        avg_ms = ((time.perf_counter() - t0) / 50) * 1000
+        assert avg_ms < 20.0, f"Average inference took too long: {avg_ms:.2f}ms"
+
+    def test_classification_oom_sample(self, engine):
+        cat, conf = engine.classify_log_neural("cgroup out of memory: Killed process 412 (java) total-vm:4218920kB")
+        assert cat == "KUBERNETES_OOM_KILLED"
+        assert conf > 0.70
+
+    def test_classification_deadlock_sample(self, engine):
+        cat, conf = engine.classify_log_neural("ERROR: deadlock detected - Process 8412 waits for ExclusiveLock on relation")
+        assert cat == "POSTGRESQL_DEADLOCK"
+        assert conf > 0.70
+
+    def test_diagnosis_flow(self, engine):
+        req = DiagnosisRequest(
+            deploymentId=101,
+            projectName="payment-service",
+            version="v2.1.0",
+            errorLogs=[
+                LogItem(message="cgroup out of memory: Killed process 412 (java) total-vm:4218920kB", logLevel="ERROR")
+            ]
+        )
+        res = engine.diagnose(req)
+        assert res.correlatedDeploymentId == 101
+        assert "OOM" in res.rootCause or "Memory" in res.rootCause or "cgroup" in res.rootCause
+        assert len(res.suggestedRemediation) > 10
+        assert "OpsPilot" in res.engineModel
+        assert res.inferenceLatencyMs >= 0
+
+class TestFastApiEndpoints:
+    def test_health_endpoint(self, client):
+        res = client.get("/api/v1/ai/health")
+        assert res.status_code == 200
+        data = res.json()
+        assert data["status"] == "UP"
+        assert data["ready"] is True
+        assert "OpsPilot-NeuralTransformer" in data["model"]
+
+    def test_model_info_endpoint(self, client):
+        res = client.get("/api/v1/ai/model-info")
+        assert res.status_code == 200
+        data = res.json()
+        assert data["classes"] == 15
+        assert "99.57%" in data["accuracy"]
+        assert "Zero" in data["privacy"]
+
+    def test_classify_endpoint(self, client):
+        res = client.post("/api/v1/ai/classify", json={
+            "logMessage": "ERROR: deadlock detected - Process 8412 waits for ExclusiveLock on relation"
+        })
+        assert res.status_code == 200
+        data = res.json()
+        assert data["category"] == "POSTGRESQL_DEADLOCK"
+        assert data["confidence"] > 0.70
+
+    def test_diagnose_endpoint(self, client):
+        res = client.post("/api/v1/ai/diagnose", json={
+            "deploymentId": 99,
+            "projectName": "catalog-service",
+            "version": "v1.4.0",
+            "errorLogs": [
+                {"message": "Flyway migration checksum mismatch for V2__add_index.sql", "logLevel": "ERROR"}
+            ]
+        })
+        assert res.status_code == 200
+        data = res.json()
+        assert "Flyway" in data["rootCause"] or "Migration" in data["rootCause"]
+        assert len(data["suggestedRemediation"]) > 0
+
+    def test_chat_copilot_endpoint(self, client):
+        res = client.post("/api/v1/ai/chat", json={
+            "prompt": "Why is the database failing with HikariCP connection pool timeout?"
+        })
+        assert res.status_code == 200
+        data = res.json()
+        assert "Database" in data["reply"] or "Hikari" in data["reply"]

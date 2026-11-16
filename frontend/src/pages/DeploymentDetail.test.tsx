@@ -9,6 +9,7 @@ vi.mock('../services/api', () => ({
   api: {
     getDeployment: vi.fn(),
     getDeploymentLogs: vi.fn(),
+    queryAiAssistant: vi.fn(),
   },
 }));
 
@@ -147,6 +148,43 @@ describe('DeploymentDetail Page', () => {
     await waitFor(() => {
       expect(api.getDeployment).toHaveBeenCalledTimes(2);
       expect(api.getDeploymentLogs).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  it('runs AI diagnosis when clicking Run AI Diagnosis button and renders the diagnosis card', async () => {
+    const user = userEvent.setup();
+    (api.getDeployment as ReturnType<typeof vi.fn>).mockResolvedValue(mockDeployment);
+    (api.getDeploymentLogs as ReturnType<typeof vi.fn>).mockResolvedValue(mockLogs);
+    (api.queryAiAssistant as ReturnType<typeof vi.fn>).mockResolvedValue({
+      query: 'Diagnose deployment #123',
+      rootCause: 'Database connection pool exhaustion in payment-svc',
+      confidence: 'High (92%)',
+      summary: 'Connection pool saturated following deployment #123.',
+      suggestedRemediation: '1. Increase connection pool size.\n2. Verify unclosed transactions.\n3. Rollback deployment.',
+      correlatedDeploymentId: 123,
+      correlatedDeploymentVersion: 'v2.4.1',
+      correlatedLogs: mockLogs,
+      engineModel: 'OpsPilot-AIOps-v1 (Sovereign SLM)',
+      inferenceLatencyMs: 320,
+    });
+
+    renderComponent('123');
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /Run AI Diagnosis/i })).toBeInTheDocument();
+    });
+
+    const aiBtn = screen.getByRole('button', { name: /Run AI Diagnosis/i });
+    await user.click(aiBtn);
+
+    await waitFor(() => {
+      expect(screen.getByText('Sovereign AIOps Root-Cause Diagnosis')).toBeInTheDocument();
+      expect(screen.getByText('OpsPilot-AIOps-v1 (Sovereign SLM)')).toBeInTheDocument();
+      expect(screen.getByText('Database connection pool exhaustion in payment-svc')).toBeInTheDocument();
+      expect(screen.getByText('Connection pool saturated following deployment #123.')).toBeInTheDocument();
+      expect(screen.getByText('1. Increase connection pool size.')).toBeInTheDocument();
+      expect(screen.getByText('High (92%)')).toBeInTheDocument();
+      expect(screen.getByText('320ms')).toBeInTheDocument();
     });
   });
 });

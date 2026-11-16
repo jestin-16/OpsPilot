@@ -4,8 +4,23 @@ import { INTEGRATION_TYPES, TYPE_BY_KEY, initialValues, isVisible, toPayload, va
 const def = (t: string) => TYPE_BY_KEY[t];
 
 describe('integration type definitions', () => {
-  it('covers the five integration types', () => {
-    expect(INTEGRATION_TYPES.map((t) => t.type)).toEqual(['DOCKER', 'KUBERNETES', 'GITHUB', 'CICD', 'APP_LOGS']);
+  it('covers the fourteen integration types', () => {
+    expect(INTEGRATION_TYPES.map((t) => t.type)).toEqual([
+      'DOCKER',
+      'KUBERNETES',
+      'GITHUB',
+      'CICD',
+      'APP_LOGS',
+      'AWS',
+      'VERCEL',
+      'ORACLE_CLOUD',
+      'SLACK',
+      'DISCORD',
+      'PAGERDUTY',
+      'GITLAB',
+      'DATADOG',
+      'GRAFANA',
+    ]);
   });
 
   it('never marks a non-secret field with a secret-looking key (the server would move it)', () => {
@@ -88,6 +103,33 @@ describe('validate', () => {
     expect(validate(def('KUBERNETES'), { ...base, podName: 'api-123, worker-1' })).toBeNull();
     expect(validate(def('KUBERNETES'), { ...base, podName: 'api-123, bad pod' })).toMatch(/pod names/);
     expect(validate(def('KUBERNETES'), { ...base, caCert: 'not a certificate' })).toMatch(/PEM/);
+  });
+
+  it('validates Slack and Discord webhook endpoints', () => {
+    expect(validate(def('SLACK'), initialValues(def('SLACK')))).toMatch(/webhook/i);
+    expect(validate(def('SLACK'), { webhookUrl: 'invalid-url' })).toMatch(/URL/);
+    expect(validate(def('SLACK'), { webhookUrl: 'https://hooks.slack.com/services/T00/B00/X' })).toBeNull();
+
+    expect(validate(def('DISCORD'), initialValues(def('DISCORD')))).toMatch(/webhook/i);
+    expect(validate(def('DISCORD'), { webhookUrl: 'https://discord.com/api/webhooks/123/xyz' })).toBeNull();
+  });
+
+  it('validates AWS and PagerDuty integration configurations', () => {
+    expect(validate(def('AWS'), initialValues(def('AWS')))).toMatch(/access key/i);
+    const validAws = { region: 'us-west-2', accessKey: 'AKIA123', secretKey: 'secret' };
+    expect(validate(def('AWS'), validAws)).toBeNull();
+
+    expect(validate(def('PAGERDUTY'), initialValues(def('PAGERDUTY')))).toMatch(/routing key/i);
+    expect(validate(def('PAGERDUTY'), { routingKey: '1234567890abcdef1234567890abcdef' })).toBeNull();
+  });
+
+  it('validates Datadog and Grafana configurations', () => {
+    expect(validate(def('DATADOG'), initialValues(def('DATADOG')))).toMatch(/api key/i);
+    expect(validate(def('DATADOG'), { apiKey: 'valid-api-key-12345', site: 'datadoghq.com' })).toBeNull();
+
+    expect(validate(def('GRAFANA'), initialValues(def('GRAFANA')))).toMatch(/instance url/i);
+    expect(validate(def('GRAFANA'), { endpoint: 'not-a-url', token: 'glsa_123' })).toMatch(/URL/);
+    expect(validate(def('GRAFANA'), { endpoint: 'https://grafana.internal.com', token: 'glsa_123' })).toBeNull();
   });
 });
 

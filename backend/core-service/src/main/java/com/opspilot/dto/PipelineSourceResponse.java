@@ -49,7 +49,14 @@ public class PipelineSourceResponse {
         r.hasApiToken = s.getApiToken() != null && !s.getApiToken().isBlank();
         r.accessToken = r.hasAccessToken ? MASK : null;
         r.apiToken = r.hasApiToken ? MASK : null;
-        String seg = PipelineSource.GITHUB_ACTIONS.equals(s.getProvider()) ? "github" : "jenkins";
+        String seg;
+        if (PipelineSource.GITHUB_ACTIONS.equals(s.getProvider())) {
+            seg = "github";
+        } else if (PipelineSource.GITLAB_CI.equals(s.getProvider()) || "GITLAB".equalsIgnoreCase(s.getProvider())) {
+            seg = "gitlab";
+        } else {
+            seg = "jenkins";
+        }
         r.webhookPath = "/api/v1/cicd/webhooks/" + seg + "/" + s.getId();
         r.lastRunAt = lastRunAt;
         return r;

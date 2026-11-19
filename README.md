@@ -3,6 +3,8 @@
 [![Production URL](https://img.shields.io/badge/Production%20Live-opspilot.jestin16.dev-0ea5e9?style=for-the-badge&logo=cloudflare&logoColor=white)](https://opspilot.jestin16.dev)
 [![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3.2.5-6DB33F?style=for-the-badge&logo=springboot&logoColor=white)](https://spring.io/projects/spring-boot)
 [![React](https://img.shields.io/badge/React-19.2-61DAFB?style=for-the-badge&logo=react&logoColor=black)](https://react.dev/)
+[![FastAPI](https://img.shields.io/badge/FastAPI-AIOps%20Engine-009688?style=for-the-badge&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
+[![ONNX Runtime](https://img.shields.io/badge/ONNX%20Runtime-INT8%20Quantized-005CED?style=for-the-badge&logo=onnx&logoColor=white)](https://onnxruntime.ai/)
 [![Vite](https://img.shields.io/badge/Vite-8.1-646CFF?style=for-the-badge&logo=vite&logoColor=white)](https://vitejs.dev/)
 [![Tailwind CSS](https://img.shields.io/badge/Tailwind%20CSS-v4-38BDF8?style=for-the-badge&logo=tailwindcss&logoColor=white)](https://tailwindcss.com/)
 [![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?style=for-the-badge&logo=docker&logoColor=white)](https://www.docker.com/)
@@ -10,13 +12,13 @@
 [![Prometheus](https://img.shields.io/badge/Prometheus-v3.14-E6522C?style=for-the-badge&logo=prometheus&logoColor=white)](https://prometheus.io/)
 [![Loki](https://img.shields.io/badge/Grafana%20Loki-v3.0-F46800?style=for-the-badge&logo=grafana&logoColor=white)](https://grafana.com/oss/loki/)
 
-**OpsPilot** is an enterprise-grade Internal Developer Platform (IDP) and intelligent AIOps telemetry workbench designed to unify project workspace isolation, continuous deployment tracking, Docker and Kubernetes cluster telemetry, structured high-throughput log ingestion (NDJSON/JSON), Prometheus metrics, real-time Server-Sent Events (SSE) streaming, and administrative governance into a single cohesive, high-performance web experience.
+**OpsPilot** is an enterprise-grade Internal Developer Platform (IDP) and intelligent AIOps telemetry workbench designed to unify project workspace isolation, continuous deployment tracking, Docker and Kubernetes cluster telemetry, structured high-throughput log ingestion (NDJSON/JSON), Prometheus metrics, real-time Server-Sent Events (SSE) streaming, sovereign on-premise AI diagnostics, and administrative governance into a single cohesive, high-performance web experience.
 
 ---
 
 ## 🏗️ System Architecture
 
-OpsPilot is engineered as a containerized microservices ecosystem with high-throughput edge routing, encrypted secret vaults, and real-time event streaming:
+OpsPilot is engineered as a containerized microservices ecosystem with high-throughput edge routing, encrypted secret vaults, sovereign AI inference, and real-time event streaming:
 
 ```mermaid
 graph TD
@@ -26,12 +28,13 @@ graph TD
     subgraph Ingress & Presentation Layer
         Nginx[Nginx Alpine Edge Proxy - Port 80/8080]
         Frontend[React 19 + TypeScript + Tailwind v4 + Three.js]
+        CopilotDrawer[Global AI Copilot Drawer - Custom Event Bus]
     end
 
     subgraph "Backend Microservices (Spring Boot 3 + Python FastAIOps)"
-        CoreService[core-service :8082<br/>Auth, RBAC, Projects, CI/CD, Deployments, Incidents]
-        ObsService[observability-service :8083<br/>Log Store, SSE Streamer, Ingest Webhooks, Telemetry Router]
-        AiService[ai-service :8086<br/>Sovereign SLM, QLoRA Adapter, Root Cause Engine]
+        CoreService[core-service :8082<br/>Auth, RBAC, Projects, CI/CD, Deployments, Incidents, Alerts]
+        ObsService[observability-service :8083<br/>Log Store, SSE Streamer, Ingest Webhooks, Telemetry Router, AI Proxy]
+        AiService[ai-service :8086<br/>Sovereign Neural Transformer, INT8 ONNX Engine, FastAIOps API]
         WatcherService[log-watcher-service :8084<br/>Fabric8 K8s Pod Watcher & SSE Buffer]
         SharedLib[shared-lib<br/>Flyway V1-V22, AES-256 Encryption, Connector Contracts]
     end
@@ -44,19 +47,21 @@ graph TD
         Blackbox[Blackbox Exporter :9115]
     end
 
-    subgraph "External Integrations"
+    subgraph "External Integrations & Multi-Channel Dispatch"
         DockerDaemon[Docker Engine TCP]
         K8sCluster[Kubernetes Cluster API]
         GitHubCI[GitHub Actions / Webhooks]
         JenkinsCI[Jenkins CI Server]
+        NotificationEngine[Slack, Discord, MS Teams, PagerDuty]
         NodeSDK[Node.js SDK @opspilot/logger]
     end
 
     User -->|HTTPS :443| Cloudflare
     Cloudflare -->|TLS Tunnel| Nginx
     Nginx -->|Static Assets| Frontend
-    Nginx -->|/api/v1/projects, /api/v1/auth| CoreService
-    Nginx -->|/api/v1/logs, /api/v1/ingest| ObsService
+    Frontend <-->|opspilot:open-copilot| CopilotDrawer
+    Nginx -->|/api/v1/projects, /api/v1/auth, /api/v1/incidents| CoreService
+    Nginx -->|/api/v1/logs, /api/v1/ingest, /api/v1/ai| ObsService
     Nginx -->|/api/v1/k8s/stream| WatcherService
 
     CoreService -.-> SharedLib
@@ -64,10 +69,11 @@ graph TD
     WatcherService -.-> SharedLib
 
     CoreService --> PostgreSQL
+    CoreService -->|Alert Dispatch with AI Context| NotificationEngine
     ObsService --> PostgreSQL
     ObsService --> Loki
     ObsService --> Prometheus
-    ObsService --> AiService
+    ObsService -->|Internal HTTP :8086| AiService
     WatcherService --> K8sCluster
     
     Prometheus --> CoreService
@@ -91,18 +97,19 @@ graph TD
 - **Three.js 3D Signal Network**: Dynamic particle and node network visualizer simulating ingress and cluster packet telemetry.
 - **Interactive Terminal ASCII Art**: Hand-crafted animated ASCII aesthetic celebrating hacker-first developer tooling.
 - **Hero Orbit Animation**: Rotating real-time ecosystem status rings tracking Kubernetes, Docker, and CI/CD states.
-- **Responsive Dark Theme**: High-contrast, accessibility-first design system tuned for incident response and long DevOps shifts.
+- **Responsive Locked Dark Theme**: High-contrast, accessibility-first design system tuned for incident response and long DevOps shifts (`#060B18` canvas with Sky Cyan and Diagnostic Violet accents).
 
 ### 2. Multi-Tenant Project Workspace Scoping
 - **Strict Tenant Isolation**: Workspaces, live logs, Docker log sources, and metrics are isolated by project ownership.
 - **Session Hygiene**: Local storage and query cache partitioning by `user.id` ensures zero data bleed between users.
 - **Role-Based Access Control (RBAC)**: Fine-grained permissions for `Admin`, `Developer`, and `DevOps` personas.
-- **Admin Governance Portal**: Platform administrators review cross-workspace activity, inspect audit logs, configure quotas, and quarantine suspicious workloads.
+- **Admin Governance Portal**: Platform administrators review cross-workspace activity, inspect audit logs, configure quotas, and quarantine workloads.
 
 ### 3. Real-Time Telemetry & Log Streaming
 - **Server-Sent Events (SSE)**: Resilient live log tailing using standard `fetch` streams with automatic reconnects and `Last-Event-ID` offset recovery.
 - **Virtualized High-Volume Viewer**: Render up to 5,000 log lines in memory with zero UI lag powered by `@tanstack/react-virtual`.
 - **Log Source Badges & Level Filtering**: Instant client-side and server-side filtering by service, log level (`DEBUG`, `INFO`, `WARN`, `ERROR`), and regex patterns.
+- **One-Click Diagnostic Ingestion**: Contextual "Ask Copilot" button beside log lines automatically sends stack traces and error messages directly into the AI Copilot Drawer.
 
 ### 4. Comprehensive Multi-Cloud & DevOps Connectors (14 Supported)
 OpsPilot provides first-class native connectors with unified credential vaulting, connectivity testing, resource discovery, and log streaming:
@@ -128,16 +135,17 @@ OpsPilot provides first-class native connectors with unified credential vaulting
   - **Grafana**: Service account authentication, dashboard discovery, datasource proxying, and alert rules.
 - **Encrypted Secret Storage**: All sensitive credentials (tokens, private keys, passwords) are encrypted at rest with **AES-256-GCM**.
 
-### 5. Official Node.js SDK (`@opspilot/logger`)
-- Instant log forwarding and console overriding for Node.js / Express / Next.js / Serverless apps with zero boilerplate.
-
-### 6. Sovereign AIOps Root-Cause Intelligence Engine
+### 5. Sovereign AIOps Root-Cause Intelligence Engine & Global Copilot
 - **Zero Cloud Data Exfiltration**: Never transmits private server logs, API credentials, or stack traces to third-party public LLMs (OpenAI, Anthropic). 100% compliant with SOC2, GDPR, and HIPAA data residency requirements.
 - **Trained on 32k+ Real Production Logs**: Trained on a unified LogHub corpus of **32,769 real production telemetry records** across 15 failure and anomaly categories (Apache, Linux kernel, OpenStack, HDFS, Hadoop, OpenSSH, Spark, BGL, Kubernetes, and Spring Boot).
 - **Dual-Pooling Neural Transformer Architecture**: Proprietary 2-layer, 8-head Transformer with GELU activations and mean+max dual-pooling feature fusion achieving **99.57% test accuracy** and **99.54% weighted F1**.
 - **Sub-Millisecond ONNX INT8 Quantization**: Quantized with dynamic INT8 precision running in **0.72ms mean latency** on standard host CPUs (>1,380 inferences/second).
 - **Continuous Learning & Drift Adaptation**: Built-in vocabulary drift detector (`retrain_job.py`) and safety-gated fine-tuning pipeline with replay buffer regularization.
-- **Global AIOps Copilot Drawer**: Interactive slide-out conversational drawer on the React 19 frontend with one-click diagnostic prompt chips and prescriptive remediation execution plans.
+- **Global AI Copilot Drawer & Event Bus**: Interactive slide-out conversational drawer on the React 19 frontend (`openAiCopilot(prompt)` custom event bus). Triggered anywhere with one-click diagnostic prompt chips, root-cause categorization badges, and prescriptive remediation execution plans.
+- **Automated Incident Root Cause Synthesis**: Connects directly to `IncidentService` and `NotificationDispatcher` to append AI-generated diagnostic summaries and actionable CLI fix commands directly into incoming incident alerts.
+
+### 6. Official Node.js SDK (`@opspilot/logger`)
+- Instant log forwarding and console overriding for Node.js / Express / Next.js / Serverless apps with zero boilerplate.
 
 ---
 
@@ -154,6 +162,7 @@ OpsPilot enforces strict Third Normal Form (3NF) relational integrity across Pos
 - **`Pipeline_Runs`**: `(run_id PK, project_id FK->Projects, event_type, branch, commit_sha, commit_message, author, status, created_at)`
 - **`Logs`**: `(log_id PK, project_id FK->Projects, integration_id FK NULLABLE, source_service, log_level, message, metadata, timestamp)`
 - **`Incidents`**: `(incident_id PK, project_id FK->Projects, title, description, severity, status, created_at)`
+- **`Alerts`**: `(alert_id PK, project_id FK->Projects, name, condition_type, threshold, channel_type, destination, status, created_at)`
 - **`Audit_Logs`**: `(audit_id PK, user_id FK->Users, action, details, timestamp)`
 
 ---
@@ -161,6 +170,24 @@ OpsPilot enforces strict Third Normal Form (3NF) relational integrity across Pos
 ## 📡 REST API Reference
 
 All endpoints are served under `/api/v1/` through the Edge Gateway.
+
+### Sovereign AI Intelligence & Diagnostics
+| Method | Endpoint | Access | Description |
+|---|---|---|---|
+| `POST` | `/api/v1/ai/query` | Authenticated | Execute deep root-cause diagnosis for an incident or error trace |
+| `POST` | `/api/v1/ai/chat` | Authenticated | Conversational copilot assistant with active project and deployment context |
+| `POST` | `/api/v1/ai/classify` | Authenticated | Instant multi-class log classification (15 failure categories) |
+| `GET` | `/api/v1/ai/health` | Authenticated | Sovereign inference engine health and CPU/ONNX runtime vitals |
+| `GET` | `/api/v1/ai/model-info` | Authenticated | Active neural transformer specs, INT8 quantization, and latency metrics |
+
+### Incident Management & Root-Cause Analysis
+| Method | Endpoint | Access | Description |
+|---|---|---|---|
+| `GET` | `/api/v1/incidents` | Project Member | List incidents filtered by project workspace or accessible scope |
+| `GET` | `/api/v1/incidents/{id}` | Project Member | Retrieve detailed incident records, logs, and remediation plans |
+| `POST` | `/api/v1/incidents` | Project Member | File an operational incident and trigger correlation pipelines |
+| `PATCH` | `/api/v1/incidents/{id}/status` | Project Member | Update incident status (`OPEN`, `INVESTIGATING`, `RESOLVED`, `CLOSED`) |
+| `POST` | `/api/v1/incidents/{id}/diagnose` | Project Member | Trigger on-demand AI root cause diagnosis for the incident |
 
 ### Authentication & Single Sign-On
 | Method | Endpoint | Access | Description |
@@ -173,7 +200,7 @@ All endpoints are served under `/api/v1/` through the Edge Gateway.
 ### Project Workspace Management
 | Method | Endpoint | Access | Description |
 |---|---|---|---|
-| `GET` | `/api/v1/projects` | Authenticated | List all projects owned by caller |
+| `GET` | `/api/v1/projects` | Authenticated | List all projects owned by or visible to caller |
 | `GET` | `/api/v1/projects/{id}` | Authenticated | Retrieve project details |
 | `POST` | `/api/v1/projects` | Developer, Admin | Create a new project workspace |
 | `PUT` | `/api/v1/projects/{id}` | Owner, Admin | Update project configuration |
@@ -187,6 +214,21 @@ All endpoints are served under `/api/v1/` through the Edge Gateway.
 | `POST` | `/api/v1/projects/{id}/integrations/{iid}/test` | Project Member | Validate connectivity and update health status |
 | `GET` | `/api/v1/projects/{id}/integrations/{iid}/resources` | Project Member | Query available containers, namespaces, or pods |
 | `DELETE` | `/api/v1/projects/{id}/integrations/{iid}` | Project Member | Disconnect and purge connector configuration |
+
+### Continuous Deployment & CI/CD Pipelines
+| Method | Endpoint | Access | Description |
+|---|---|---|---|
+| `GET` | `/api/v1/projects/{id}/deployments` | Project Member | Retrieve historical deployments and environments (`production`, `staging`) |
+| `POST` | `/api/v1/projects/{id}/deployments` | Project Member | Trigger or register a deployment event |
+| `GET` | `/api/v1/projects/{id}/pipelines` | Project Member | Query CI/CD pipeline runs, branch commits, and build status |
+| `POST` | `/api/v1/projects/{id}/pipelines` | Project Member | Register pipeline execution status or webhook events |
+
+### Multi-Channel Alerting & Notifications
+| Method | Endpoint | Access | Description |
+|---|---|---|---|
+| `GET` | `/api/v1/alerts` | Project Member | Query configured alerting policies and thresholds |
+| `POST` | `/api/v1/alerts` | Project Member | Create alerting rule mapped to Slack, Discord, Teams, or PagerDuty |
+| `POST` | `/api/v1/alerts/{id}/test` | Project Member | Dispatch test alert payload with rich formatting and deep links |
 
 ### Ingestion & Live Log Streaming
 | Method | Endpoint | Access | Description |
@@ -205,6 +247,39 @@ All endpoints are served under `/api/v1/` through the Edge Gateway.
 | `GET` | `/api/v1/admin/audit-logs` | Admin | Platform-wide security and operational audit trail |
 | `GET` | `/api/v1/admin/settings` | Admin | View rate limiting and system-wide policies |
 | `PUT` | `/api/v1/admin/settings` | Admin | Update system policies and ingestion caps |
+
+---
+
+## 📂 Repository Directory Layout
+
+OpsPilot is maintained with a clean, modular structure:
+
+```
+OpsPilot/
+├── ai-service/                # Sovereign FastAIOps Python service (FastAPI, PyTorch, ONNX INT8)
+│   ├── data/                  # Unified LogHub production telemetry dataset (32k+ records)
+│   ├── models/                # Quantized ONNX champion model, tokenizer, and weights
+│   ├── engine.py              # Sub-millisecond inference engine & tokenization pipeline
+│   ├── retrain_job.py         # Drift detection & continuous retraining pipeline
+│   ├── service.py             # REST API for inference, diagnosis, and copilot chat
+│   └── test_ai_service.py     # Comprehensive test suite & latency benchmarks
+├── backend/                   # Spring Boot 3.2.5 multi-module microservices
+│   ├── core-service/          # Auth, RBAC, projects, CI/CD, deployments, incidents & alerts
+│   ├── observability-service/ # High-throughput log ingest, Loki/Prometheus routing & AI proxy
+│   ├── log-watcher-service/   # Fabric8 Kubernetes pod watcher & SSE buffer
+│   └── shared-lib/            # Common domain entities, Flyway V1-V22, AES-256 secret vault
+├── frontend/                  # React 19 + TypeScript + Tailwind CSS v4 SPA
+│   └── src/
+│       ├── components/        # Global AiCopilotDrawer, LogViewer, Metrics & Charts
+│       ├── pages/             # Project-first workspaces, incidents, telemetry, governance
+│       └── lib/               # Custom event bus, virtualized log buffer, SSE client
+├── docs/                      # Architectural specs, provider guides, and migration baselines
+├── k8s/                       # Kubernetes manifests and Kustomize templates
+├── scripts/                   # Database maintenance, role verification, and testing scripts
+├── sdks/opspilot-node/        # Official Node.js SDK (@opspilot/logger)
+├── docker-compose.yml         # Containerized local orchestration
+└── README.md                  # System architecture, API documentation, and setup guide
+```
 
 ---
 
@@ -295,14 +370,22 @@ docker compose --profile monitoring up -d
 - **Java 17+** (JDK 17 or JDK 21)
 - **Maven 3.9+** (or use `./mvnw`)
 - **Node.js 18+ & npm**
-- **Docker Engine** (for local PostgreSQL and Loki)
+- **Python 3.12+** (for `ai-service`)
+- **Docker Engine** (for local PostgreSQL, Loki, and Prometheus)
 
 #### 1. Start Infrastructure Services
 ```bash
 docker compose up -d postgres loki prometheus
 ```
 
-#### 2. Run Backend Microservices
+#### 2. Run Sovereign AI Service
+```bash
+cd ai-service
+source .venv/bin/activate
+uvicorn service:app --host 0.0.0.0 --port 8086 --reload
+```
+
+#### 3. Run Backend Microservices
 ```bash
 cd backend
 
@@ -316,7 +399,7 @@ cd backend
 ./mvnw spring-boot:run -pl log-watcher-service
 ```
 
-#### 3. Run Frontend Development Server
+#### 4. Run Frontend Development Server
 ```bash
 cd frontend
 npm install
@@ -329,19 +412,19 @@ The Vite development server will open at `http://localhost:5173`.
 ## 🧪 Automated Testing & Verification
 
 ### Frontend Test Suite
-Covers authentication forms, virtualized logs, SSE parser, deployment modals, project creation, and all 14 integration types:
+Covers authentication forms, virtualized logs, SSE parser, deployment modals, project creation, Global AI Copilot Drawer, and all 14 integration types:
 ```bash
 cd frontend
 npm test
 ```
-*Result: 12 test suites, 157 passing tests.*
+*Result: 12 test suites, 158 passing tests.*
 
 ### Frontend Production Build & Typecheck
 ```bash
 cd frontend
 npm run build
 ```
-*Result: 66 production chunks built in under 1 second with zero type errors (`tsc -b && vite build`).*
+*Result: 66 production chunks built with zero type errors (`tsc -b && vite build`).*
 
 ### Backend Microservices Tests
 Runs unit tests with Flyway migrations against an in-memory test configuration across all microservices:
@@ -349,12 +432,12 @@ Runs unit tests with Flyway migrations against an in-memory test configuration a
 cd backend
 ./mvnw test
 ```
-*Result: 449+ passing tests (`shared-lib`: 189, `core-service`: 131, `observability-service`: 117, `log-watcher-service`: 20).*
+*Result: 453+ passing tests (`shared-lib`: 189, `core-service`: 131, `observability-service`: 121, `log-watcher-service`: 20).*
 
 ### Sovereign AI Model Benchmarks & Retraining
 ```bash
 cd ai-service
-.venv/bin/pytest test_ai_service.py -v
+.venv/bin/python -m pytest test_ai_service.py -v
 ```
 *Result: 13/13 passing tests. Dual INT8 ONNX inference verified at 0.72ms mean latency (>1,380 inferences/sec).*
 

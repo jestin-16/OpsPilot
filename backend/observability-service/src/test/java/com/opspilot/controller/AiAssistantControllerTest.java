@@ -1,0 +1,105 @@
+package com.opspilot.controller;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.opspilot.dto.AiDiagnosisResponse;
+import com.opspilot.dto.AiQueryRequest;
+import com.opspilot.service.AiAssistantService;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.http.MediaType;
+import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+
+import java.util.List;
+import java.util.Map;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+class AiAssistantControllerTest {
+
+    private AiAssistantService aiService;
+    private AiAssistantController controller;
+    private MockMvc mvc;
+    private final ObjectMapper objectMapper = new ObjectMapper();
+
+    @BeforeEach
+    void setUp() {
+        aiService = mock(AiAssistantService.class);
+        controller = new AiAssistantController();
+        ReflectionTestUtils.setField(controller, "aiAssistantService", aiService);
+        mvc = MockMvcBuilders.standaloneSetup(controller).build();
+    }
+
+    @Test
+    void queryEndpointReturnsDiagnosis() throws Exception {
+        AiDiagnosisResponse mockResp = new AiDiagnosisResponse(
+                "why did #5 fail?", "HikariCP starvation", "High", "Connection pool exhausted",
+                "Increase max pool size", 5L, "v2.0", List.of(), "OpsPilot-NeuralTransformer-v2", 1
+        );
+        when(aiService.diagnose(any(), any())).thenReturn(mockResp);
+
+        mvc.perform(post("/api/v1/ai/query")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new AiQueryRequest("why did #5 fail?", 5L))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.rootCause").value("HikariCP starvation"))
+                .andExpect(jsonPath("$.engineModel").value("OpsPilot-NeuralTransformer-v2"));
+    }
+
+    @Test
+    void chatEndpointReturnsCopilotReply() throws Exception {
+        when(aiService.chat(eq("explain pod crash"), any(), any())).thenReturn(Map.of(
+                "reply", "Pod exited with code 137 indicating OOMKilled.",
+                "model", "OpsPilot-NeuralTransformer-v2",
+                "inferenceTimeMs", 2
+        ));
+
+        mvc.perform(post("/api/v1/ai/chat")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"prompt\":\"explain pod crash\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.reply").value("Pod exited with code 137 indicating OOMKilled."))
+                .andExpect(jsonPath("$.model").value("OpsPilot-NeuralTransformer-v2"));
+    }
+
+    @Test
+    void classifyEndpointCategorizesLog() throws Exception {
+        when(aiService.classify("java.lang.OutOfMemoryError: Java heap space")).thenReturn(Map.of(
+                "category", "OOM_HEAP",
+                "severity", "HIGH",
+                "confidence", 0.99
+        ));
+
+        mvc.perform(post("/api/v1/ai/classify")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"logMessage\":\"java.lang.OutOfMemoryError: Java heap space\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.category").value("OOM_HEAP"))
+                .andExpect(jsonPath("$.severity").value("HIGH"))
+                .andExpect(jsonPath("$.confidence").value(0.99));
+    }
+
+    @Test
+    void healthAndModelInfoEndpointsWork() throws Exception {
+        when(aiService.getAiHealth()).thenReturn(Map.of("status", "UP", "ready", true));
+        when(aiService.getModelInfo()).thenReturn(Map.of("accuracy", "99.57%", "classes", 15));
+
+        mvc.perform(get("/api/v1/ai/health"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("UP"))
+                .andExpect(jsonPath("$.ready").value(true));
+
+        mvc.perform(get("/api/v1/ai/model-info"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.accuracy").value("99.57%"))
+                .andExpect(jsonPath("$.classes").value(15));
+    }
+}

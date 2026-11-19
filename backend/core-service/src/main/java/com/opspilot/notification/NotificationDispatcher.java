@@ -39,8 +39,22 @@ public class NotificationDispatcher implements EventSubscriber {
     @Override
     @EventListener
     public void onEvent(EventEnvelope event) {
+        if (event == null || event.getEventType() == null) return;
         if ("ALERT_TRIGGERED".equals(event.getEventType().name()) && event.getPayload() instanceof Alert) {
             processAlert((Alert) event.getPayload());
+        } else if (event.getPayload() instanceof Incident incident) {
+            processIncident(incident);
+        }
+    }
+
+    private void processIncident(Incident incident) {
+        if (incident == null || incident.getProject() == null) return;
+        List<NotificationPolicy> policies = policyRepository.findByEnabledTrue();
+        for (NotificationPolicy policy : policies) {
+            if (policy.getProjectId() == null || policy.getProjectId().equals(incident.getProject().getId())) {
+                dispatchToChannels(policy, "incident-" + incident.getId(),
+                        "🚨 Incident #" + incident.getId() + " [" + incident.getSeverity() + "]: " + incident.getTitle(), incident);
+            }
         }
     }
 

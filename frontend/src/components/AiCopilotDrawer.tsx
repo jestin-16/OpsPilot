@@ -1,6 +1,7 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { Bot, Sparkles, X, Send, Copy, Check, Terminal, Shield, RefreshCw } from 'lucide-react';
 import { api, type AiDiagnosisResponse } from '../services/api';
+import { OPEN_COPILOT_EVENT, type OpenCopilotDetail } from '../lib/copilotEvents';
 
 interface Message {
   id: string;
@@ -39,14 +40,7 @@ export const AiCopilotDrawer: React.FC = () => {
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
-  useEffect(() => {
-    if (isOpen) {
-      inputRef.current?.focus();
-      messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-    }
-  }, [isOpen, messages]);
-
-  const handleSend = async (customPrompt?: string) => {
+  const handleSend = useCallback(async (customPrompt?: string) => {
     const promptToSend = (customPrompt || input).trim();
     if (!promptToSend || loading) return;
 
@@ -96,7 +90,26 @@ export const AiCopilotDrawer: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [input, loading]);
+
+  useEffect(() => {
+    if (isOpen) {
+      inputRef.current?.focus();
+      messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    }
+  }, [isOpen, messages]);
+
+  useEffect(() => {
+    const onOpenCopilot = (e: Event) => {
+      const customEvent = e as CustomEvent<OpenCopilotDetail>;
+      setIsOpen(true);
+      if (customEvent.detail?.prompt) {
+        handleSend(customEvent.detail.prompt);
+      }
+    };
+    window.addEventListener(OPEN_COPILOT_EVENT, onOpenCopilot);
+    return () => window.removeEventListener(OPEN_COPILOT_EVENT, onOpenCopilot);
+  }, [handleSend]);
 
   const copyToClipboard = (text: string, id: string) => {
     navigator.clipboard.writeText(text);

@@ -148,6 +148,39 @@ class IngestAndHubTest {
     }
 
     @Test
+    void ingestEnrichesErrorLogsWithAiWhenAvailable() {
+        LogRepository logs = mock(LogRepository.class);
+        ProjectRepository projects = mock(ProjectRepository.class);
+        LogHub hub = new LogHub();
+        com.opspilot.service.AiAssistantService ai = mock(com.opspilot.service.AiAssistantService.class);
+
+        Project ref = new Project();
+        ref.setId(5L);
+        when(projects.getReferenceById(5L)).thenReturn(ref);
+        when(logs.saveAll(anyList())).thenAnswer(i -> i.getArgument(0));
+
+        when(ai.classify("java.lang.OutOfMemoryError: Java heap space")).thenReturn(Map.of(
+                "category", "OOM_HEAP",
+                "severity", "CRITICAL",
+                "confidence", 0.99
+        ));
+
+        List<LogEntry> in = new ArrayList<>(List.of(
+                LogEntry.of(ProviderType.APP_LOGS, "INFO", "server running", Instant.now(), new java.util.HashMap<>()),
+                LogEntry.of(ProviderType.APP_LOGS, "ERROR", "java.lang.OutOfMemoryError: Java heap space", Instant.now(), new java.util.HashMap<>())
+        ));
+
+        new LogIngestService(logs, projects, hub, ai).ingest(5L, 9L, "k8s-demo", in);
+
+        verify(ai, times(1)).classify("java.lang.OutOfMemoryError: Java heap space");
+        verify(ai, never()).classify("server running");
+        assertEquals("OOM_HEAP", in.get(1).getMetadata().get("ai_category"));
+        assertEquals("CRITICAL", in.get(1).getMetadata().get("ai_severity"));
+        assertEquals("0.99", in.get(1).getMetadata().get("ai_confidence"));
+        assertNull(in.get(0).getMetadata().get("ai_category"));
+    }
+
+    @Test
     void ingestOfNothingDoesNotTouchTheDatabase() {
         LogRepository logs = mock(LogRepository.class);
         new LogIngestService(logs, mock(ProjectRepository.class), new LogHub()).ingest(1L, 1L, "x", List.of());

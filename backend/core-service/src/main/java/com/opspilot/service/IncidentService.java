@@ -42,6 +42,9 @@ public class IncidentService {
     @Autowired
     private NotificationRepository notificationRepository;
 
+    @Autowired(required = false)
+    private com.opspilot.messaging.EventPublisher eventPublisher;
+
     public List<Incident> getAllIncidents() {
         return incidentRepository.findAllByOrderByCreatedAtDesc();
     }
@@ -102,6 +105,18 @@ public class IncidentService {
             System.err.println("Failed to emit notification: " + e.getMessage());
         }
 
+        if (eventPublisher != null) {
+            try {
+                com.opspilot.messaging.EventEnvelope envelope = new com.opspilot.messaging.EventEnvelope();
+                envelope.setEventId("incident-" + saved.getId());
+                envelope.setEventType(com.opspilot.event.EventType.ALERT_TRIGGERED);
+                envelope.setProjectId(project.getId());
+                envelope.setSource("incident-service");
+                envelope.setPayload(saved);
+                eventPublisher.publish(envelope);
+            } catch (Exception ignored) {}
+        }
+
         return saved;
     }
 
@@ -129,6 +144,18 @@ public class IncidentService {
             notificationRepository.save(notif);
         } catch (Exception e) {
             System.err.println("Failed to emit notification: " + e.getMessage());
+        }
+
+        if (eventPublisher != null && project != null) {
+            try {
+                com.opspilot.messaging.EventEnvelope envelope = new com.opspilot.messaging.EventEnvelope();
+                envelope.setEventId("incident-" + saved.getId());
+                envelope.setEventType(com.opspilot.event.EventType.ALERT_TRIGGERED);
+                envelope.setProjectId(project.getId());
+                envelope.setSource("incident-service");
+                envelope.setPayload(saved);
+                eventPublisher.publish(envelope);
+            } catch (Exception ignored) {}
         }
         return saved;
     }

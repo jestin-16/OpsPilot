@@ -1,8 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { AiCopilotDrawer } from './AiCopilotDrawer';
 import { api } from '../services/api';
+import { openAiCopilot } from '../lib/copilotEvents';
 
 vi.mock('../services/api', () => ({
   api: {
@@ -80,5 +81,38 @@ describe('AiCopilotDrawer Component', () => {
 
     await user.click(screen.getByRole('button', { name: /close copilot/i }));
     expect(screen.queryByRole('complementary')).not.toBeInTheDocument();
+  });
+
+  it('opens and queries automatically when openAiCopilot is dispatched', async () => {
+    vi.mocked(api.queryAiAssistant).mockResolvedValueOnce({
+      query: 'Diagnose Incident #42',
+      rootCause: 'Kafka partition rebalance loop',
+      confidence: 'High (99%)',
+      summary: 'Kafka consumers failing heartbeat deadline.',
+      suggestedRemediation: 'Increase max.poll.interval.ms.',
+      correlatedDeploymentId: null,
+      correlatedDeploymentVersion: null,
+      correlatedLogs: [],
+      engineModel: 'OpsPilot-NeuralTransformer-v2 (ONNX-INT8)',
+      inferenceLatencyMs: 1,
+    });
+
+    render(<AiCopilotDrawer />);
+    expect(screen.queryByRole('complementary')).not.toBeInTheDocument();
+
+    act(() => {
+      openAiCopilot('Diagnose Incident #42');
+    });
+
+    await waitFor(() => {
+      expect(screen.getByRole('complementary', { name: /opspilot sovereign ai copilot/i })).toBeInTheDocument();
+      expect(api.queryAiAssistant).toHaveBeenCalledWith({
+        prompt: 'Diagnose Incident #42',
+      });
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText(/Kafka consumers failing heartbeat deadline/i)).toBeInTheDocument();
+    });
   });
 });

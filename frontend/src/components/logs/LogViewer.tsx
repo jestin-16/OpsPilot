@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Play, Pause, Trash2, ArrowDown, Download, AlertTriangle, Loader2 } from 'lucide-react';
+import { Play, Pause, Trash2, ArrowDown, Download, AlertTriangle, Loader2, Sparkles } from 'lucide-react';
 import type { UseProjectLogs } from '../../hooks/useProjectLogs';
 import { formatTime } from './logUtils';
+import { openAiCopilot } from '../../lib/copilotEvents';
 
 interface LogViewerProps {
   logs: UseProjectLogs;
@@ -215,12 +216,44 @@ export const LogViewer: React.FC<LogViewerProps> = ({
                   </span>
                 )}
 
+                {/* Sovereign Neural Anomaly Tag */}
+                {entry.metadata?.ai_category && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      openAiCopilot(`Analyze neural anomaly [${entry.metadata.ai_category}]: "${entry.message}". Source: ${intName || entry.sourceType || 'system'}`);
+                    }}
+                    className="shrink-0 flex items-center gap-1 rounded bg-violet-950/70 hover:bg-violet-900 border border-violet-700/60 px-1.5 py-0.5 text-[10px] font-semibold text-violet-300 transition-colors cursor-pointer"
+                    title={`Neural Classification: ${entry.metadata.ai_category} (${entry.metadata.ai_confidence ? Math.round(Number(entry.metadata.ai_confidence) * 100) + '%' : 'high confidence'}) - Click to diagnose`}
+                  >
+                    <Sparkles className="h-2.5 w-2.5 text-cyan-300 animate-pulse" />
+                    <span>{entry.metadata.ai_category}</span>
+                  </button>
+                )}
+
                 {/* Log Message */}
                 <span className={`flex-1 break-all whitespace-pre-wrap ${
                   entry.level === 'ERROR' ? 'text-rose-200 font-medium' : entry.level === 'WARN' ? 'text-amber-200' : 'text-slate-200'
                 }`}>
                   {entry.message}
                 </span>
+
+                {/* Hover Ask AI Quick Action */}
+                {(entry.level === 'ERROR' || entry.level === 'WARN') && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      openAiCopilot(`Explain log anomaly [${entry.level}]: "${entry.message}". Service: ${intName || entry.sourceType || 'telemetry'}`);
+                    }}
+                    className="opacity-0 group-hover:opacity-100 transition-opacity ml-auto shrink-0 flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-medium bg-slate-800 hover:bg-indigo-600 text-slate-300 hover:text-white"
+                    title="Ask Sovereign AI Copilot"
+                  >
+                    <Sparkles className="h-2.5 w-2.5 text-cyan-300" />
+                    <span>Ask AI</span>
+                  </button>
+                )}
               </div>
             );
           })

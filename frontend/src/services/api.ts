@@ -1120,6 +1120,22 @@ export const api = {
     const res = await axiosInstance.post<AiDiagnosisResponse>('/ai/query', data);
     return res.data;
   },
+  chatAiAssistant: async (data: { prompt: string; deploymentId?: number }): Promise<{ reply: string; model: string; inferenceTimeMs: number }> => {
+    const res = await axiosInstance.post<{ reply: string; model: string; inferenceTimeMs: number }>('/ai/chat', data);
+    return res.data;
+  },
+  classifyLog: async (logMessage: string): Promise<{ category: string; severity: string; confidence: number }> => {
+    const res = await axiosInstance.post<{ category: string; severity: string; confidence: number }>('/ai/classify', { logMessage });
+    return res.data;
+  },
+  getAiHealth: async (): Promise<{ status: string; service: string; ready: boolean; model: string }> => {
+    const res = await axiosInstance.get<{ status: string; service: string; ready: boolean; model: string }>('/ai/health');
+    return res.data;
+  },
+  getAiModelInfo: async (): Promise<{ model_name: string; architecture: string; accuracy: string; device: string; privacy: string }> => {
+    const res = await axiosInstance.get<{ model_name: string; architecture: string; accuracy: string; device: string; privacy: string }>('/ai/model-info');
+    return res.data;
+  },
 
   // Incidents
   getIncidents: async (projectId?: number): Promise<Incident[]> => {

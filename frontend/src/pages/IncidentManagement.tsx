@@ -4,11 +4,12 @@ import { useProject } from '../context/ProjectContext';
 import { api, type Project, type Incident } from '../services/api';
 import { 
   AlertTriangle, ShieldAlert, AlertOctagon, Info,
-  Plus, CheckCircle, RefreshCw, X, PlayCircle, Rocket
+  Plus, CheckCircle, RefreshCw, X, PlayCircle, Rocket, Sparkles
 } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { errorMessage } from '../services/projectApi';
 import { IncidentFormSchema, validationMessage } from '../lib/formValidation';
+import { openAiCopilot } from '../lib/copilotEvents';
 
 export const IncidentManagement: React.FC = () => {
   const [incidents, setIncidents] = useState<Incident[]>([]);
@@ -189,8 +190,22 @@ export const IncidentManagement: React.FC = () => {
                         </div>
                       </div>
                       
-                      <div className={`px-3 py-1 rounded-full text-xs font-bold border ${getStatusColor(incident.status)}`}>
-                        {incident.status}
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            openAiCopilot(`Diagnose Incident #${incident.id} [${incident.severity}]: "${incident.title}". Service: ${incident.affectedService || 'Unknown'}. Project: ${incident.project?.projectName || 'N/A'}`);
+                          }}
+                          className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-500/30 text-indigo-300 text-xs font-semibold transition"
+                          title="Diagnose with Sovereign AI Copilot"
+                        >
+                          <Sparkles className="w-3.5 h-3.5 text-cyan-300" />
+                          <span>AI Diagnose</span>
+                        </button>
+                        <div className={`px-3 py-1 rounded-full text-xs font-bold border ${getStatusColor(incident.status)}`}>
+                          {incident.status}
+                        </div>
                       </div>
                     </div>
                   </div>
@@ -254,6 +269,29 @@ export const IncidentManagement: React.FC = () => {
                   <div className="bg-op-raised/50 p-4 rounded-lg text-sm border border-op-border text-op-muted whitespace-pre-wrap">
                     {selectedIncident.description || 'No description provided.'}
                   </div>
+                </div>
+
+                {/* AI Root-Cause Remediation Action */}
+                <div className="p-4 rounded-xl border border-indigo-500/30 bg-gradient-to-br from-indigo-950/40 via-purple-950/20 to-slate-900/60 shadow-lg">
+                  <div className="flex items-center gap-2 mb-2">
+                    <Sparkles className="w-4 h-4 text-cyan-400" />
+                    <span className="text-xs font-bold uppercase tracking-wider text-cyan-300">Sovereign AIOps Engine</span>
+                  </div>
+                  <p className="text-xs text-slate-300 mb-3 leading-relaxed">
+                    Execute local dual-pooling neural transformer inference against correlated error logs and metrics.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      openAiCopilot(
+                        `Diagnose Incident #${selectedIncident.id} [${selectedIncident.severity}]: "${selectedIncident.title}". Affected service: ${selectedIncident.affectedService || 'Unknown'}. Project: ${selectedIncident.project?.projectName || 'N/A'}. Description: ${selectedIncident.description || 'None'}`
+                      )
+                    }
+                    className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-gradient-to-r from-cyan-600 via-indigo-600 to-violet-600 hover:from-cyan-500 hover:to-violet-500 text-white font-semibold text-xs shadow-md shadow-indigo-500/25 transition-all transform hover:scale-[1.01]"
+                  >
+                    <Sparkles className="w-3.5 h-3.5 text-cyan-200" />
+                    <span>Run AI Root-Cause Diagnosis</span>
+                  </button>
                 </div>
 
                 {(selectedIncident.relatedPipelineRun || selectedIncident.relatedDeployment) && (

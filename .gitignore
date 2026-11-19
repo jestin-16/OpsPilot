@@ -3,6 +3,8 @@ backend/target/
 **/target/
 frontend/dist/
 frontend/dist-ssr/
+frontend/dist-hero-preview/
+frontend/*.local/
 *.tsbuildinfo
 
 # Node dependencies (package-lock.json is committed so CI installs exactly what was tested)

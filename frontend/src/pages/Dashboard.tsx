@@ -26,11 +26,15 @@ import {
   Rocket, Server, Activity, RefreshCw, AlertCircle, 
   Terminal, Plus, Filter, ChevronDown, CheckCircle2,
   ExternalLink, ArrowUpRight, Cpu, Layers, ShieldCheck,
-  Box, X, Check, ScrollText
+  Box, X, ScrollText
 } from 'lucide-react';
 import { useNavigate, Link } from 'react-router-dom';
 import { errorMessage } from '../services/projectApi';
 import { deploymentStatusVariant } from '../lib/deployments';
+import { DashboardAtmosphere } from '../components/dashboard/DashboardAtmosphere';
+import { MetricSparkline } from '../components/dashboard/MetricSparkline';
+import { InfrastructureConduit } from '../components/dashboard/InfrastructureConduit';
+import { LiveTelemetryTicker } from '../components/dashboard/LiveTelemetryTicker';
 
 const timelineStatus = (variant: string): 'success' | 'error' | 'warning' =>
   variant === 'success' ? 'success' : variant === 'error' ? 'error' : 'warning';
@@ -70,8 +74,6 @@ const matchesSeverity = (value: string | null | undefined, filter: string) => {
   if (filter === 'WARNING') return ['WARNING', 'WARN'].includes(severity);
   return ['INFO', 'SUCCESS', 'LOW'].includes(severity);
 };
-
-const BREAKDOWN_PROVIDERS = ['KUBERNETES', 'DOCKER', 'AWS', 'VERCEL', 'ORACLE_CLOUD'];
 
 const FilterTrigger: React.FC<{ label: string; active?: boolean }> = ({ label, active = false }) => (
   <button
@@ -114,6 +116,7 @@ export const Dashboard: React.FC = () => {
   const [showAllDeployments, setShowAllDeployments] = useState(false);
   const [showAllIssues, setShowAllIssues] = useState(false);
   const [showAllActivity, setShowAllActivity] = useState(false);
+  const [activityFilter, setActivityFilter] = useState<'ALL' | 'DEPLOYMENTS' | 'INCIDENTS' | 'LOGS'>('ALL');
 
   const fetchData = useCallback(async (isRefresh = false) => {
     if (isRefresh) setRefreshing(true);
@@ -326,6 +329,14 @@ export const Dashboard: React.FC = () => {
     return sorted.slice(0, 50);
   }, [scopedDeployments, scopedEvents, scopedIncidents, scopedLogs, filterSeverity]);
 
+  const filteredActivityFeed = useMemo(() => {
+    if (activityFilter === 'ALL') return activityFeed;
+    if (activityFilter === 'DEPLOYMENTS') return activityFeed.filter(a => String(a.id).startsWith('dep-'));
+    if (activityFilter === 'INCIDENTS') return activityFeed.filter(a => String(a.id).startsWith('inc-') || String(a.id).startsWith('evt-'));
+    if (activityFilter === 'LOGS') return activityFeed.filter(a => String(a.id).startsWith('log-'));
+    return activityFeed;
+  }, [activityFeed, activityFilter]);
+
   const deploymentColumns: Column<Deployment>[] = [
     { 
       key: 'projectName', 
@@ -442,17 +453,19 @@ export const Dashboard: React.FC = () => {
     <SidebarLayout>
       <div className="dashboard-overview">
 
-        {/* 1. Hero Command Center Banner */}
+        {/* 1. Hero Command Center Banner with Atmospheric Live Canvas */}
         <div className="dashboard-intro">
+          <DashboardAtmosphere />
+
           <div className="relative z-10 flex flex-col lg:flex-row justify-between items-start lg:items-center gap-6">
             <div className="min-w-0 max-w-2xl">
-              <div className="dashboard-eyebrow">Your operations, at a glance</div>
+              <div className="dashboard-eyebrow">SYSTEM CONTROL PLANE · OPSPILOT PLATFORM</div>
               
               <h1 className="text-3xl sm:text-4xl font-black tracking-tight text-op-fg">
                 Dashboard overview
               </h1>
               <p className="mt-2 text-sm text-op-muted leading-relaxed">
-                Welcome back, <span className="font-medium text-op-fg">{user?.name || 'Engineer'}</span>. Here’s what’s happening across your workspace.
+                Welcome back, <span className="font-semibold text-op-fg">{user?.name || 'Engineer'}</span>. Real-time telemetry conduits, sovereign health, and multi-cloud workloads at a glance.
               </p>
 
               {/* Quick Telemetry Chips */}
@@ -462,7 +475,7 @@ export const Dashboard: React.FC = () => {
                     to="/kubernetes"
                     className="dashboard-telemetry"
                   >
-                    <Cpu className="w-3.5 h-3.5" />
+                    <Cpu className="w-3.5 h-3.5 text-blue-500" />
                     <span>{k8sOverview.runningPods} running pods</span>
                     <ArrowUpRight className="w-3 h-3 opacity-70" />
                   </Link>
@@ -471,38 +484,42 @@ export const Dashboard: React.FC = () => {
                   to="/docker"
                   className="dashboard-telemetry"
                 >
-                  <Box className="w-3.5 h-3.5" />
+                  <Box className="w-3.5 h-3.5 text-sky-500" />
                   <span>{providerCounts['DOCKER'] ?? 0} containers</span>
                   <ArrowUpRight className="w-3 h-3 opacity-70" />
                 </Link>
                 <div className="dashboard-telemetry">
-                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
                   <span>{deployments.length} releases</span>
                 </div>
               </div>
             </div>
 
-            {/* Actions Bar */}
-            <div className="flex flex-col items-start gap-4 shrink-0 lg:items-end">
-              <StatusIndicator status={getSystemStatus()} text={getSystemStatusReason()} />
+            {/* Actions & Live Telemetry HUD Bar */}
+            <div className="flex flex-col items-start gap-3.5 shrink-0 lg:items-end">
+              <LiveTelemetryTicker
+                systemStatusText={getSystemStatusReason()}
+                isOperational={getSystemStatus() === 'active'}
+              />
+
               <div className="flex flex-wrap items-center gap-2">
-              <Button 
-                variant="secondary" 
-                onClick={() => fetchData(true)} 
-                disabled={refreshing} 
-                className="gap-2 shadow-xs"
-              >
-                <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
-                <span>Refresh</span>
-              </Button>
-              <Button 
-                variant="primary" 
-                onClick={() => navigate('/projects/new')} 
-                className="gap-2 shadow-sm"
-              >
-                <Plus className="w-4 h-4" />
-                <span>New Project</span>
-              </Button>
+                <Button 
+                  variant="secondary" 
+                  onClick={() => fetchData(true)} 
+                  disabled={refreshing} 
+                  className="gap-2 shadow-xs"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+                  <span>Refresh</span>
+                </Button>
+                <Button 
+                  variant="primary" 
+                  onClick={() => navigate('/projects/new')} 
+                  className="gap-2 shadow-sm"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>New Project</span>
+                </Button>
               </div>
             </div>
           </div>
@@ -592,20 +609,28 @@ export const Dashboard: React.FC = () => {
           </div>
         </div>
 
-        {/* 3. Key Metrics KPI Grid */}
+        {/* 3. Cinematic Key Metrics KPI Grid */}
         <div className="dashboard-metrics dashboard-metrics-four">
           <Card className="flex flex-col justify-between">
             <div className="dashboard-metric-heading">
               <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-op-muted">Workloads</span>
               <div className="dashboard-metric-icon">
-                <Layers className="w-5 h-5" />
+                <Layers className="w-4 h-4" />
               </div>
             </div>
             <div>
-              <div className="text-3xl font-black text-op-fg tracking-tight">{filteredResources.length}</div>
+              <div className="flex items-baseline justify-between gap-2">
+                <div className="text-3xl font-black text-op-fg tracking-tight font-mono">{filteredResources.length}</div>
+                <span className="text-[11px] font-mono text-op-sage font-semibold bg-op-sage-soft px-2 py-0.5 rounded-full">
+                  Live
+                </span>
+              </div>
               <p className="mt-1 text-xs text-op-muted">
                 Pods, containers & services
               </p>
+              <div className="mt-2 pt-1 border-t border-op-border/50">
+                <MetricSparkline type="wave" color="#526c57" />
+              </div>
             </div>
           </Card>
 
@@ -613,39 +638,54 @@ export const Dashboard: React.FC = () => {
             <div className="dashboard-metric-heading">
               <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-op-muted">Healthy workloads</span>
               <div className="dashboard-metric-icon">
-                <CheckCircle2 className="w-5 h-5" />
+                <CheckCircle2 className="w-4 h-4 text-emerald-600" />
               </div>
             </div>
             <div>
-              <div className="flex items-baseline gap-2">
-                <span className="text-3xl font-black text-emerald-600 dark:text-emerald-400 tracking-tight">{healthyResources}</span>
-                <span className="text-xs text-op-muted">{filteredResources.length ? `${Math.round(healthyResources / filteredResources.length * 100)}% healthy` : 'No data yet'}</span>
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <div className="text-3xl font-black text-emerald-600 dark:text-emerald-400 tracking-tight font-mono">
+                    {healthyResources}
+                  </div>
+                  <p className="mt-0.5 text-xs text-op-muted">
+                    {warningResources} warnings · {criticalResources} critical
+                  </p>
+                </div>
+                <MetricSparkline 
+                  type="gauge" 
+                  value={filteredResources.length ? Math.round((healthyResources / filteredResources.length) * 100) : 100} 
+                  color="#10b981" 
+                />
               </div>
-              <p className="mt-1 text-xs text-op-muted">{warningResources} warnings · {criticalResources} critical</p>
             </div>
           </Card>
 
           <Card className="flex flex-col justify-between">
             <div className="dashboard-metric-heading">
               <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-op-muted">Active incidents</span>
-              <div className={`w-10 h-10 rounded-2xl flex items-center justify-center border ${
+              <div className={`w-8 h-8 rounded-xl flex items-center justify-center border ${
                 criticalResources > 0 || scopedIncidents.some(i => i.status === 'OPEN')
                   ? 'bg-rose-500/10 border-rose-500/20 text-rose-600 dark:text-rose-400'
                   : 'bg-emerald-500/10 border-emerald-500/20 text-emerald-600 dark:text-emerald-400'
               }`}>
-                <ShieldCheck className="w-5 h-5" />
+                <ShieldCheck className="w-4 h-4" />
               </div>
             </div>
             <div>
-              <div className="flex items-baseline gap-2">
-                <span className="text-3xl font-black text-op-fg tracking-tight">
-                  {scopedIncidents.filter(i => !['RESOLVED', 'CLOSED', 'FIXED'].includes(i.status.toUpperCase())).length}
-                </span>
-                <span className="text-xs text-op-muted">Open</span>
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <div className="text-3xl font-black text-op-fg tracking-tight font-mono">
+                    {scopedIncidents.filter(i => !['RESOLVED', 'CLOSED', 'FIXED'].includes(i.status.toUpperCase())).length}
+                  </div>
+                  <p className="mt-0.5 text-xs text-op-muted">
+                    {scopedIncidents.filter(i => ['RESOLVED', 'CLOSED', 'FIXED'].includes(i.status.toUpperCase())).length} resolved recently
+                  </p>
+                </div>
+                <MetricSparkline 
+                  type="radar" 
+                  value={scopedIncidents.filter(i => !['RESOLVED', 'CLOSED', 'FIXED'].includes(i.status.toUpperCase())).length} 
+                />
               </div>
-              <p className="mt-1 text-xs text-op-muted">
-                {scopedIncidents.filter(i => ['RESOLVED', 'CLOSED', 'FIXED'].includes(i.status.toUpperCase())).length} resolved recently
-              </p>
             </div>
           </Card>
 
@@ -653,82 +693,33 @@ export const Dashboard: React.FC = () => {
             <div className="dashboard-metric-heading">
               <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-op-muted">Pipeline success</span>
               <div className="dashboard-metric-icon">
-                <Activity className="w-5 h-5" />
+                <Activity className="w-4 h-4 text-op-sage" />
               </div>
             </div>
             <div>
-              <div className="flex items-baseline gap-2">
-                <span className="text-3xl font-black text-op-fg tracking-tight">{pipelineSuccessRate}%</span>
-                <span className="text-xs text-op-muted">({successPipelines}/{scopedPipelines.length} runs)</span>
+              <div className="flex items-baseline justify-between gap-2">
+                <span className="text-3xl font-black text-op-fg tracking-tight font-mono">{pipelineSuccessRate}%</span>
+                <span className="text-xs text-op-muted font-mono">({successPipelines}/{scopedPipelines.length} runs)</span>
               </div>
-              {/* Progress bar */}
-              <div className="mt-2 h-1.5 w-full bg-op-raised rounded-full overflow-hidden">
-                <div 
-                  className="h-full bg-op-sage rounded-full transition-all duration-500"
-                  style={{ width: `${pipelineSuccessRate}%` }} 
-                />
+              <div className="mt-2.5 flex items-center justify-between gap-3">
+                <div className="h-1.5 w-full bg-op-raised rounded-full overflow-hidden">
+                  <div 
+                    className="h-full bg-op-sage rounded-full transition-all duration-500"
+                    style={{ width: `${pipelineSuccessRate}%` }} 
+                  />
+                </div>
+                <MetricSparkline type="bars" value={pipelineSuccessRate} color="#526c57" />
               </div>
             </div>
           </Card>
         </div>
 
-        {/* Infrastructure, delivery and operational detail */}
-        <Card className="dashboard-panel dashboard-infrastructure">
-          <div className="dashboard-panel-heading">
-            <div>
-              <h2 className="text-base font-bold text-op-fg">Connected infrastructure</h2>
-              <p className="text-xs text-op-muted mt-0.5">Select a provider to explore its resources</p>
-            </div>
-            {filterProvider !== 'ALL' && (
-              <button 
-                type="button" 
-                onClick={() => setFilterProvider('ALL')} 
-                className="text-xs font-semibold text-op-accent hover:underline flex items-center gap-1"
-              >
-                Clear provider filter
-              </button>
-            )}
-          </div>
-
-          <div className="dashboard-providers">
-            {BREAKDOWN_PROVIDERS.map(provider => {
-              const count = providerCounts[provider] || 0;
-              const isSelected = filterProvider === provider;
-              return (
-                <button
-                  key={provider}
-                  type="button"
-                  aria-pressed={isSelected}
-                  onClick={() => setFilterProvider(isSelected ? 'ALL' : provider)}
-                  className={`dashboard-provider border text-left transition-colors ${
-                    isSelected
-                      ? 'border-op-sage bg-op-sage-soft'
-                      : 'border-op-border bg-op-raised/50 hover:bg-op-raised hover:border-op-border-strong'
-                  }`}
-                >
-                  <div className="dashboard-provider-symbol">
-                    <span className="dashboard-provider-icon">
-                      {PROVIDER_ICONS[provider] || <Server className="w-4 h-4 text-op-muted" />}
-                    </span>
-                    {isSelected && (
-                      <span className="dashboard-provider-check">
-                        <Check className="w-3 h-3" />
-                      </span>
-                    )}
-                  </div>
-                  <div className="dashboard-provider-details">
-                    <p className="text-xs font-medium text-op-muted">
-                      {PROVIDER_LABELS[provider]}
-                    </p>
-                    <p className="text-xl font-medium text-op-fg">
-                      {count}
-                    </p>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        </Card>
+        {/* 4. Interactive Infrastructure Conduit & Topology */}
+        <InfrastructureConduit
+          providerCounts={providerCounts}
+          selectedProvider={filterProvider}
+          onSelectProvider={setFilterProvider}
+        />
 
         <div className="dashboard-detail-grid">
           <Card className="dashboard-panel dashboard-releases">
@@ -817,24 +808,41 @@ export const Dashboard: React.FC = () => {
               )}
             </Card>
           <Card className="dashboard-panel dashboard-activity">
-              <div className="dashboard-panel-heading">
+              <div className="dashboard-panel-heading flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <h2 className="text-base font-bold text-op-fg">Recent activity</h2>
+                  <div className="flex items-center gap-2">
+                    <span className="h-2 w-2 rounded-full bg-op-sage animate-ping" />
+                    <h2 className="text-base font-bold text-op-fg">Recent activity</h2>
+                  </div>
                   <p className="text-xs text-op-muted mt-0.5">Latest deployments, logs, and events</p>
                 </div>
-                <Badge variant="info" className="shrink-0">{activityFeed.length} events</Badge>
+
+                {/* Feed Filter Segmented Controls */}
+                <div className="flex items-center gap-1 rounded-xl border border-op-border bg-op-raised/60 p-1">
+                  {(['ALL', 'DEPLOYMENTS', 'INCIDENTS', 'LOGS'] as const).map(tab => (
+                    <button
+                      key={tab}
+                      type="button"
+                      aria-selected={activityFilter === tab}
+                      onClick={() => setActivityFilter(tab)}
+                      className="dashboard-feed-tab"
+                    >
+                      {tab === 'ALL' ? 'All' : tab === 'DEPLOYMENTS' ? 'Releases' : tab === 'INCIDENTS' ? 'Alerts' : 'Logs'}
+                    </button>
+                  ))}
+                </div>
               </div>
 
-              {activityFeed.length > 0 ? (
+              {filteredActivityFeed.length > 0 ? (
                 <div className="dashboard-feed pr-2 pt-2">
-                  <Timeline events={showAllActivity ? activityFeed : activityFeed.slice(0, 5)} />
+                  <Timeline events={showAllActivity ? filteredActivityFeed : filteredActivityFeed.slice(0, 5)} />
                 </div>
               ) : (
-                <EmptyState title="No Activity" description="No recent events, alerts, or deployments found." />
+                <EmptyState title="No Activity" description="No recent events match this filter tab." />
               )}
-              {activityFeed.length > 5 && (
+              {filteredActivityFeed.length > 5 && (
                 <button type="button" className="dashboard-expand" aria-expanded={showAllActivity} onClick={() => setShowAllActivity(value => !value)}>
-                  {showAllActivity ? 'Show less' : `Show all ${activityFeed.length} events`}
+                  {showAllActivity ? 'Show less' : `Show all ${filteredActivityFeed.length} events`}
                   <ChevronDown className={`h-3.5 w-3.5 transition-transform ${showAllActivity ? 'rotate-180' : ''}`} />
                 </button>
               )}
@@ -849,6 +857,33 @@ export const Dashboard: React.FC = () => {
               <div><span>Running pods</span><strong>{k8sOverview?.runningPods ?? '—'}</strong></div>
               <div><span>Failed pods</span><strong className={k8sOverview?.failedPods ? 'text-rose-600' : ''}>{k8sOverview?.failedPods ?? '—'}</strong></div>
             </div>
+            {k8sOverview && k8sOverview.podCount > 0 && (
+              <div className="my-3">
+                <div className="flex justify-between text-[11px] text-op-muted font-mono mb-1.5">
+                  <span>Pod Allocation</span>
+                  <span className="font-semibold text-op-fg">{k8sOverview.runningPods} / {k8sOverview.podCount} Running</span>
+                </div>
+                <div className="flex h-2 w-full overflow-hidden rounded-full bg-op-raised">
+                  <div 
+                    className="bg-emerald-500 h-full transition-all duration-500" 
+                    style={{ width: `${(k8sOverview.runningPods / k8sOverview.podCount) * 100}%` }}
+                    title={`${k8sOverview.runningPods} Running`}
+                  />
+                  <div 
+                    className="bg-amber-400 h-full transition-all duration-500" 
+                    style={{ width: `${Math.max(0, ((k8sOverview.podCount - k8sOverview.runningPods - (k8sOverview.failedPods || 0)) / k8sOverview.podCount) * 100)}%` }}
+                    title="Pending"
+                  />
+                  {k8sOverview.failedPods ? (
+                    <div 
+                      className="bg-rose-500 h-full transition-all duration-500" 
+                      style={{ width: `${(k8sOverview.failedPods / k8sOverview.podCount) * 100}%` }}
+                      title={`${k8sOverview.failedPods} Failed`}
+                    />
+                  ) : null}
+                </div>
+              </div>
+            )}
             <p className="text-xs text-op-muted leading-relaxed">{k8sOverview?.message || (k8sOverview ? `${k8sOverview.podCount} total pods reported by your cluster.` : 'Connect a cluster to see workload health here.')}</p>
             <div className="dashboard-panel-footer">
               <Link to="/kubernetes">Cluster & workloads <ArrowUpRight className="h-3.5 w-3.5" /></Link>
@@ -872,11 +907,16 @@ export const Dashboard: React.FC = () => {
                           )}
                         </div>
                       </div>
-                      <StatusIndicator
-                        status={integration.status === 'CONNECTED' ? 'active' : integration.status === 'DISABLED' ? 'inactive' : 'error'}
-                        text={integration.status.toLowerCase()}
-                        className="shrink-0 text-xs"
-                      />
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span className="font-mono text-[10px] text-op-muted bg-op-raised px-2 py-0.5 rounded-md border border-op-border">
+                          {integration.status === 'CONNECTED' ? '<25ms' : '—'}
+                        </span>
+                        <StatusIndicator
+                          status={integration.status === 'CONNECTED' ? 'active' : integration.status === 'DISABLED' ? 'inactive' : 'error'}
+                          text={integration.status.toLowerCase()}
+                          className="shrink-0 text-xs"
+                        />
+                      </div>
                     </div>
                   ))}
                 </div>

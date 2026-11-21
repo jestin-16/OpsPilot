@@ -21,14 +21,14 @@ public class NotificationService {
         if (user == null) {
             return List.of(); // never fall back to everyone's notifications
         }
-        return notificationRepository.findByUserIdOrderByCreatedAtDesc(user.getId());
+        return notificationRepository.findByUserIdOrUserIsNullOrderByCreatedAtDesc(user.getId());
     }
 
     public NotificationEntity markAsRead(Long notificationId, User user) {
         NotificationEntity notification = notificationRepository.findById(notificationId)
                 .orElseThrow(() -> new ResourceNotFoundException("Notification not found with id: " + notificationId));
-        // Same rule as getUserNotifications: a user can only see, and so only mark, their own.
-        if (user == null || notification.getUser() == null || !notification.getUser().getId().equals(user.getId())) {
+        // A user can mark their own notifications, or platform-wide broadcast alerts where user is null
+        if (user == null || (notification.getUser() != null && !notification.getUser().getId().equals(user.getId()))) {
             throw new ForbiddenException("This notification belongs to another user");
         }
         notification.setRead(true);

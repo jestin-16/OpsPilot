@@ -3,6 +3,7 @@ import { SidebarLayout } from '../components/SidebarLayout';
 import { api, type NotificationItem } from '../services/api';
 import { Bell, Check, RefreshCw, AlertCircle, Rocket, ShieldAlert, Sparkles, CheckCheck } from 'lucide-react';
 import { errorMessage } from '../services/projectApi';
+import { openAiCopilot } from '../lib/copilotEvents';
 
 export const NotificationCenter: React.FC = () => {
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
@@ -155,11 +156,10 @@ export const NotificationCenter: React.FC = () => {
               {notifications.map((n) => (
                 <div
                   key={n.notificationId}
-                  className={`p-4 rounded-2xl border flex items-start justify-between gap-4 transition-all ${
-                    n.read
+                  className={`p-4 rounded-2xl border flex items-start justify-between gap-4 transition-all ${n.read
                       ? 'bg-op-raised/40 border-op-border opacity-70'
                       : 'bg-op-surface border-op-accent/30 shadow-xs'
-                  }`}
+                    }`}
                 >
                   <div className="flex items-start gap-3.5 min-w-0">
                     <div className="p-2.5 rounded-xl bg-op-raised border border-op-border shrink-0 mt-0.5">
@@ -180,17 +180,32 @@ export const NotificationCenter: React.FC = () => {
                     </div>
                   </div>
 
-                  {!n.read && (
+                  <div className="flex items-center gap-2 shrink-0">
                     <button
                       type="button"
-                      onClick={() => handleMarkRead(n.notificationId)}
-                      className="px-2.5 py-1 rounded-lg border border-op-border bg-op-surface hover:bg-op-raised text-op-accent text-xs font-semibold flex items-center gap-1 shrink-0 transition-colors"
-                      title="Mark as read"
+                      onClick={() => {
+                        openAiCopilot(
+                          `Analyze notification event [${n.type}]: "${n.message}". Correlate related logs and generate a prescriptive 3-step remediation plan to resolve this.`
+                        );
+                      }}
+                      className="px-2.5 py-1 rounded-lg border border-op-accent/30 bg-op-accent/10 hover:bg-op-accent/20 text-op-accent text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
+                      title="Diagnose with AI Copilot & get remediation steps"
                     >
-                      <Check className="w-3 h-3" />
-                      <span>Read</span>
+                      <Sparkles className="w-3 h-3 text-op-accent animate-pulse" />
+                      <span>Fix with AI</span>
                     </button>
-                  )}
+                    {!n.read && (
+                      <button
+                        type="button"
+                        onClick={() => handleMarkRead(n.notificationId)}
+                        className="px-2.5 py-1 rounded-lg border border-op-border bg-op-surface hover:bg-op-raised text-op-fg text-xs font-semibold flex items-center gap-1 transition-colors"
+                        title="Mark as read"
+                      >
+                        <Check className="w-3 h-3 text-op-muted" />
+                        <span>Read</span>
+                      </button>
+                    )}
+                  </div>
                 </div>
               ))}
             </div>

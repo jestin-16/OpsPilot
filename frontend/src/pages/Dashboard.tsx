@@ -1,16 +1,16 @@
 import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import { SidebarLayout } from '../components/SidebarLayout';
 import { useAuth } from '../context/AuthContext';
-import { 
-  api, 
-  type Project, 
-  type Deployment, 
-  type PipelineRun, 
-  type LogEntry, 
-  type IntegrationHealthResponse, 
-  type PlatformResource, 
-  type InfrastructureEvent, 
-  type Alert, 
+import {
+  api,
+  type Project,
+  type Deployment,
+  type PipelineRun,
+  type LogEntry,
+  type IntegrationHealthResponse,
+  type PlatformResource,
+  type InfrastructureEvent,
+  type Alert,
   type Incident,
   type KubernetesClusterOverview
 } from '../services/api';
@@ -22,15 +22,16 @@ import { StatusIndicator } from '../components/StatusIndicator';
 import { Card } from '../components/Card';
 import { EmptyState } from '../components/EmptyState';
 import { Dropdown } from '../components/Dropdown';
-import { 
-  Rocket, Server, Activity, RefreshCw, AlertCircle, 
+import {
+  Rocket, Server, Activity, RefreshCw, AlertCircle,
   Terminal, Plus, Filter, ChevronDown, CheckCircle2,
   ExternalLink, ArrowUpRight, Cpu, Layers, ShieldCheck,
-  Box, X, ScrollText
+  Box, X, ScrollText, Sparkles
 } from 'lucide-react';
 import { useNavigate, Link } from 'react-router-dom';
 import { errorMessage } from '../services/projectApi';
 import { deploymentStatusVariant } from '../lib/deployments';
+import { openAiCopilot } from '../lib/copilotEvents';
 import { DashboardAtmosphere } from '../components/dashboard/DashboardAtmosphere';
 import { MetricSparkline } from '../components/dashboard/MetricSparkline';
 import { InfrastructureConduit } from '../components/dashboard/InfrastructureConduit';
@@ -78,11 +79,10 @@ const matchesSeverity = (value: string | null | undefined, filter: string) => {
 const FilterTrigger: React.FC<{ label: string; active?: boolean }> = ({ label, active = false }) => (
   <button
     type="button"
-    className={`group flex min-h-9 min-w-[160px] items-center justify-between gap-3 rounded-xl border px-3.5 py-1.5 text-left text-xs font-semibold transition-all duration-150 active:scale-[0.98] ${
-      active
+    className={`group flex min-h-9 min-w-[160px] items-center justify-between gap-3 rounded-xl border px-3.5 py-1.5 text-left text-xs font-semibold transition-all duration-150 active:scale-[0.98] ${active
         ? 'border-op-accent/50 bg-op-accent/5 text-op-accent shadow-xs'
         : 'border-op-border bg-op-surface text-op-fg hover:bg-op-raised hover:border-op-border-strong'
-    }`}
+      }`}
   >
     <span className="truncate">{label}</span>
     <ChevronDown className="w-3.5 h-3.5 text-op-muted shrink-0 transition-transform duration-200 group-hover:translate-y-0.5" />
@@ -103,7 +103,7 @@ export const Dashboard: React.FC = () => {
   const [logs, setLogs] = useState<LogEntry[]>([]);
   const [health, setHealth] = useState<IntegrationHealthResponse | null>(null);
   const [k8sOverview, setK8sOverview] = useState<KubernetesClusterOverview | null>(null);
-  
+
   const [resources, setResources] = useState<PlatformResource[]>([]);
   const [events, setEvents] = useState<InfrastructureEvent[]>([]);
   const [alerts, setAlerts] = useState<Alert[]>([]);
@@ -133,8 +133,8 @@ export const Dashboard: React.FC = () => {
         }
       };
       const [
-        projectsData, deploymentsData, pipelinesData, 
-        logsData, healthData, resourcesData, eventsData, 
+        projectsData, deploymentsData, pipelinesData,
+        logsData, healthData, resourcesData, eventsData,
         alertsData, incidentsData, k8sData
       ] = await Promise.all([
         loadOrDefault('projects', api.getProjects(), [] as Project[]),
@@ -264,13 +264,34 @@ export const Dashboard: React.FC = () => {
   // Build live activity feed timeline
   const activityFeed = useMemo(() => {
     const allActivities: (TimelineEvent & { rawDate: string; severity: string })[] = [];
-    
+
     // Add deployments
     scopedDeployments.forEach(d => {
+      const isFailed = ['error', 'failed', 'failure'].includes((d.status || '').toLowerCase());
       allActivities.push({
         id: `dep-${d.id}`,
         title: `Deployment ${d.status}: ${d.projectName}`,
-        description: `Version ${d.version} to ${d.environment}`,
+        description: (
+          <div>
+            <p className="break-words">Version {d.version} to {d.environment}</p>
+            {isFailed && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  openAiCopilot(
+                    `Diagnose failed deployment #${d.id} for project "${d.projectName}" (version ${d.version}, environment ${d.environment}). Correlate error logs and generate remediation steps.`
+                  );
+                }}
+                className="mt-1.5 inline-flex items-center gap-1 rounded bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/20 px-2 py-0.5 text-[10px] font-semibold text-rose-600 dark:text-rose-400 cursor-pointer transition-colors"
+                title="Diagnose deployment failure with AI Copilot"
+              >
+                <Sparkles className="w-2.5 h-2.5" />
+                <span>Fix with AI</span>
+              </button>
+            )}
+          </div>
+        ),
         timestamp: new Date(d.deployedAt).toLocaleString(),
         rawDate: d.deployedAt,
         icon: <Rocket className="w-4 h-4" />,
@@ -295,10 +316,31 @@ export const Dashboard: React.FC = () => {
 
     // Add incidents
     scopedIncidents.forEach(i => {
+      const isOpen = ['OPEN', 'INVESTIGATING'].includes((i.status || '').toUpperCase());
       allActivities.push({
         id: `inc-${i.id}`,
         title: `Incident [${i.status}]: ${i.title}`,
-        description: `Severity: ${i.severity} · ${i.affectedService || 'Platform'}`,
+        description: (
+          <div>
+            <p className="break-words">Severity: {i.severity} · {i.affectedService || 'Platform'}</p>
+            {isOpen && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  openAiCopilot(
+                    `Diagnose Incident #${i.id} [${i.severity}]: "${i.title}". Service: ${i.affectedService || 'Unknown'}. Correlate error logs and generate remediation steps.`
+                  );
+                }}
+                className="mt-1.5 inline-flex items-center gap-1 rounded bg-op-accent/10 hover:bg-op-accent/20 border border-op-accent/20 px-2 py-0.5 text-[10px] font-semibold text-op-accent cursor-pointer transition-colors"
+                title="Diagnose incident with AI Copilot"
+              >
+                <Sparkles className="w-2.5 h-2.5" />
+                <span>Fix with AI</span>
+              </button>
+            )}
+          </div>
+        ),
         timestamp: new Date(i.startedAt || i.createdAt).toLocaleString(),
         rawDate: i.startedAt || i.createdAt,
         icon: <AlertCircle className="w-4 h-4" />,
@@ -306,13 +348,34 @@ export const Dashboard: React.FC = () => {
         severity: i.severity
       });
     });
-    
+
     // Add logs
     scopedLogs.forEach(l => {
+      const isError = ['ERROR', 'FATAL', 'CRITICAL'].includes((l.logLevel || '').toUpperCase());
       allActivities.push({
         id: `log-${l.logId}`,
         title: `${l.logLevel || 'INFO'}: ${l.sourceService}`,
-        description: l.message,
+        description: (
+          <div>
+            <p className="break-words">{l.message}</p>
+            {isError && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  openAiCopilot(
+                    `Analyze error log [${l.logLevel}]: "${l.message}". Source: ${l.sourceService || 'telemetry'}. Provide root cause analysis and prescriptive remediation steps.`
+                  );
+                }}
+                className="mt-1.5 inline-flex items-center gap-1 rounded bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/20 px-2 py-0.5 text-[10px] font-semibold text-rose-600 dark:text-rose-400 cursor-pointer transition-colors"
+                title="Diagnose error log with AI Copilot"
+              >
+                <Sparkles className="w-2.5 h-2.5" />
+                <span>Fix with AI</span>
+              </button>
+            )}
+          </div>
+        ),
         timestamp: new Date(l.timestamp).toLocaleString(),
         rawDate: l.timestamp,
         icon: <Terminal className="w-4 h-4" />,
@@ -325,7 +388,7 @@ export const Dashboard: React.FC = () => {
     const sorted = allActivities
       .sort((a, b) => new Date(b.rawDate).getTime() - new Date(a.rawDate).getTime())
       .filter(a => matchesSeverity(a.severity, filterSeverity));
-      
+
     return sorted.slice(0, 50);
   }, [scopedDeployments, scopedEvents, scopedIncidents, scopedLogs, filterSeverity]);
 
@@ -338,16 +401,16 @@ export const Dashboard: React.FC = () => {
   }, [activityFeed, activityFilter]);
 
   const deploymentColumns: Column<Deployment>[] = [
-    { 
-      key: 'projectName', 
+    {
+      key: 'projectName',
       header: 'Project',
       render: (d) => (
         <div className="flex items-center gap-2.5">
           <div className="w-7 h-7 rounded-lg bg-op-raised border border-op-border flex items-center justify-center font-bold text-xs text-op-accent shrink-0">
             {d.projectName?.charAt(0).toUpperCase() || 'P'}
           </div>
-          <Link 
-            to={d.projectId ? `/projects/${d.projectId}` : '/projects'} 
+          <Link
+            to={d.projectId ? `/projects/${d.projectId}` : '/projects'}
             className="font-semibold text-op-fg hover:text-op-accent transition-colors truncate max-w-[150px]"
           >
             {d.projectName}
@@ -355,41 +418,40 @@ export const Dashboard: React.FC = () => {
         </div>
       )
     },
-    { 
-      key: 'version', 
-      header: 'Version', 
-      render: (d) => <Badge variant="neutral" className="font-mono text-[11px]">{d.version}</Badge> 
+    {
+      key: 'version',
+      header: 'Version',
+      render: (d) => <Badge variant="neutral" className="font-mono text-[11px]">{d.version}</Badge>
     },
-    { 
-      key: 'environment', 
-      header: 'Environment', 
+    {
+      key: 'environment',
+      header: 'Environment',
       render: (d) => (
-        <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold tracking-wide uppercase ${
-          d.environment === 'production' 
-            ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400' 
+        <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold tracking-wide uppercase ${d.environment === 'production'
+            ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
             : 'bg-amber-500/10 text-amber-600 dark:text-amber-400'
-        }`}>
+          }`}>
           {d.environment}
         </span>
       )
     },
-    { 
-      key: 'status', 
-      header: 'Status', 
+    {
+      key: 'status',
+      header: 'Status',
       render: (d) => (
         <Badge variant={deploymentStatusVariant(d.status)}>
           {d.status}
         </Badge>
       )
     },
-    { 
-      key: 'url', 
-      header: 'Live Endpoint', 
+    {
+      key: 'url',
+      header: 'Live Endpoint',
       render: (d) => d.url ? (
-        <a 
-          href={d.url} 
-          target="_blank" 
-          rel="noopener noreferrer" 
+        <a
+          href={d.url}
+          target="_blank"
+          rel="noopener noreferrer"
           className="inline-flex items-center gap-1.5 text-xs font-semibold text-op-accent hover:underline"
         >
           <ExternalLink className="w-3.5 h-3.5 shrink-0" />
@@ -399,9 +461,9 @@ export const Dashboard: React.FC = () => {
         <span className="text-xs text-op-muted italic">Internal</span>
       )
     },
-    { 
-      key: 'deployedAt', 
-      header: 'Deployed', 
+    {
+      key: 'deployedAt',
+      header: 'Deployed',
       render: (d) => (
         <span className="text-xs text-op-muted whitespace-nowrap">
           {new Date(d.deployedAt).toLocaleDateString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
@@ -460,7 +522,7 @@ export const Dashboard: React.FC = () => {
           <div className="relative z-10 flex flex-col lg:flex-row justify-between items-start lg:items-center gap-6">
             <div className="min-w-0 max-w-2xl">
               <div className="dashboard-eyebrow">SYSTEM CONTROL PLANE · OPSPILOT PLATFORM</div>
-              
+
               <h1 className="text-3xl sm:text-4xl font-black tracking-tight text-op-fg">
                 Dashboard overview
               </h1>
@@ -503,18 +565,18 @@ export const Dashboard: React.FC = () => {
               />
 
               <div className="flex flex-wrap items-center gap-2">
-                <Button 
-                  variant="secondary" 
-                  onClick={() => fetchData(true)} 
-                  disabled={refreshing} 
+                <Button
+                  variant="secondary"
+                  onClick={() => fetchData(true)}
+                  disabled={refreshing}
                   className="gap-2 shadow-xs"
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
                   <span>Refresh</span>
                 </Button>
-                <Button 
-                  variant="primary" 
-                  onClick={() => navigate('/projects/new')} 
+                <Button
+                  variant="primary"
+                  onClick={() => navigate('/projects/new')}
                   className="gap-2 shadow-sm"
                 >
                   <Plus className="w-3.5 h-3.5" />
@@ -563,9 +625,9 @@ export const Dashboard: React.FC = () => {
             <Dropdown
               align="left"
               trigger={
-                <FilterTrigger 
+                <FilterTrigger
                   active={filterProvider !== 'ALL'}
-                  label={filterProvider === 'ALL' ? 'All Providers' : PROVIDER_LABELS[filterProvider] ?? filterProvider} 
+                  label={filterProvider === 'ALL' ? 'All Providers' : PROVIDER_LABELS[filterProvider] ?? filterProvider}
                 />
               }
               items={[
@@ -582,9 +644,9 @@ export const Dashboard: React.FC = () => {
             <Dropdown
               align="left"
               trigger={
-                <FilterTrigger 
+                <FilterTrigger
                   active={filterSeverity !== 'ALL'}
-                  label={filterSeverity === 'ALL' ? 'All Severities' : SEVERITY_LABELS[filterSeverity] ?? filterSeverity} 
+                  label={filterSeverity === 'ALL' ? 'All Severities' : SEVERITY_LABELS[filterSeverity] ?? filterSeverity}
                 />
               }
               items={[
@@ -651,10 +713,10 @@ export const Dashboard: React.FC = () => {
                     {warningResources} warnings · {criticalResources} critical
                   </p>
                 </div>
-                <MetricSparkline 
-                  type="gauge" 
-                  value={filteredResources.length ? Math.round((healthyResources / filteredResources.length) * 100) : 100} 
-                  color="#10b981" 
+                <MetricSparkline
+                  type="gauge"
+                  value={filteredResources.length ? Math.round((healthyResources / filteredResources.length) * 100) : 100}
+                  color="#10b981"
                 />
               </div>
             </div>
@@ -663,11 +725,10 @@ export const Dashboard: React.FC = () => {
           <Card className="flex flex-col justify-between">
             <div className="dashboard-metric-heading">
               <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-op-muted">Active incidents</span>
-              <div className={`w-8 h-8 rounded-xl flex items-center justify-center border ${
-                criticalResources > 0 || scopedIncidents.some(i => i.status === 'OPEN')
+              <div className={`w-8 h-8 rounded-xl flex items-center justify-center border ${criticalResources > 0 || scopedIncidents.some(i => i.status === 'OPEN')
                   ? 'bg-rose-500/10 border-rose-500/20 text-rose-600 dark:text-rose-400'
                   : 'bg-emerald-500/10 border-emerald-500/20 text-emerald-600 dark:text-emerald-400'
-              }`}>
+                }`}>
                 <ShieldCheck className="w-4 h-4" />
               </div>
             </div>
@@ -681,9 +742,9 @@ export const Dashboard: React.FC = () => {
                     {scopedIncidents.filter(i => ['RESOLVED', 'CLOSED', 'FIXED'].includes(i.status.toUpperCase())).length} resolved recently
                   </p>
                 </div>
-                <MetricSparkline 
-                  type="radar" 
-                  value={scopedIncidents.filter(i => !['RESOLVED', 'CLOSED', 'FIXED'].includes(i.status.toUpperCase())).length} 
+                <MetricSparkline
+                  type="radar"
+                  value={scopedIncidents.filter(i => !['RESOLVED', 'CLOSED', 'FIXED'].includes(i.status.toUpperCase())).length}
                 />
               </div>
             </div>
@@ -703,9 +764,9 @@ export const Dashboard: React.FC = () => {
               </div>
               <div className="mt-2.5 flex items-center justify-between gap-3">
                 <div className="h-1.5 w-full bg-op-raised rounded-full overflow-hidden">
-                  <div 
+                  <div
                     className="h-full bg-op-sage rounded-full transition-all duration-500"
-                    style={{ width: `${pipelineSuccessRate}%` }} 
+                    style={{ width: `${pipelineSuccessRate}%` }}
                   />
                 </div>
                 <MetricSparkline type="bars" value={pipelineSuccessRate} color="#526c57" />
@@ -723,130 +784,147 @@ export const Dashboard: React.FC = () => {
 
         <div className="dashboard-detail-grid">
           <Card className="dashboard-panel dashboard-releases">
-              <div className="dashboard-panel-heading">
-                <div>
-                  <h2 className="text-base font-bold text-op-fg">Recent deployments</h2>
-                  <p className="text-xs text-op-muted mt-0.5">Live release status across production and staging</p>
-                </div>
-                <Link 
-                  to="/deployments" 
-                  className="inline-flex items-center gap-1 text-xs font-semibold text-op-accent hover:underline"
-                >
-                  View all releases <ArrowUpRight className="w-3.5 h-3.5" />
-                </Link>
+            <div className="dashboard-panel-heading">
+              <div>
+                <h2 className="text-base font-bold text-op-fg">Recent deployments</h2>
+                <p className="text-xs text-op-muted mt-0.5">Live release status across production and staging</p>
               </div>
+              <Link
+                to="/deployments"
+                className="inline-flex items-center gap-1 text-xs font-semibold text-op-accent hover:underline"
+              >
+                View all releases <ArrowUpRight className="w-3.5 h-3.5" />
+              </Link>
+            </div>
 
-              {scopedDeployments.length > 0 ? (
-                <Table 
-                  data={showAllDeployments ? scopedDeployments : scopedDeployments.slice(0, 5)}
-                  columns={deploymentColumns} 
-                  keyExtractor={(d) => d.id} 
-                />
-              ) : (
-                <EmptyState title="No Deployments Found" description="No deployments match your selected project filter." icon={<Rocket />} />
-              )}
-              {scopedDeployments.length > 5 && (
-                <button type="button" className="dashboard-expand" aria-expanded={showAllDeployments} onClick={() => setShowAllDeployments(value => !value)}>
-                  {showAllDeployments ? 'Show less' : `Show all ${scopedDeployments.length} releases`}
-                  <ChevronDown className={`h-3.5 w-3.5 transition-transform ${showAllDeployments ? 'rotate-180' : ''}`} />
-                </button>
-              )}
-            </Card>
+            {scopedDeployments.length > 0 ? (
+              <Table
+                data={showAllDeployments ? scopedDeployments : scopedDeployments.slice(0, 5)}
+                columns={deploymentColumns}
+                keyExtractor={(d) => d.id}
+              />
+            ) : (
+              <EmptyState title="No Deployments Found" description="No deployments match your selected project filter." icon={<Rocket />} />
+            )}
+            {scopedDeployments.length > 5 && (
+              <button type="button" className="dashboard-expand" aria-expanded={showAllDeployments} onClick={() => setShowAllDeployments(value => !value)}>
+                {showAllDeployments ? 'Show less' : `Show all ${scopedDeployments.length} releases`}
+                <ChevronDown className={`h-3.5 w-3.5 transition-transform ${showAllDeployments ? 'rotate-180' : ''}`} />
+              </button>
+            )}
+          </Card>
           <Card className="dashboard-panel dashboard-issues">
-              <div className="dashboard-panel-heading">
-                <div>
-                  <h2 className="text-base font-bold text-op-fg">Alerts & incidents</h2>
-                  <p className="text-xs text-op-muted mt-0.5">Issues that need your attention</p>
-                </div>
-                <Link 
-                  to="/incidents" 
-                  className="inline-flex items-center gap-1 text-xs font-semibold text-op-accent hover:underline"
-                >
-                  Manage incidents <ArrowUpRight className="w-3.5 h-3.5" />
-                </Link>
+            <div className="dashboard-panel-heading">
+              <div>
+                <h2 className="text-base font-bold text-op-fg">Alerts & incidents</h2>
+                <p className="text-xs text-op-muted mt-0.5">Issues that need your attention</p>
               </div>
+              <Link
+                to="/incidents"
+                className="inline-flex items-center gap-1 text-xs font-semibold text-op-accent hover:underline"
+              >
+                Manage incidents <ArrowUpRight className="w-3.5 h-3.5" />
+              </Link>
+            </div>
 
-              {issueFeed.length > 0 ? (
-                <div className="dashboard-feed divide-y divide-op-border">
-                  {(showAllIssues ? issueFeed : issueFeed.slice(0, 5)).map(issue => (
-                    <div key={issue.id} className="flex items-center justify-between gap-4 py-3.5 first:pt-0 last:pb-0">
-                      <div className="min-w-0">
-                        <div className="flex min-w-0 items-center gap-2">
-                          <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${
-                            issue.resolved 
-                              ? 'bg-emerald-500' 
-                              : issue.severity.toUpperCase() === 'INFO' 
-                              ? 'bg-sky-500' 
-                              : issue.severity.toUpperCase() === 'WARNING' || issue.severity.toUpperCase() === 'WARN' 
-                              ? 'bg-amber-500' 
-                              : 'bg-rose-500'
+            {issueFeed.length > 0 ? (
+              <div className="dashboard-feed divide-y divide-op-border">
+                {(showAllIssues ? issueFeed : issueFeed.slice(0, 5)).map(issue => (
+                  <div key={issue.id} className="flex items-center justify-between gap-4 py-3.5 first:pt-0 last:pb-0">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex min-w-0 items-center gap-2">
+                        <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${issue.resolved
+                            ? 'bg-emerald-500'
+                            : issue.severity.toUpperCase() === 'INFO'
+                              ? 'bg-sky-500'
+                              : issue.severity.toUpperCase() === 'WARNING' || issue.severity.toUpperCase() === 'WARN'
+                                ? 'bg-amber-500'
+                                : 'bg-rose-500'
                           }`} />
-                          <p className="break-words text-sm font-medium text-op-fg">{issue.title}</p>
-                        </div>
-                        <p className="mt-1 pl-4.5 text-xs text-op-muted">
-                          {issue.kind} · <span className="font-semibold">{issue.severity}</span>
-                          {issue.resource ? ` · ${issue.resource}` : ''} · {new Date(issue.timestamp).toLocaleDateString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
-                        </p>
+                        <p className="break-words text-sm font-medium text-op-fg">{issue.title}</p>
                       </div>
-                      <Badge 
-                        variant={issue.resolved ? 'success' : ['CRITICAL', 'ERROR', 'FATAL'].includes(issue.severity.toUpperCase()) ? 'error' : issue.severity.toUpperCase() === 'INFO' ? 'info' : 'warning'} 
+                      <p className="mt-1 pl-4.5 text-xs text-op-muted">
+                        {issue.kind} · <span className="font-semibold">{issue.severity}</span>
+                        {issue.resource ? ` · ${issue.resource}` : ''} · {new Date(issue.timestamp).toLocaleDateString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      {!issue.resolved && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            openAiCopilot(
+                              `Diagnose operational issue [${issue.kind} - ${issue.severity}]: "${issue.title}". Resource: ${issue.resource || 'Platform'}. Correlate error logs and generate a 3-step prescriptive remediation plan.`
+                            );
+                          }}
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-op-accent/30 bg-op-accent/10 px-2.5 py-1 text-xs font-semibold text-op-accent hover:bg-op-accent/20 hover:border-op-accent/50 transition-all cursor-pointer shadow-2xs"
+                          title="Diagnose with AI Copilot & get remediation steps"
+                        >
+                          <Sparkles className="w-3 h-3 text-op-accent animate-pulse" />
+                          <span>Fix with AI</span>
+                        </button>
+                      )}
+                      <Badge
+                        variant={issue.resolved ? 'success' : ['CRITICAL', 'ERROR', 'FATAL'].includes(issue.severity.toUpperCase()) ? 'error' : issue.severity.toUpperCase() === 'INFO' ? 'info' : 'warning'}
                         className="shrink-0 font-semibold"
                       >
                         {issue.status}
                       </Badge>
                     </div>
-                  ))}
-                </div>
-              ) : (
-                <EmptyState title="All Systems Clear" description="No operational incidents match your filters." icon={<ShieldCheck />} />
-              )}
-              {issueFeed.length > 5 && (
-                <button type="button" className="dashboard-expand" aria-expanded={showAllIssues} onClick={() => setShowAllIssues(value => !value)}>
-                  {showAllIssues ? 'Show less' : `Show all ${issueFeed.length} issues`}
-                  <ChevronDown className={`h-3.5 w-3.5 transition-transform ${showAllIssues ? 'rotate-180' : ''}`} />
-                </button>
-              )}
-            </Card>
-          <Card className="dashboard-panel dashboard-activity">
-              <div className="dashboard-panel-heading flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="h-2 w-2 rounded-full bg-op-sage animate-ping" />
-                    <h2 className="text-base font-bold text-op-fg">Recent activity</h2>
                   </div>
-                  <p className="text-xs text-op-muted mt-0.5">Latest deployments, logs, and events</p>
+                ))}
+              </div>
+            ) : (
+              <EmptyState title="All Systems Clear" description="No operational incidents match your filters." icon={<ShieldCheck />} />
+            )}
+            {issueFeed.length > 5 && (
+              <button type="button" className="dashboard-expand" aria-expanded={showAllIssues} onClick={() => setShowAllIssues(value => !value)}>
+                {showAllIssues ? 'Show less' : `Show all ${issueFeed.length} issues`}
+                <ChevronDown className={`h-3.5 w-3.5 transition-transform ${showAllIssues ? 'rotate-180' : ''}`} />
+              </button>
+            )}
+          </Card>
+          <Card className="dashboard-panel dashboard-activity">
+            <div className="dashboard-panel-heading flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="h-2 w-2 rounded-full bg-op-sage animate-ping" />
+                  <h2 className="text-base font-bold text-op-fg">Recent activity</h2>
                 </div>
-
-                {/* Feed Filter Segmented Controls */}
-                <div className="flex items-center gap-1 rounded-xl border border-op-border bg-op-raised/60 p-1">
-                  {(['ALL', 'DEPLOYMENTS', 'INCIDENTS', 'LOGS'] as const).map(tab => (
-                    <button
-                      key={tab}
-                      type="button"
-                      aria-selected={activityFilter === tab}
-                      onClick={() => setActivityFilter(tab)}
-                      className="dashboard-feed-tab"
-                    >
-                      {tab === 'ALL' ? 'All' : tab === 'DEPLOYMENTS' ? 'Releases' : tab === 'INCIDENTS' ? 'Alerts' : 'Logs'}
-                    </button>
-                  ))}
-                </div>
+                <p className="text-xs text-op-muted mt-0.5">Latest deployments, logs, and events</p>
               </div>
 
-              {filteredActivityFeed.length > 0 ? (
-                <div className="dashboard-feed pr-2 pt-2">
-                  <Timeline events={showAllActivity ? filteredActivityFeed : filteredActivityFeed.slice(0, 5)} />
-                </div>
-              ) : (
-                <EmptyState title="No Activity" description="No recent events match this filter tab." />
-              )}
-              {filteredActivityFeed.length > 5 && (
-                <button type="button" className="dashboard-expand" aria-expanded={showAllActivity} onClick={() => setShowAllActivity(value => !value)}>
-                  {showAllActivity ? 'Show less' : `Show all ${filteredActivityFeed.length} events`}
-                  <ChevronDown className={`h-3.5 w-3.5 transition-transform ${showAllActivity ? 'rotate-180' : ''}`} />
-                </button>
-              )}
-            </Card>
+              {/* Feed Filter Segmented Controls */}
+              <div className="flex items-center gap-1 rounded-xl border border-op-border bg-op-raised/60 p-1">
+                {(['ALL', 'DEPLOYMENTS', 'INCIDENTS', 'LOGS'] as const).map(tab => (
+                  <button
+                    key={tab}
+                    type="button"
+                    aria-selected={activityFilter === tab}
+                    onClick={() => setActivityFilter(tab)}
+                    className="dashboard-feed-tab"
+                  >
+                    {tab === 'ALL' ? 'All' : tab === 'DEPLOYMENTS' ? 'Releases' : tab === 'INCIDENTS' ? 'Alerts' : 'Logs'}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {filteredActivityFeed.length > 0 ? (
+              <div className="dashboard-feed pr-2 pt-2">
+                <Timeline events={showAllActivity ? filteredActivityFeed : filteredActivityFeed.slice(0, 5)} />
+              </div>
+            ) : (
+              <EmptyState title="No Activity" description="No recent events match this filter tab." />
+            )}
+            {filteredActivityFeed.length > 5 && (
+              <button type="button" className="dashboard-expand" aria-expanded={showAllActivity} onClick={() => setShowAllActivity(value => !value)}>
+                {showAllActivity ? 'Show less' : `Show all ${filteredActivityFeed.length} events`}
+                <ChevronDown className={`h-3.5 w-3.5 transition-transform ${showAllActivity ? 'rotate-180' : ''}`} />
+              </button>
+            )}
+          </Card>
           <Card className="dashboard-panel dashboard-cluster">
             <div className="dashboard-panel-heading">
               <div><h2>Kubernetes cluster</h2><p>Nodes and workloads at a glance</p></div>
@@ -864,19 +942,19 @@ export const Dashboard: React.FC = () => {
                   <span className="font-semibold text-op-fg">{k8sOverview.runningPods} / {k8sOverview.podCount} Running</span>
                 </div>
                 <div className="flex h-2 w-full overflow-hidden rounded-full bg-op-raised">
-                  <div 
-                    className="bg-emerald-500 h-full transition-all duration-500" 
+                  <div
+                    className="bg-emerald-500 h-full transition-all duration-500"
                     style={{ width: `${(k8sOverview.runningPods / k8sOverview.podCount) * 100}%` }}
                     title={`${k8sOverview.runningPods} Running`}
                   />
-                  <div 
-                    className="bg-amber-400 h-full transition-all duration-500" 
+                  <div
+                    className="bg-amber-400 h-full transition-all duration-500"
                     style={{ width: `${Math.max(0, ((k8sOverview.podCount - k8sOverview.runningPods - (k8sOverview.failedPods || 0)) / k8sOverview.podCount) * 100)}%` }}
                     title="Pending"
                   />
                   {k8sOverview.failedPods ? (
-                    <div 
-                      className="bg-rose-500 h-full transition-all duration-500" 
+                    <div
+                      className="bg-rose-500 h-full transition-all duration-500"
                       style={{ width: `${(k8sOverview.failedPods / k8sOverview.podCount) * 100}%` }}
                       title={`${k8sOverview.failedPods} Failed`}
                     />
@@ -891,39 +969,39 @@ export const Dashboard: React.FC = () => {
             </div>
           </Card>
           <Card className="dashboard-panel dashboard-integrations">
-              <div className="dashboard-panel-heading"><div><h2>Integration status</h2><p>Connection health across your providers</p></div><Server className="h-4 w-4 text-op-muted" /></div>
-              {health?.integrations && health.integrations.length > 0 ? (
-                <div className="dashboard-integration-list">
-                  {health.integrations.map(integration => (
-                    <div key={integration.provider} className="dashboard-integration-row">
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <span className="p-1.5 rounded-lg bg-op-surface border border-op-border">
-                          {PROVIDER_ICONS[integration.provider] || <Server className="w-3.5 h-3.5 text-op-muted" />}
-                        </span>
-                        <div className="min-w-0">
-                          <p className="font-semibold text-xs text-op-fg truncate">{PROVIDER_LABELS[integration.provider] ?? integration.provider}</p>
-                          {integration.message && (
-                            <p className="text-xs text-op-muted break-words">{integration.message}</p>
-                          )}
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-2 shrink-0">
-                        <span className="font-mono text-[10px] text-op-muted bg-op-raised px-2 py-0.5 rounded-md border border-op-border">
-                          {integration.status === 'CONNECTED' ? '<25ms' : '—'}
-                        </span>
-                        <StatusIndicator
-                          status={integration.status === 'CONNECTED' ? 'active' : integration.status === 'DISABLED' ? 'inactive' : 'error'}
-                          text={integration.status.toLowerCase()}
-                          className="shrink-0 text-xs"
-                        />
+            <div className="dashboard-panel-heading"><div><h2>Integration status</h2><p>Connection health across your providers</p></div><Server className="h-4 w-4 text-op-muted" /></div>
+            {health?.integrations && health.integrations.length > 0 ? (
+              <div className="dashboard-integration-list">
+                {health.integrations.map(integration => (
+                  <div key={integration.provider} className="dashboard-integration-row">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span className="p-1.5 rounded-lg bg-op-surface border border-op-border">
+                        {PROVIDER_ICONS[integration.provider] || <Server className="w-3.5 h-3.5 text-op-muted" />}
+                      </span>
+                      <div className="min-w-0">
+                        <p className="font-semibold text-xs text-op-fg truncate">{PROVIDER_LABELS[integration.provider] ?? integration.provider}</p>
+                        {integration.message && (
+                          <p className="text-xs text-op-muted break-words">{integration.message}</p>
+                        )}
                       </div>
                     </div>
-                  ))}
-                </div>
-              ) : (
-                <EmptyState title="No Integrations" description="Health metrics are unavailable." />
-              )}
-            </Card>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="font-mono text-[10px] text-op-muted bg-op-raised px-2 py-0.5 rounded-md border border-op-border">
+                        {integration.status === 'CONNECTED' ? '<25ms' : '—'}
+                      </span>
+                      <StatusIndicator
+                        status={integration.status === 'CONNECTED' ? 'active' : integration.status === 'DISABLED' ? 'inactive' : 'error'}
+                        text={integration.status.toLowerCase()}
+                        className="shrink-0 text-xs"
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <EmptyState title="No Integrations" description="Health metrics are unavailable." />
+            )}
+          </Card>
         </div>
 
       </div>

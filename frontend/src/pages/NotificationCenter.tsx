@@ -156,10 +156,11 @@ export const NotificationCenter: React.FC = () => {
               {notifications.map((n) => (
                 <div
                   key={n.notificationId}
-                  className={`p-4 rounded-2xl border flex items-start justify-between gap-4 transition-all ${n.read
+                  className={`p-4 rounded-2xl border flex items-start justify-between gap-4 transition-all ${
+                    n.read
                       ? 'bg-op-raised/40 border-op-border opacity-70'
                       : 'bg-op-surface border-op-accent/30 shadow-xs'
-                    }`}
+                  }`}
                 >
                   <div className="flex items-start gap-3.5 min-w-0">
                     <div className="p-2.5 rounded-xl bg-op-raised border border-op-border shrink-0 mt-0.5">

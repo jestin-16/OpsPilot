@@ -39,6 +39,10 @@ describe('shared form validation', () => {
     expect(AdminIntegrationSchema.safeParse({ name: 'GitHub', providerType: 'GITHUB', configJson, active: true }).success).toBe(false);
   });
 
+  it.each(['GITLAB', 'MICROSOFT_TEAMS', 'WEBHOOK', 'SENTRY', 'PROMETHEUS'])('accepts expanded governance provider %s', providerType => {
+    expect(AdminIntegrationSchema.safeParse({ name: 'Org Hook', providerType, configJson: '{"enabled":true}', active: true }).success).toBe(true);
+  });
+
   it('accepts optional JSON and nested object values', () => {
     expect(JsonObjectSchema.safeParse('').success).toBe(true);
     expect(JsonObjectSchema.safeParse('{"options":{"enabled":true},"items":[]}').success).toBe(true);

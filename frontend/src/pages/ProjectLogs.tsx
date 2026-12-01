@@ -30,7 +30,7 @@ export const ProjectLogs: React.FC = () => {
           integrationNames={names}
           className="h-[68vh] min-h-[420px]"
           emptyHint={noIntegrations
-            ? <>Nothing is connected to this project yet. <Link className="font-bold text-indigo-600 underline" to={`/projects/${projectId}/integrations`}>Connect an integration</Link> to see logs here.</>
+            ? <>Nothing is connected to this project yet. <Link className="font-semibold text-op-accent underline" to={`/projects/${projectId}/integrations`}>Connect an integration</Link> to see logs here.</>
             : undefined}
         />
       </div>

@@ -31,9 +31,15 @@ public class AdminGovernanceService {
     public AdminOverviewResponse overview() { return new AdminOverviewResponse(users.count(), users.countActive(), projects.count(), integrations.count(), auditLogs.count()); }
     public List<AuditLogResponse> auditLogs() { return auditLogs.findTop100ByOrderByTimestampDesc().stream().map(this::mapAudit).toList(); }
     public List<PlatformIntegration> integrations() { return integrations.findAll(); }
+    private static final java.util.Set<String> ALLOWED_PROVIDERS = java.util.Set.of(
+            "GITHUB", "GITLAB", "BITBUCKET", "LOG_SOURCE",
+            "SLACK", "DISCORD", "MICROSOFT_TEAMS", "PAGERDUTY", "WEBHOOK",
+            "SENTRY", "DATADOG", "PROMETHEUS", "GRAFANA", "LOKI"
+    );
+
     @Transactional public PlatformIntegration saveIntegration(PlatformIntegration value, User actor) {
         value.setName(com.opspilot.validation.FormChecks.resourceName(value.getName(), "Integration name"));
-        if (!java.util.Set.of("GITHUB", "LOG_SOURCE", "SLACK").contains(value.getProviderType() == null ? "" : value.getProviderType())) {
+        if (!ALLOWED_PROVIDERS.contains(value.getProviderType() == null ? "" : value.getProviderType())) {
             throw new IllegalArgumentException("Choose a valid integration provider");
         }
         com.opspilot.validation.FormChecks.jsonObject(value.getConfigJson(), "Configuration");

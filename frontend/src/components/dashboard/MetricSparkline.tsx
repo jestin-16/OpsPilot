@@ -16,28 +16,27 @@ export const MetricSparkline: React.FC<MetricSparklineProps> = ({
   if (type === 'wave') {
     // Flowing smooth SVG sparkline with area gradient
     return (
-      <div className={`relative h-12 w-full overflow-hidden ${className}`} aria-hidden="true">
-        <svg viewBox="0 0 160 48" className="h-full w-full overflow-visible" preserveAspectRatio="none">
+      <div className={`relative h-10 w-full ${className}`} aria-hidden="true">
+        <svg viewBox="0 0 160 40" className="h-full w-full overflow-visible" preserveAspectRatio="none">
           <defs>
             <linearGradient id="op-wave-grad" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor={color} stopOpacity="0.28" />
+              <stop offset="0%" stopColor={color} stopOpacity="0.22" />
               <stop offset="100%" stopColor={color} stopOpacity="0.0" />
             </linearGradient>
           </defs>
           <path
-            d="M0,38 C25,36 40,24 65,28 C90,32 110,12 135,16 C145,18 152,10 160,12 L160,48 L0,48 Z"
+            d="M0,33 C25,31 40,21 65,24 C90,27 110,11 132,14 C142,16 148,10 154,11 L154,40 L0,40 Z"
             fill="url(#op-wave-grad)"
           />
           <path
-            d="M0,38 C25,36 40,24 65,28 C90,32 110,12 135,16 C145,18 152,10 160,12"
+            d="M0,33 C25,31 40,21 65,24 C90,27 110,11 132,14 C142,16 148,10 154,11"
             fill="none"
             stroke={color}
-            strokeWidth="2"
+            strokeWidth="1.8"
             strokeLinecap="round"
           />
-          {/* Active tracer pulse dot */}
-          <circle cx="160" cy="12" r="3" fill={color} />
-          <circle cx="160" cy="12" r="6" fill={color} opacity="0.3" className="animate-ping" />
+          {/* Active tracer dot */}
+          <circle cx="154" cy="11" r="2.75" fill={color} />
         </svg>
       </div>
     );
@@ -113,11 +112,11 @@ export const MetricSparkline: React.FC<MetricSparklineProps> = ({
     // Micro pipeline throughput bars
     const heights = [40, 65, 85, 60, 95, 75, 100, 90];
     return (
-      <div className={`flex items-end gap-1.5 h-7 ${className}`} aria-hidden="true">
+      <div className={`flex items-end gap-1 h-6 shrink-0 ${className}`} aria-hidden="true">
         {heights.map((h, i) => (
           <div
             key={i}
-            className="w-1.5 rounded-full transition-all duration-500"
+            className="w-1 rounded-full transition-all duration-500"
             style={{
               height: `${(h * Math.min(100, Math.max(20, value))) / 100}%`,
               backgroundColor: i === heights.length - 1 ? color : `${color}66`,

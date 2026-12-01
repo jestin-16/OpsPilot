@@ -19,9 +19,12 @@ import {
   ArrowUpRight,
   LoaderCircle,
   Check,
+  GitBranch,
+  Layers,
+  Activity,
 } from 'lucide-react';
 import { GoogleLogin, type CredentialResponse } from '@react-oauth/google';
-import { AuthMascot, type MascotCover, type MascotMood } from '../components/AuthMascot';
+import { OpsPilotLogo, OpsPilotMark } from '../components/OpsPilotLogo';
 import '../styles/auth.css';
 
 type Mode = 'login' | 'signup';
@@ -117,9 +120,7 @@ export const AuthPage: React.FC = () => {
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [error, setError] = useState('');
   const [errorTick, setErrorTick] = useState(0);
-  const [oops, setOops] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [focused, setFocused] = useState<FieldName | null>(null);
   const [editedFields, setEditedFields] = useState<Partial<Record<FieldName, boolean>>>({});
   const [serverFieldErrors, setServerFieldErrors] = useState<FieldErrors>({});
 
@@ -148,7 +149,6 @@ export const AuthPage: React.FC = () => {
     if (prevMode.current === mode) return;
     prevMode.current = mode;
     setError('');
-    setFocused(null);
     setEditedFields({});
     setServerFieldErrors({});
     setShowPassword(false);
@@ -178,9 +178,7 @@ export const AuthPage: React.FC = () => {
     const animation = card && !window.matchMedia('(prefers-reduced-motion: reduce)').matches
       ? card.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(-3px)' }, { transform: 'translateX(3px)' }, { transform: 'translateX(0)' }], { duration: 240, easing: 'ease-out' })
       : null;
-    setOops(true);
-    const timer = window.setTimeout(() => setOops(false), 1400);
-    return () => { window.clearTimeout(timer); animation?.cancel(); };
+    return () => { animation?.cancel(); };
   }, [errorTick]);
 
   const fail = (message: string) => {
@@ -359,17 +357,8 @@ export const AuthPage: React.FC = () => {
     }
   };
 
-  const focusedText = focused === 'name' ? name : focused === 'email' ? email : null;
-  const gaze = focusedText === null ? null : Math.min(focusedText.length / 30, 1) * 2 - 1;
-  let cover: MascotCover = 'none';
-  if (focused === 'password') cover = showPassword ? 'peek' : 'full';
-  if (focused === 'confirm') cover = showConfirmPassword ? 'peek' : 'full';
-  const mood: MascotMood = oops ? 'oops' : loading ? 'happy' : 'idle';
-
   const focusProps = (field: FieldName) => ({
-    onFocus: () => setFocused(field),
     onBlur: () => {
-      setFocused((current) => (current === field ? null : current));
       markFieldEdited(field);
     },
   });
@@ -387,13 +376,7 @@ export const AuthPage: React.FC = () => {
 
   return (
     <div className="auth-root selection:bg-black selection:text-white">
-      {/* Subtle organic noise grain */}
-      <div className="auth-film-grain" aria-hidden="true" />
-
-      {/* Ambient Golden Underglow */}
-      <div className="auth-underglow" aria-hidden="true" />
-
-      {/* Top Header Navigation (Direct Page Header, Not Enclosed in a Card) */}
+      {/* Top Header Navigation matching LandingPage */}
       <header className="auth-top-nav">
         <div className="auth-nav-container">
           <button
@@ -402,23 +385,22 @@ export const AuthPage: React.FC = () => {
             className="auth-brand-home"
             aria-label="OpsPilot home"
           >
-            <span className="auth-wordmark">OPS<span>/</span>PILOT</span>
-            <span className="auth-wordmark-tag">DEVELOPER PLATFORM</span>
+            <OpsPilotLogo size={27} variant="monochrome" />
+            <span>OpsPilot</span>
           </button>
 
-          <div className="flex items-center gap-3">
+          <div className="auth-nav-actions">
             <Link to="/" className="auth-nav-link" aria-label="Back to platform">
-              <ArrowLeft className="h-3 w-3" />
+              <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
               <span className="hidden sm:inline">Platform</span>
             </Link>
-            <span className="h-3 w-px bg-black/20" />
             <button
               type="button"
               onClick={() => switchMode(mode === 'login' ? 'signup' : 'login')}
               className="auth-mode-pill"
             >
               <span>{mode === 'login' ? 'Get Started Free' : 'Sign In'}</span>
-              <ArrowUpRight className="h-3 w-3" aria-hidden="true" />
+              <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
           </div>
         </div>
@@ -429,81 +411,98 @@ export const AuthPage: React.FC = () => {
         <div className="auth-stage-container">
           {/* Left Column: Editorial Brand & Context */}
           <div className="auth-brand-col">
-            <div className="inline-flex items-center gap-2 rounded-full border border-black/10 bg-white/80 backdrop-blur-md px-3.5 py-1 font-tech-mono text-[11px] font-bold uppercase tracking-wider text-gray-800 shadow-2xs">
-              <span className="auth-badge-dot" />
+            <p className="auth-eyebrow">
+              <span className="auth-badge-dot" aria-hidden="true" />
               <span>{copy.badge}</span>
-            </div>
+            </p>
 
             <h1 className="auth-brand-title">
               <span>{copy.titleLines[0]}</span>
-              <span className="auth-brand-title-accent">{copy.titleLines[1]}</span>
-              <span>{copy.titleLines[2]}</span>
+              <span className="auth-brand-title-muted">
+                {copy.titleLines[1]} {copy.titleLines[2]}
+              </span>
             </h1>
 
-            <p className="mt-5 max-w-md text-sm leading-relaxed text-gray-700 font-normal">
+            <p className="auth-brand-description">
               {copy.blurb}
             </p>
 
+            {/* Workflow Strip matching LandingHero */}
+            <div className="auth-workflow-strip" aria-label="Connect, deploy, and observe">
+              <span><GitBranch size={14} aria-hidden="true" /> Connect</span>
+              <span className="auth-workflow-line" aria-hidden="true" />
+              <span><Layers size={14} aria-hidden="true" /> Deploy</span>
+              <span className="auth-workflow-line" aria-hidden="true" />
+              <span><Activity size={14} aria-hidden="true" /> Observe</span>
+            </div>
+
             {/* Platform Feature Context */}
-            <div className="mt-8 flex flex-col sm:flex-row gap-6 w-full max-w-md">
+            <div className="auth-features-grid">
               {copy.features.map((f) => (
-                <div key={f.title} className="flex items-start gap-3">
-                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-black/5 font-tech-mono text-[10px] font-bold text-gray-700">
-                    {f.tag}
-                  </span>
-                  <div>
-                    <span className="font-tech-mono text-xs font-bold text-black block">
-                      {f.title}
-                    </span>
-                    <span className="font-tech-mono text-[11px] text-gray-500">
-                      {f.caption}
-                    </span>
+                <div key={f.title} className="auth-feature-item">
+                  <div className="auth-feature-rail">
+                    <span>{f.tag}</span>
+                    <span className="auth-feature-line" aria-hidden="true" />
                   </div>
+                  <span className="auth-feature-title">{f.title}</span>
+                  <span className="auth-feature-caption">{f.caption}</span>
                 </div>
               ))}
             </div>
 
             {/* Quick Demo Credentials */}
-            {mode === 'login' && <div className="auth-demo-access mt-8 pt-5 border-t border-black/10 w-full max-w-md">
-              <span className="font-tech-mono text-[10px] font-bold uppercase tracking-wider text-gray-600 block mb-2.5">
-                Quick Demo Access:
-              </span>
-              <div className="flex flex-wrap gap-2">
-                {DEMO_ACCOUNTS.map((acc) => (
-                  <button
-                    key={acc.role}
-                    type="button"
-                    disabled={loading}
-                    onClick={() => {
-                      setEmail(acc.email);
-                      setPassword('Password123!');
-                      setError('');
-                      setEditedFields({});
-                      setServerFieldErrors({});
-                      loginPanelRef.current?.querySelector<HTMLButtonElement>('button[type="submit"]')?.focus();
-                    }}
-                    className="auth-demo-pill"
-                  >
-                    <span>●</span> {acc.role}
-                  </button>
-                ))}
+            {mode === 'login' && (
+              <div className="auth-demo-access">
+                <span className="auth-demo-label">
+                  Quick Demo Access
+                </span>
+                <div className="flex flex-wrap gap-2">
+                  {DEMO_ACCOUNTS.map((acc) => (
+                    <button
+                      key={acc.role}
+                      type="button"
+                      disabled={loading}
+                      onClick={() => {
+                        setEmail(acc.email);
+                        setPassword('Password123!');
+                        setError('');
+                        setEditedFields({});
+                        setServerFieldErrors({});
+                        loginPanelRef.current?.querySelector<HTMLButtonElement>('button[type="submit"]')?.focus();
+                      }}
+                      className="auth-demo-pill"
+                    >
+                      <span aria-hidden="true" />
+                      {acc.role}
+                    </button>
+                  ))}
+                </div>
               </div>
-            </div>}
+            )}
           </div>
 
-          {/* Right Column: The Single Interactive Form Card & Mascot */}
+          {/* Right Column: Architectural Stage & Form Card matching PlatformSection */}
           <div className="auth-form-col">
-            <div ref={cardRef} className="auth-form-card-wrapper">
-              {/* Mascot Peeking Over Form Card */}
-              <AuthMascot
-                gaze={gaze}
-                cover={cover}
-                mood={mood}
-                hopKey={mode === 'login' ? 0 : 1}
-              />
+            <div className="auth-stage-grid" aria-hidden="true" />
+            <div ref={cardRef} className="auth-form-stage">
+              <div className="auth-stage-label">
+                <span>WORKSPACE CONTROL PLANE</span>
+                <span className="auth-stage-status">
+                  <span className="auth-stage-dot" aria-hidden="true" />
+                  {mode === 'login' ? 'SIGN IN' : 'REGISTER'}
+                </span>
+              </div>
 
               {/* Form Card */}
               <div className="auth-form-card">
+                <div className="auth-card-bar">
+                  <span className="auth-card-crumb">
+                    <OpsPilotMark size={15} />
+                    <span>opspilot / {mode === 'login' ? 'sign-in' : 'create-account'}</span>
+                  </span>
+                  <span>SESSION AUTH</span>
+                </div>
+                <div className="auth-card-body">
                 {mode === 'login' && location.state?.registrationComplete && !error && (
                   <div role="status" className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs font-medium text-emerald-700">
                     Account created. Sign in to continue.
@@ -743,19 +742,31 @@ export const AuthPage: React.FC = () => {
                     text={mode === 'login' ? 'signin_with' : 'signup_with'}
                   />
                 </div>
+                </div>
               </div>
             </div>
           </div>
         </div>
       </main>
 
+      <footer className="auth-bottom-band">
+        <div className="auth-bottom-inner">
+          <span>ONE WORKSPACE. YOUR ENTIRE WORKFLOW.</span>
+          <div className="auth-bottom-links">
+            <Link to="/#architecture">How it works</Link>
+            <Link to="/#platform">Platform</Link>
+            <Link to="/#observability">Observability</Link>
+          </div>
+        </div>
+      </footer>
+
       {/* Role Selection Modal for Google Login */}
       {createPortal(
         <dialog ref={roleDialogRef} className="auth-role-dialog" aria-labelledby="role-selection-title" onCancel={closeRoleSelection}>
-          <h3 id="role-selection-title" className="font-tech-mono text-sm font-bold uppercase text-black">
-            Select Your Role
+          <h3 id="role-selection-title" className="text-base font-medium tracking-tight text-black">
+            Select your role
           </h3>
-          <p className="mt-2 text-xs text-gray-600">
+          <p className="mt-1.5 text-xs text-neutral-600">
             Please choose a workspace role to finalize your Google registration.
           </p>
           {error && showRoleSelection && <p role="alert" className="auth-field-error mt-3">{error}</p>}

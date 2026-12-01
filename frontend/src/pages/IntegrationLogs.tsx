@@ -14,6 +14,9 @@ import { useProjectLogs } from '../hooks/useProjectLogs';
 import { TYPE_BY_KEY } from '../lib/integrationTypes';
 import { projectApi, type ProjectIntegration } from '../services/projectApi';
 
+/** Providers rendered with a repository commit/event timeline instead of standard log table controls. */
+const GIT_TIMELINE_PROVIDERS = new Set(['GITHUB', 'GITLAB', 'BITBUCKET']);
+
 /** /projects/:id/logs/:integrationId — the unified view narrowed to one integration, with type-specific controls. */
 export const IntegrationLogs: React.FC = () => {
   const params = useParams();
@@ -31,11 +34,11 @@ export const IntegrationLogs: React.FC = () => {
           subtitle={integration ? TYPE_BY_KEY[integration.provider]?.description : undefined}
           actions={integration && <StatusPill status={integration.status} />}
         >
-          <Link to={`/projects/${projectId}/logs`} className="inline-flex w-fit items-center gap-1 text-xs font-bold text-indigo-600 hover:underline"><ArrowLeft className="h-3 w-3" />All sources</Link>
+          <Link to={`/projects/${projectId}/logs`} className="inline-flex w-fit items-center gap-1 text-xs font-semibold text-op-accent hover:underline"><ArrowLeft className="h-3 w-3" />All sources</Link>
         </ProjectHeader>
 
         {isLoading ? (
-          <div className="h-64 animate-pulse rounded-2xl bg-slate-100" aria-busy="true" />
+          <div className="h-64 animate-pulse rounded-2xl bg-op-raised" aria-busy="true" />
         ) : isError ? (
           <ErrorBanner message="Could not load this project's integrations." />
         ) : !integration ? (
@@ -56,6 +59,7 @@ const IntegrationBody: React.FC<{ integration: ProjectIntegration }> = ({ integr
   const onChange = useCallback((next: LogFilterState) => setFilters(next), []);
 
   const kind = integration.provider;
+  const isGitTimeline = GIT_TIMELINE_PROVIDERS.has(kind);
   const configuredNs = String(integration.config.namespace || 'default');
   const snapshot = kind === 'KUBERNETES' && namespace !== '' && namespace !== configuredNs;
 
@@ -64,8 +68,8 @@ const IntegrationBody: React.FC<{ integration: ProjectIntegration }> = ({ integr
     pod: kind === 'KUBERNETES' ? pod || undefined : undefined,
   });
   // A Git timeline needs a long window to be useful; the others default to the chosen range.
-  const windowMs = kind === 'GITHUB' || kind === 'CICD' ? null : filters.rangeMs;
-  const logs = useProjectLogs({ projectId: integration.projectId, filters: queryFilters, historyWindowMs: windowMs, historySize: kind === 'GITHUB' || kind === 'CICD' ? 200 : 300 });
+  const windowMs = isGitTimeline || kind === 'CICD' ? null : filters.rangeMs;
+  const logs = useProjectLogs({ projectId: integration.projectId, filters: queryFilters, historyWindowMs: windowMs, historySize: isGitTimeline || kind === 'CICD' ? 200 : 300 });
   const names = useMemo(() => new Map([[integration.id, integration.name]]), [integration]);
 
   const snap = useQuery({
@@ -79,9 +83,9 @@ const IntegrationBody: React.FC<{ integration: ProjectIntegration }> = ({ integr
   return (
     <>
       {notConnected && (
-        <div role="status" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm font-medium text-amber-900">
+        <div role="status" className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm font-medium text-amber-700 dark:text-amber-300">
           This integration is {integration.status.toLowerCase()}, so no new lines are being collected.{' '}
-          <Link className="font-bold underline" to={`/projects/${integration.projectId}/integrations`}>Test or reconfigure it</Link>.
+          <Link className="font-semibold underline" to={`/projects/${integration.projectId}/integrations`}>Test or reconfigure it</Link>.
           {integration.statusMessage && <span className="ml-1 opacity-80">({integration.statusMessage})</span>}
         </div>
       )}
@@ -90,7 +94,7 @@ const IntegrationBody: React.FC<{ integration: ProjectIntegration }> = ({ integr
       {kind === 'KUBERNETES' && <KubernetesPanel integration={integration} namespace={namespace} pod={pod} onNamespace={setNamespace} onPod={setPod} snapshot={snapshot} />}
       {kind === 'APP_LOGS' && <AppLogsPanel integration={integration} />}
 
-      {kind === 'GITHUB' ? (
+      {isGitTimeline ? (
         <GitTimeline entries={logs.entries} loading={logs.status === 'loading'} integration={integration} />
       ) : kind === 'CICD' ? (
         <CicdRuns integration={integration} entries={logs.entries} />

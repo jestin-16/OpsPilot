@@ -40,7 +40,7 @@ export const ProjectOverview: React.FC = () => {
           projectId={projectId}
           title={currentProject?.name ?? currentProject?.projectName ?? 'Project'}
           subtitle={currentProject?.description || 'Overview of connected systems and recent problems.'}
-          actions={<Link to={`/projects/${projectId}/logs`} className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-bold text-white shadow-md hover:bg-indigo-700"><FileText className="h-4 w-4" />Open live logs</Link>}
+          actions={<Link to={`/projects/${projectId}/logs`} className="inline-flex items-center gap-2 rounded-xl bg-op-accent px-4 py-2.5 text-sm font-semibold text-op-accent-fg shadow-op-sm transition-opacity hover:opacity-90"><FileText className="h-4 w-4" />Open live logs</Link>}
         />
 
         {missing && <ErrorBanner message="This project does not exist or you do not have access to it." />}
@@ -48,11 +48,11 @@ export const ProjectOverview: React.FC = () => {
 
         <section aria-labelledby="integrations-heading">
           <div className="mb-3 flex items-center justify-between">
-            <h2 id="integrations-heading" className="text-sm font-extrabold uppercase tracking-widest text-slate-400">Integrations</h2>
-            <Link to={`/projects/${projectId}/integrations`} className="inline-flex items-center gap-1 text-xs font-bold text-indigo-600 hover:underline">Manage<ArrowRight className="h-3 w-3" /></Link>
+            <h2 id="integrations-heading" className="text-xs font-semibold uppercase tracking-widest text-op-subtle">Integrations</h2>
+            <Link to={`/projects/${projectId}/integrations`} className="inline-flex items-center gap-1 text-xs font-semibold text-op-accent hover:underline">Manage<ArrowRight className="h-3 w-3" /></Link>
           </div>
           {isLoading ? (
-            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5" aria-busy="true">{Array.from({ length: 5 }, (_, i) => <div key={i} className="h-36 animate-pulse rounded-2xl bg-slate-100" />)}</div>
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5" aria-busy="true">{Array.from({ length: 5 }, (_, i) => <div key={i} className="h-36 animate-pulse rounded-2xl bg-op-raised" />)}</div>
           ) : (
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
               {INTEGRATION_TYPES.map((def) => {
@@ -61,18 +61,22 @@ export const ProjectOverview: React.FC = () => {
                 const status = summarize(items);
                 const first = items[0];
                 return (
-                  <div key={def.type} className="flex flex-col rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+                  <div key={def.type} className="flex flex-col rounded-2xl border border-op-border bg-op-surface p-4 shadow-op-sm">
                     <div className="flex items-center justify-between">
-                      <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600"><Icon className="h-4.5 w-4.5" /></div>
-                      {status ? <StatusPill status={status} /> : <span className="text-xs font-semibold text-slate-400">Not connected</span>}
+                      <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-op-border bg-op-raised text-op-accent"><Icon className="h-4.5 w-4.5" /></div>
+                      {status ? <StatusPill status={status} /> : <span className="text-xs font-medium text-op-subtle">Not connected</span>}
                     </div>
-                    <h3 className="mt-3 text-sm font-bold text-slate-800">{def.label}</h3>
-                    <p className="text-xs text-slate-500">{items.length === 0 ? 'Nothing connected yet' : `${items.length} connection${items.length > 1 ? 's' : ''}`}</p>
+                    <h3 className="mt-3 text-sm font-bold text-op-fg">{def.label}</h3>
+                    <p className="text-xs text-op-muted">{items.length === 0 ? 'Nothing connected yet' : `${items.length} connection${items.length > 1 ? 's' : ''}`}</p>
                     <div className="mt-auto pt-3">
                       {first ? (
-                        <Link to={`/projects/${projectId}/logs/${first.id}`} className="inline-flex items-center gap-1 text-xs font-bold text-indigo-600 hover:underline">View logs<ArrowRight className="h-3 w-3" /></Link>
+                        def.supportsLogs !== false ? (
+                          <Link to={`/projects/${projectId}/logs/${first.id}`} className="inline-flex items-center gap-1 text-xs font-semibold text-op-accent hover:underline">View logs<ArrowRight className="h-3 w-3" /></Link>
+                        ) : (
+                          <Link to={`/projects/${projectId}/integrations`} className="inline-flex items-center gap-1 text-xs font-semibold text-op-accent hover:underline">Configure<ArrowRight className="h-3 w-3" /></Link>
+                        )
                       ) : (
-                        <Link to={`/projects/${projectId}/integrations?connect=${def.type}`} className="inline-flex items-center gap-1 text-xs font-bold text-indigo-600 hover:underline"><Plus className="h-3 w-3" />Connect</Link>
+                        <Link to={`/projects/${projectId}/integrations?connect=${def.type}`} className="inline-flex items-center gap-1 text-xs font-semibold text-op-accent hover:underline"><Plus className="h-3 w-3" />Connect</Link>
                       )}
                     </div>
                   </div>
@@ -82,25 +86,25 @@ export const ProjectOverview: React.FC = () => {
           )}
         </section>
 
-        <section aria-labelledby="errors-heading" className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <section aria-labelledby="errors-heading" className="rounded-2xl border border-op-border bg-op-surface p-5 shadow-op-sm">
           <div className="mb-3 flex items-center justify-between">
-            <h2 id="errors-heading" className="text-sm font-extrabold uppercase tracking-widest text-slate-400">Latest errors</h2>
-            <Link to={`/projects/${projectId}/logs`} className="inline-flex items-center gap-1 text-xs font-bold text-indigo-600 hover:underline">All logs<ArrowRight className="h-3 w-3" /></Link>
+            <h2 id="errors-heading" className="text-xs font-semibold uppercase tracking-widest text-op-subtle">Latest errors</h2>
+            <Link to={`/projects/${projectId}/logs`} className="inline-flex items-center gap-1 text-xs font-semibold text-op-accent hover:underline">All logs<ArrowRight className="h-3 w-3" /></Link>
           </div>
           {recent.isLoading ? (
-            <div className="space-y-2" aria-busy="true">{Array.from({ length: 4 }, (_, i) => <div key={i} className="h-5 animate-pulse rounded bg-slate-100" />)}</div>
+            <div className="space-y-2" aria-busy="true">{Array.from({ length: 4 }, (_, i) => <div key={i} className="h-5 animate-pulse rounded bg-op-raised" />)}</div>
           ) : recent.isError ? (
             <ErrorBanner message={errorMessage(recent.error, 'Could not load recent errors')} onRetry={() => recent.refetch()} />
           ) : (recent.data?.content.length ?? 0) === 0 ? (
-            <p className="py-6 text-center text-sm font-medium text-slate-400">No errors logged. Either all is well, or nothing is connected yet.</p>
+            <p className="py-6 text-center text-sm font-medium text-op-subtle">No errors logged. Either all is well, or nothing is connected yet.</p>
           ) : (
-            <ul className="divide-y divide-slate-100">
+            <ul className="divide-y divide-op-border">
               {recent.data!.content.map((e) => (
                 <li key={e.id} className="flex items-center gap-3 py-2 font-mono text-xs">
-                  <span className="w-[92px] shrink-0 text-slate-400">{formatTime(e.timestamp)}</span>
+                  <span className="w-[92px] shrink-0 text-op-subtle">{formatTime(e.timestamp)}</span>
                   <span className={`rounded border px-1 py-px text-[10px] font-bold ${LEVEL_STYLES[e.level]}`}>{e.level}</span>
                   <SourceBadge type={e.sourceType} detail={e.metadata?.container || e.metadata?.pod || e.metadata?.repo} />
-                  <span className="min-w-0 flex-1 truncate text-slate-700">{e.message}</span>
+                  <span className="min-w-0 flex-1 truncate text-op-fg">{e.message}</span>
                 </li>
               ))}
             </ul>
@@ -108,13 +112,13 @@ export const ProjectOverview: React.FC = () => {
         </section>
 
         <section className="grid gap-4 sm:grid-cols-2">
-          <Link to={`/projects/${projectId}/details`} className="group flex items-center justify-between rounded-2xl border border-slate-200 bg-white p-5 shadow-sm hover:border-indigo-300">
-            <span className="flex items-center gap-3"><Rocket className="h-5 w-5 text-indigo-500" /><span><span className="block text-sm font-bold text-slate-800">Deployments &amp; pipelines</span><span className="text-xs text-slate-500">History, commits and CI runs for this project</span></span></span>
-            <ArrowRight className="h-4 w-4 text-slate-300 group-hover:text-indigo-500" />
+          <Link to={`/projects/${projectId}/details`} className="group flex items-center justify-between rounded-2xl border border-op-border bg-op-surface p-5 shadow-op-sm transition-colors hover:border-op-border-strong">
+            <span className="flex items-center gap-3"><Rocket className="h-5 w-5 text-op-accent" /><span><span className="block text-sm font-bold text-op-fg">Deployments &amp; pipelines</span><span className="text-xs text-op-muted">History, commits and CI runs for this project</span></span></span>
+            <ArrowRight className="h-4 w-4 text-op-subtle transition-colors group-hover:text-op-accent" />
           </Link>
-          <Link to="/incidents" className="group flex items-center justify-between rounded-2xl border border-slate-200 bg-white p-5 shadow-sm hover:border-indigo-300">
-            <span className="flex items-center gap-3"><FileText className="h-5 w-5 text-indigo-500" /><span><span className="block text-sm font-bold text-slate-800">Incidents</span><span className="text-xs text-slate-500">Open incidents for this project</span></span></span>
-            <ArrowRight className="h-4 w-4 text-slate-300 group-hover:text-indigo-500" />
+          <Link to="/incidents" className="group flex items-center justify-between rounded-2xl border border-op-border bg-op-surface p-5 shadow-op-sm transition-colors hover:border-op-border-strong">
+            <span className="flex items-center gap-3"><FileText className="h-5 w-5 text-op-accent" /><span><span className="block text-sm font-bold text-op-fg">Incidents</span><span className="text-xs text-op-muted">Open incidents for this project</span></span></span>
+            <ArrowRight className="h-4 w-4 text-op-subtle transition-colors group-hover:text-op-accent" />
           </Link>
         </section>
       </div>

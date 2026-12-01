@@ -1,4 +1,4 @@
-import { Cpu, FileText, GitBranch, Server, Workflow, Cloud, Triangle, Database, MessageSquare, Radio, Bell, GitFork, Activity, LineChart, type LucideIcon } from 'lucide-react';
+import { Cpu, FileText, GitBranch, Server, Workflow, Cloud, Triangle, Database, MessageSquare, Radio, Bell, GitFork, Activity, LineChart, Webhook, Bug, ScrollText, Globe, HardDrive, Layers, type LucideIcon } from 'lucide-react';
 import type { IntegrationType } from '../services/projectApi';
 import { DNS_LABEL_PATTERN, DNS_SUBDOMAIN_PATTERN, REPOSITORY_PATTERN, isEndpointUrl } from './formValidation';
 
@@ -24,10 +24,21 @@ export interface IntegrationTypeDef {
   label: string;
   description: string;
   category: string;
+  /** False for outbound-only notification channels (no project log viewer link). */
+  supportsLogs?: boolean;
   /** Tailwind color family used for badges. */
   color: 'sky' | 'indigo' | 'slate' | 'emerald' | 'amber' | 'rose' | 'violet' | 'cyan' | 'orange' | 'purple';
   fields: FieldDef[];
 }
+
+export const INTEGRATION_CATEGORY_FILTERS: ReadonlyArray<{ id: string; label: string; categories: readonly string[] }> = [
+  { id: 'ALL', label: 'All integrations', categories: [] },
+  { id: 'INFRA', label: 'Infrastructure & Cloud', categories: ['CONTAINER', 'KUBERNETES', 'CLOUD', 'DEPLOYMENT'] },
+  { id: 'DEVOPS', label: 'Source Control & CI/CD', categories: ['SOURCE_CONTROL', 'CICD'] },
+  { id: 'MONITORING', label: 'Monitoring & Logs', categories: ['MONITORING', 'APPLICATION'] },
+  { id: 'DATABASE', label: 'Databases', categories: ['DATABASE'] },
+  { id: 'NOTIFICATION', label: 'Notifications', categories: ['NOTIFICATION'] },
+];
 
 export const INTEGRATION_TYPES: IntegrationTypeDef[] = [
   {
@@ -146,6 +157,7 @@ export const INTEGRATION_TYPES: IntegrationTypeDef[] = [
     label: 'Slack Alerts',
     description: 'Stream deployment events, error spikes, and incident alerts to a Slack channel.',
     category: 'NOTIFICATION',
+    supportsLogs: false,
     color: 'violet',
     fields: [
       { key: 'webhookUrl', label: 'Incoming Webhook URL', kind: 'password', secret: true, required: true, placeholder: 'https://hooks.slack.com/services/...' },
@@ -157,6 +169,7 @@ export const INTEGRATION_TYPES: IntegrationTypeDef[] = [
     label: 'Discord Alerts',
     description: 'Forward infrastructure warnings, audit logs, and deployment triggers to Discord.',
     category: 'NOTIFICATION',
+    supportsLogs: false,
     color: 'indigo',
     fields: [
       { key: 'webhookUrl', label: 'Discord Webhook URL', kind: 'password', secret: true, required: true, placeholder: 'https://discord.com/api/webhooks/...' },
@@ -167,6 +180,7 @@ export const INTEGRATION_TYPES: IntegrationTypeDef[] = [
     label: 'PagerDuty',
     description: 'Automated on-call incident escalation and alert synchronization.',
     category: 'MONITORING',
+    supportsLogs: false,
     color: 'emerald',
     fields: [
       { key: 'routingKey', label: 'Events API v2 Routing Key', kind: 'password', secret: true, required: true, placeholder: '32-character integration key' },
@@ -182,6 +196,7 @@ export const INTEGRATION_TYPES: IntegrationTypeDef[] = [
     fields: [
       { key: 'repo', label: 'Project Path or ID', kind: 'text', required: true, placeholder: 'owner/project' },
       { key: 'token', label: 'Access Token', kind: 'password', secret: true, help: 'Project access token with read_api and read_repository.' },
+      { key: 'webhookSecret', label: 'Webhook Secret', kind: 'password', secret: true, help: 'Used to verify X-Gitlab-Token on incoming webhooks.' },
       { key: 'apiBaseUrl', label: 'API Base URL', kind: 'text', defaultValue: 'https://gitlab.com/api/v4', placeholder: 'https://gitlab.example.com/api/v4' },
       { key: 'pollSeconds', label: 'Poll Interval (seconds)', kind: 'number', defaultValue: '30' },
     ],
@@ -221,6 +236,149 @@ export const INTEGRATION_TYPES: IntegrationTypeDef[] = [
       { key: 'token', label: 'Service Account Token', kind: 'password', secret: true, required: true, help: 'Service account token or API key.' },
     ],
   },
+  {
+    type: 'MICROSOFT_TEAMS',
+    label: 'Microsoft Teams',
+    description: 'Send incident alerts and operational updates to a Microsoft Teams channel.',
+    category: 'NOTIFICATION',
+    supportsLogs: false,
+    color: 'indigo',
+    fields: [
+      { key: 'webhookUrl', label: 'Teams Webhook URL', kind: 'password', secret: true, required: true, placeholder: 'https://outlook.webhook.office.com/webhookb2/...' },
+      { key: 'channelLabel', label: 'Channel Label', kind: 'text', defaultValue: 'Ops Alerts', placeholder: 'Production Incidents' },
+    ],
+  },
+  {
+    type: 'WEBHOOK',
+    label: 'Outbound Webhook',
+    description: 'Deliver signed JSON alert and incident payloads to any HTTP endpoint.',
+    category: 'NOTIFICATION',
+    supportsLogs: false,
+    color: 'slate',
+    fields: [
+      { key: 'webhookUrl', label: 'Target Webhook URL', kind: 'password', secret: true, required: true, placeholder: 'https://hooks.example.com/opspilot' },
+      { key: 'signingSecret', label: 'HMAC Signing Secret', kind: 'password', secret: true, help: 'Signs requests with X-OpsPilot-Signature (sha256=...).' },
+    ],
+  },
+  {
+    type: 'SENTRY',
+    label: 'Sentry',
+    description: 'Track application exceptions, stack traces, and unresolved issue counts.',
+    category: 'MONITORING',
+    color: 'rose',
+    fields: [
+      { key: 'organization', label: 'Organization Slug', kind: 'text', required: true, placeholder: 'acme-corp' },
+      { key: 'projectSlug', label: 'Project Slug', kind: 'text', required: true, placeholder: 'api-gateway' },
+      { key: 'authToken', label: 'Auth Token', kind: 'password', secret: true, required: true, help: 'Sentry internal integration or user auth token.' },
+      { key: 'baseUrl', label: 'Sentry URL', kind: 'text', defaultValue: 'https://sentry.io', placeholder: 'https://sentry.io' },
+      { key: 'webhookSecret', label: 'Webhook Secret', kind: 'password', secret: true, help: 'Optional secret to verify incoming Sentry issue webhooks.' },
+    ],
+  },
+  {
+    type: 'PROMETHEUS',
+    label: 'Prometheus',
+    description: 'Connect a project Prometheus server for scrape targets and firing alerts.',
+    category: 'MONITORING',
+    color: 'orange',
+    fields: [
+      { key: 'endpoint', label: 'Prometheus URL', kind: 'text', required: true, placeholder: 'https://prometheus.example.com' },
+      { key: 'token', label: 'Bearer Token', kind: 'password', secret: true },
+      { key: 'username', label: 'Basic Auth Username', kind: 'text', secret: true },
+      { key: 'password', label: 'Basic Auth Password', kind: 'password', secret: true },
+      { key: 'insecureSkipTlsVerify', label: 'Skip TLS verification (not recommended)', kind: 'checkbox' },
+    ],
+  },
+  {
+    type: 'LOKI',
+    label: 'Grafana Loki',
+    description: 'Query LogQL streams from a dedicated project Loki cluster.',
+    category: 'MONITORING',
+    color: 'amber',
+    fields: [
+      { key: 'endpoint', label: 'Loki URL', kind: 'text', required: true, placeholder: 'https://loki.example.com' },
+      { key: 'query', label: 'Default LogQL Selector', kind: 'text', defaultValue: '{job=~".+"}', placeholder: '{app="api"}' },
+      { key: 'tenantId', label: 'Tenant ID (X-Scope-OrgID)', kind: 'text', placeholder: 'optional' },
+      { key: 'token', label: 'Bearer Token', kind: 'password', secret: true },
+      { key: 'username', label: 'Basic Auth Username', kind: 'text', secret: true },
+      { key: 'password', label: 'Basic Auth Password', kind: 'password', secret: true },
+      { key: 'insecureSkipTlsVerify', label: 'Skip TLS verification (not recommended)', kind: 'checkbox' },
+    ],
+  },
+  {
+    type: 'CLOUDFLARE',
+    label: 'Cloudflare',
+    description: 'Monitor Cloudflare Workers scripts and Pages deployment status.',
+    category: 'CLOUD',
+    color: 'orange',
+    fields: [
+      { key: 'accountId', label: 'Account ID', kind: 'text', required: true, placeholder: '32-hex Cloudflare Account ID' },
+      { key: 'apiToken', label: 'API Token', kind: 'password', secret: true, required: true, help: 'Scoped token with Workers Scripts & Pages Read permissions.' },
+      { key: 'apiBaseUrl', label: 'API Base URL', kind: 'text', defaultValue: 'https://api.cloudflare.com/client/v4' },
+    ],
+  },
+  {
+    type: 'POSTGRESQL',
+    label: 'PostgreSQL',
+    description: 'Read-only connection health, pool states, and active query diagnostics.',
+    category: 'DATABASE',
+    color: 'sky',
+    fields: [
+      { key: 'host', label: 'Database Host', kind: 'text', required: true, placeholder: 'db.internal.example.com' },
+      { key: 'port', label: 'Port', kind: 'number', defaultValue: '5432' },
+      { key: 'database', label: 'Database Name', kind: 'text', required: true, placeholder: 'production' },
+      { key: 'username', label: 'Username', kind: 'text', secret: true, required: true, placeholder: 'opspilot_ro' },
+      { key: 'password', label: 'Password', kind: 'password', secret: true },
+      {
+        key: 'sslMode',
+        label: 'SSL Mode',
+        kind: 'select',
+        defaultValue: 'require',
+        options: [
+          { value: 'require', label: 'require (recommended)' },
+          { value: 'prefer', label: 'prefer' },
+          { value: 'disable', label: 'disable' },
+        ],
+      },
+    ],
+  },
+  {
+    type: 'REDIS',
+    label: 'Redis',
+    description: 'Lightweight RESP2 health checks, client counts, and memory usage.',
+    category: 'DATABASE',
+    color: 'rose',
+    fields: [
+      { key: 'host', label: 'Redis Host', kind: 'text', required: true, placeholder: 'redis.internal.example.com' },
+      { key: 'port', label: 'Port', kind: 'number', defaultValue: '6379' },
+      { key: 'password', label: 'Password', kind: 'password', secret: true },
+      { key: 'tls', label: 'Use TLS', kind: 'checkbox' },
+    ],
+  },
+  {
+    type: 'BITBUCKET',
+    label: 'Bitbucket',
+    description: 'Commits, branch discovery, and repository activity from Bitbucket.',
+    category: 'SOURCE_CONTROL',
+    color: 'indigo',
+    fields: [
+      { key: 'workspace', label: 'Workspace', kind: 'text', required: true, placeholder: 'acme-team' },
+      { key: 'repoSlug', label: 'Repository Slug', kind: 'text', required: true, placeholder: 'backend-api' },
+      { key: 'token', label: 'Repository Access Token', kind: 'password', secret: true },
+      { key: 'apiBaseUrl', label: 'API Base URL', kind: 'text', defaultValue: 'https://api.bitbucket.org/2.0' },
+    ],
+  },
+  {
+    type: 'TERRAFORM_CLOUD',
+    label: 'Terraform Cloud',
+    description: 'Monitor HCP Terraform workspaces, state versions, and plan/apply runs.',
+    category: 'CICD',
+    color: 'purple',
+    fields: [
+      { key: 'organization', label: 'Organization', kind: 'text', required: true, placeholder: 'acme-infra' },
+      { key: 'token', label: 'API Token', kind: 'password', secret: true, required: true, help: 'Team or organization API token.' },
+      { key: 'endpoint', label: 'Terraform Endpoint', kind: 'text', defaultValue: 'https://app.terraform.io/api/v2' },
+    ],
+  },
 ];
 
 export const TYPE_BY_KEY: Record<string, IntegrationTypeDef> = Object.fromEntries(INTEGRATION_TYPES.map((t) => [t.type, t]));
@@ -240,6 +398,16 @@ export const TYPE_ICONS: Record<IntegrationType, LucideIcon> = {
   GITLAB: GitFork,
   DATADOG: Activity,
   GRAFANA: LineChart,
+  MICROSOFT_TEAMS: MessageSquare,
+  WEBHOOK: Webhook,
+  SENTRY: Bug,
+  PROMETHEUS: Activity,
+  LOKI: ScrollText,
+  CLOUDFLARE: Globe,
+  POSTGRESQL: Database,
+  REDIS: HardDrive,
+  BITBUCKET: GitBranch,
+  TERRAFORM_CLOUD: Layers,
 };
 
 export const BADGE_COLORS: Record<IntegrationTypeDef['color'], string> = {
@@ -292,8 +460,16 @@ export function validateFields(def: IntegrationTypeDef, values: Record<string, s
     if (/[\p{Cc}]/u.test(singleLine)) { errors[f.key] = `${f.label} must not contain control characters`; continue; }
     if (f.kind === 'select' && !f.options?.some(option => option.value === value)) errors[f.key] = `Choose a valid ${f.label.toLowerCase()}`;
     if (f.kind === 'checkbox' && value !== 'true' && value !== 'false') errors[f.key] = `${f.label} must be a checkbox value`;
-    if (f.kind === 'number' && (!/^\d+$/.test(value) || !Number.isSafeInteger(Number(value)) || Number(value) < 5 || Number(value) > 86400)) errors[f.key] = `${f.label} must be a whole number between 5 and 86400`;
-    if (['host', 'apiServer', 'baseUrl', 'apiBaseUrl', 'webhookUrl', 'endpoint'].includes(f.key)) {
+    if (f.kind === 'number') {
+      if (f.key === 'port') {
+        if (!/^\d+$/.test(value) || !Number.isSafeInteger(Number(value)) || Number(value) < 1 || Number(value) > 65535) errors[f.key] = `${f.label} must be a whole number between 1 and 65535`;
+      } else if (!/^\d+$/.test(value) || !Number.isSafeInteger(Number(value)) || Number(value) < 5 || Number(value) > 86400) {
+        errors[f.key] = `${f.label} must be a whole number between 5 and 86400`;
+      }
+    }
+    if (f.key === 'host' && def.type !== 'DOCKER') {
+      if (/[\s/?#]/.test(value)) errors[f.key] = `${f.label} must be a valid hostname or IP address`;
+    } else if (['host', 'apiServer', 'baseUrl', 'apiBaseUrl', 'webhookUrl', 'endpoint'].includes(f.key)) {
       const protocols = f.key === 'host' ? ['http:', 'https:', 'tcp:'] : ['http:', 'https:'];
       if (!isEndpointUrl(value, protocols)) errors[f.key] = `${f.label} must be a valid ${f.key === 'host' ? 'http://, https:// or tcp://' : 'http:// or https://'} URL`;
     }

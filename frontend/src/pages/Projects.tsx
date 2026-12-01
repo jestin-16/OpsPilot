@@ -112,19 +112,19 @@ export const Projects: React.FC = () => {
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
           <div>
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-op-accent to-op-accent-hover flex items-center justify-center text-white shadow-lg shadow-op-accent/20">
+              <div className="w-10 h-10 rounded-xl bg-op-accent flex items-center justify-center text-op-accent-fg shadow-op-sm">
                 <FolderGit2 className="w-5 h-5" />
               </div>
-              <h1 className="text-3xl font-bold tracking-tight text-slate-800">Projects & Deployments</h1>
+              <h1 className="text-3xl font-bold tracking-tight text-op-fg">Projects & Deployments</h1>
             </div>
-            <p className="text-sm font-medium text-slate-500 mt-2">
+            <p className="text-sm font-medium text-op-muted mt-2">
               Manage your microservices, trigger pipelines, and inspect active deployment status
             </p>
           </div>
           <button
             type="button"
             onClick={() => setCreating(true)}
-            className="px-5 py-2.5 bg-op-accent hover:bg-op-accent-hover text-white text-sm font-bold rounded-xl transition-all cursor-pointer flex items-center gap-2 shadow-md hover:shadow-op-accent/30"
+            className="px-5 py-2.5 bg-op-accent hover:bg-op-accent-hover text-op-accent-fg text-sm font-bold rounded-xl transition-all cursor-pointer flex items-center gap-2 shadow-op-sm"
           >
             <Plus className="w-4 h-4" />
             <span>Create Project</span>
@@ -132,7 +132,7 @@ export const Projects: React.FC = () => {
         </div>
 
         {error && (
-          <div className="p-3.5 bg-red-50 border border-red-200 rounded-lg flex items-center gap-3 text-red-600 text-sm">
+          <div className="p-3.5 bg-rose-500/10 border border-rose-500/30 rounded-lg flex items-center gap-3 text-rose-700 dark:text-rose-300 text-sm">
             <AlertCircle className="w-4 h-4 shrink-0" />
             <span>{error}</span>
           </div>
@@ -140,16 +140,16 @@ export const Projects: React.FC = () => {
 
         {/* Projects Grid */}
         {loading ? (
-          <div className="text-center py-16 text-slate-400 font-medium text-sm animate-pulse">Loading projects...</div>
+          <div className="text-center py-16 text-op-subtle font-medium text-sm animate-pulse">Loading projects...</div>
         ) : projects.length === 0 ? (
-          <div className="text-center py-16 border-2 border-dashed border-slate-200 rounded-xl bg-slate-50/50">
-            <FolderGit2 className="w-10 h-10 text-slate-300 mx-auto mb-3" />
-            <h3 className="text-sm font-bold text-slate-800">No projects registered yet</h3>
-            <p className="text-xs font-medium text-slate-500 mt-1">Create a project, then connect Docker, Kubernetes, Git, CI/CD and app logs to watch them in one place.</p>
+          <div className="text-center py-16 border-2 border-dashed border-op-border rounded-xl bg-op-raised/50">
+            <FolderGit2 className="w-10 h-10 text-op-subtle mx-auto mb-3" />
+            <h3 className="text-sm font-bold text-op-fg">No projects registered yet</h3>
+            <p className="text-xs font-medium text-op-muted mt-1">Create a project, then connect Docker, Kubernetes, Git, CI/CD and app logs to watch them in one place.</p>
             <button
               type="button"
               onClick={() => setCreating(true)}
-              className="mt-4 px-4 py-2 bg-op-accent hover:bg-op-accent-hover text-white text-sm font-bold rounded-xl shadow-md transition-colors inline-block cursor-pointer"
+              className="mt-4 px-4 py-2 bg-op-accent hover:bg-op-accent-hover text-op-accent-fg text-sm font-bold rounded-xl shadow-op-sm transition-colors inline-block cursor-pointer"
             >
               Create Project
             </button>
@@ -159,25 +159,25 @@ export const Projects: React.FC = () => {
             {projects.map((project) => (
               <div
                 key={project.id}
-                className="op-card bg-op-surface border border-op-border rounded-[20px] p-6 hover:border-op-border-strong transition-colors duration-200 flex flex-col justify-between group"
+                className="op-card bg-op-surface border border-op-border rounded-[20px] p-6 hover:border-op-border-strong transition-colors duration-200 flex flex-col justify-between group shadow-op-sm"
               >
                 <div>
                   <div className="flex flex-wrap justify-between items-start gap-3 mb-4">
                     <Link to={`/projects/${project.id}`}>
-                      <h3 className="text-lg font-bold text-slate-800 truncate group-hover:text-op-accent hover:underline transition-colors">{project.projectName}</h3>
+                      <h3 className="text-lg font-bold text-op-fg truncate group-hover:text-op-accent hover:underline transition-colors">{project.projectName}</h3>
                     </Link>
                     <span className="flex items-center gap-1.5 shrink-0">
                       {project.environment && (
-                        <span className="px-2 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wider bg-slate-50 text-slate-600 border border-slate-200">{project.environment}</span>
+                        <span className="px-2 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wider bg-op-raised text-op-muted border border-op-border">{project.environment}</span>
                       )}
-                      <span className="px-3 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wider bg-emerald-50 text-emerald-600 border border-emerald-200 shadow-sm">
+                      <span className="px-3 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wider bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">
                         {project.status}
                       </span>
                     </span>
                   </div>
-                  <p className="text-sm text-slate-500 mb-5 font-medium line-clamp-2 leading-relaxed min-h-[2.75rem]">{project.description || 'No description provided'}</p>
+                  <p className="text-sm text-op-muted mb-5 font-medium line-clamp-2 leading-relaxed min-h-[2.75rem]">{project.description || 'No description provided'}</p>
                   
-                  <div className="text-[11px] font-bold text-slate-500 flex flex-col gap-2.5 mb-6 bg-slate-50/60 p-4 rounded-xl border border-slate-100 overflow-hidden">
+                  <div className="text-[11px] font-bold text-op-muted flex flex-col gap-2.5 mb-6 bg-op-raised/70 p-4 rounded-xl border border-op-border overflow-hidden">
                     <div className="flex items-center gap-2 min-w-0">
                       <ExternalLink className="w-3.5 h-3.5 text-op-accent shrink-0" />
                       <a
@@ -191,7 +191,7 @@ export const Projects: React.FC = () => {
                       </a>
                     </div>
                     <div className="flex items-center gap-2 min-w-0">
-                      <div className="w-4 h-4 rounded-full bg-gradient-to-r from-op-accent/80 to-indigo-400 flex items-center justify-center text-white text-[8px] shrink-0">
+                      <div className="w-4 h-4 rounded-full bg-op-accent flex items-center justify-center text-op-accent-fg text-[8px] shrink-0">
                         {(project.ownerName || 'U').charAt(0)}
                       </div>
                       <span className="truncate min-w-0" title={`Owner: ${project.ownerName} (${project.ownerEmail})`}>
@@ -201,11 +201,11 @@ export const Projects: React.FC = () => {
                   </div>
                 </div>
 
-                <div className="space-y-3 pt-5 border-t border-slate-100">
+                <div className="space-y-3 pt-5 border-t border-op-border">
                   <div className="flex items-center justify-between gap-3">
                     <button
                       onClick={() => openDeployModal(project)}
-                      className="flex-1 px-4 py-2.5 bg-op-accent/10 hover:bg-op-accent text-op-accent hover:text-white text-xs font-bold rounded-xl transition-all cursor-pointer flex items-center justify-center gap-2 shadow-sm"
+                      className="flex-1 px-4 py-2.5 bg-op-accent/10 hover:bg-op-accent text-op-accent hover:text-op-accent-fg text-xs font-bold rounded-xl transition-all cursor-pointer flex items-center justify-center gap-2"
                     >
                       <Rocket className="w-4 h-4" />
                       <span>Deployments</span>
@@ -216,7 +216,7 @@ export const Projects: React.FC = () => {
                         href={project.repositoryUrl}
                         target="_blank"
                         rel="noreferrer"
-                        className="flex-1 px-4 py-2.5 bg-emerald-50 hover:bg-emerald-500 text-emerald-600 hover:text-white text-xs font-bold rounded-xl transition-all cursor-pointer flex items-center justify-center gap-2 shadow-sm"
+                        className="flex-1 px-4 py-2.5 bg-emerald-500/10 hover:bg-emerald-600 text-emerald-700 dark:text-emerald-300 hover:text-white text-xs font-bold rounded-xl transition-all cursor-pointer flex items-center justify-center gap-2"
                       >
                         <Globe className="w-4 h-4" />
                         <span>Repository</span>
@@ -226,26 +226,26 @@ export const Projects: React.FC = () => {
 
                   <div className="flex items-center justify-between gap-3">
                     <Link
-                      to={`/logs?query=${encodeURIComponent(project.projectName)}`}
-                      className="flex-1 px-4 py-2.5 bg-white border border-slate-200 hover:border-op-accent/30 hover:bg-op-accent/10 text-slate-600 hover:text-op-accent text-xs font-bold rounded-xl transition-all cursor-pointer flex items-center justify-center gap-2 shadow-sm"
+                      to={`/projects/${project.id}/logs`}
+                      className="flex-1 px-4 py-2.5 bg-op-surface border border-op-border hover:border-op-accent/40 hover:bg-op-raised text-op-muted hover:text-op-accent text-xs font-bold rounded-xl transition-all cursor-pointer flex items-center justify-center gap-2"
                     >
                       <FileText className="w-4 h-4 text-op-accent" />
                       <span>Logs</span>
                     </Link>
 
                     <Link
-                      to={`/projects/${project.id}/log-sources`}
-                      className="flex-1 px-4 py-2.5 bg-white border border-slate-200 hover:border-purple-200 hover:bg-purple-50 text-slate-600 hover:text-purple-600 text-xs font-bold rounded-xl transition-all cursor-pointer flex items-center justify-center gap-2 shadow-sm"
+                      to={`/projects/${project.id}/integrations`}
+                      className="flex-1 px-4 py-2.5 bg-op-surface border border-op-border hover:border-op-border-strong hover:bg-op-raised text-op-muted hover:text-op-fg text-xs font-bold rounded-xl transition-all cursor-pointer flex items-center justify-center gap-2"
                     >
-                      <Activity className="w-4 h-4 text-purple-400" />
-                      <span>Sources</span>
+                      <Activity className="w-4 h-4 text-op-accent" />
+                      <span>Integrations</span>
                     </Link>
 
                     {canEdit(project.ownerId) && (
                       <button
                         onClick={() => setProjectPendingDeletion(project)}
                         title="Delete project"
-                        className="p-2.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer rounded-xl border border-transparent hover:border-rose-100"
+                        className="p-2.5 text-op-subtle hover:text-rose-600 hover:bg-rose-500/10 transition-colors cursor-pointer rounded-xl border border-transparent hover:border-rose-500/30"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
@@ -266,27 +266,27 @@ export const Projects: React.FC = () => {
             aria-labelledby="delete-project-title"
             aria-describedby="delete-project-description"
           >
-            <div className="w-full max-w-md overflow-hidden rounded-3xl bg-white shadow-2xl shadow-slate-950/30">
+            <div className="w-full max-w-md overflow-hidden rounded-3xl border border-op-border bg-op-surface shadow-op-lg">
               <div className="p-6 sm:p-7">
                 <div className="flex items-start gap-4">
-                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-rose-100 text-rose-600">
+                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-rose-500/30 bg-rose-500/10 text-rose-600 dark:text-rose-400">
                     <TriangleAlert className="h-6 w-6" aria-hidden="true" />
                   </div>
                   <div>
-                    <p className="text-xs font-bold uppercase tracking-[0.16em] text-rose-600">Permanent action</p>
-                    <h2 id="delete-project-title" className="mt-1 text-xl font-bold text-slate-900">Delete project?</h2>
-                    <p id="delete-project-description" className="mt-3 text-sm leading-6 text-slate-600">
-                      You are about to permanently delete <span className="font-bold text-slate-800">{projectPendingDeletion.projectName}</span>, including its deployment history and linked resources.
+                    <p className="text-xs font-bold uppercase tracking-[0.16em] text-rose-600 dark:text-rose-400">Permanent action</p>
+                    <h2 id="delete-project-title" className="mt-1 text-xl font-bold text-op-fg">Delete project?</h2>
+                    <p id="delete-project-description" className="mt-3 text-sm leading-6 text-op-muted">
+                      You are about to permanently delete <span className="font-bold text-op-fg">{projectPendingDeletion.projectName}</span>, including its deployment history and linked resources.
                     </p>
                   </div>
                 </div>
               </div>
-              <div className="flex flex-col-reverse gap-3 border-t border-slate-100 bg-slate-50 px-6 py-5 sm:flex-row sm:justify-end sm:px-7">
+              <div className="flex flex-col-reverse gap-3 border-t border-op-border bg-op-raised px-6 py-5 sm:flex-row sm:justify-end sm:px-7">
                 <button
                   type="button"
                   onClick={() => setProjectPendingDeletion(null)}
                   disabled={deletingProject}
-                  className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-bold text-slate-700 transition hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="rounded-xl border border-op-border bg-op-surface px-4 py-2.5 text-sm font-bold text-op-fg transition hover:bg-op-raised disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   Keep project
                 </button>
@@ -294,7 +294,7 @@ export const Projects: React.FC = () => {
                   type="button"
                   onClick={handleDeleteProject}
                   disabled={deletingProject}
-                  className="rounded-xl bg-rose-600 px-4 py-2.5 text-sm font-bold text-white shadow-lg shadow-rose-600/20 transition hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="rounded-xl bg-rose-600 px-4 py-2.5 text-sm font-bold text-white shadow-op-sm transition hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {deletingProject ? 'Deleting…' : 'Delete permanently'}
                 </button>
@@ -308,13 +308,13 @@ export const Projects: React.FC = () => {
         {selectedProject && createPortal(
           <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 sm:p-6" role="dialog" aria-modal="true" aria-labelledby="deployments-dialog-title">
             <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-md" onClick={() => setSelectedProject(null)} aria-hidden="true" />
-            <div className="relative z-10 glass-panel rounded-3xl max-w-2xl w-full p-8 shadow-2xl space-y-6 max-h-[90vh] overflow-y-auto animate-fade-in-up">
-              <div className="flex justify-between items-center border-b border-slate-100 pb-4">
+            <div className="relative z-10 glass-panel rounded-3xl max-w-2xl w-full p-8 shadow-op-lg space-y-6 max-h-[90vh] overflow-y-auto animate-fade-in-up border border-op-border bg-op-surface">
+              <div className="flex justify-between items-center border-b border-op-border pb-4">
                 <div>
-                  <h3 id="deployments-dialog-title" className="text-xl font-bold text-slate-800">
+                  <h3 id="deployments-dialog-title" className="text-xl font-bold text-op-fg">
                     Deployments of <span className="text-op-accent">{selectedProject.projectName}</span>
                   </h3>
-                  <span className="text-sm font-medium text-slate-500 mt-1 block">
+                  <span className="text-sm font-medium text-op-muted mt-1 block">
                     OpsPilot records deployments; it doesn't run them. Deployments made through GitHub environments are
                     captured automatically by a Git integration. Other CI systems can report them with an App Logs
                     integration's ingest token: POST /api/v1/ingest/{selectedProject.id}/deployments. Or record one here.
@@ -324,23 +324,23 @@ export const Projects: React.FC = () => {
                   type="button"
                   onClick={() => setSelectedProject(null)}
                   aria-label="Close dialog"
-                  className="text-slate-400 hover:text-slate-800 transition-colors cursor-pointer p-1 rounded-lg hover:bg-slate-100"
+                  className="text-op-subtle hover:text-op-fg transition-colors cursor-pointer p-1 rounded-lg hover:bg-op-raised"
                 >
                   <XCircle className="w-6 h-6" />
                 </button>
               </div>
 
               {/* Trigger Form */}
-              <form onSubmit={handleTriggerDeployment} noValidate className="grid grid-cols-1 sm:grid-cols-4 gap-6 items-end bg-slate-50 p-6 rounded-2xl border border-slate-200 shadow-inner">
-                {deploymentError && <p role="alert" className="sm:col-span-4 text-sm font-semibold text-rose-600">{deploymentError}</p>}
+              <form onSubmit={handleTriggerDeployment} noValidate className="grid grid-cols-1 sm:grid-cols-4 gap-6 items-end bg-op-raised p-6 rounded-2xl border border-op-border">
+                {deploymentError && <p role="alert" className="sm:col-span-4 text-sm font-semibold text-rose-600 dark:text-rose-400">{deploymentError}</p>}
                 <div>
-                  <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2 ml-1">
+                  <label className="block text-xs font-bold text-op-muted uppercase tracking-wider mb-2 ml-1">
                     Environment
                   </label>
                   <select
                     value={environment}
                     onChange={(e) => setEnvironment(e.target.value)}
-                    className="w-full px-4 py-3 bg-white border border-slate-200 rounded-xl text-slate-800 font-medium text-sm focus:outline-none focus:border-op-accent focus:ring-2 focus:ring-op-accent/20 shadow-sm"
+                    className="w-full px-4 py-3 bg-op-surface border border-op-border rounded-xl text-op-fg font-medium text-sm focus:outline-none focus:border-op-accent focus:ring-2 focus:ring-op-accent/20"
                   >
                     <option value="Production">Production</option>
                     <option value="Staging">Staging</option>
@@ -349,7 +349,7 @@ export const Projects: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2 ml-1">
+                  <label className="block text-xs font-bold text-op-muted uppercase tracking-wider mb-2 ml-1">
                     Version Tag
                   </label>
                   <input
@@ -358,18 +358,18 @@ export const Projects: React.FC = () => {
                     value={version}
                     onChange={(e) => setVersion(e.target.value)}
                     placeholder="v1.0.0"
-                    className="w-full px-4 py-3 bg-white border border-slate-200 rounded-xl text-slate-800 font-medium text-sm focus:outline-none focus:border-op-accent focus:ring-2 focus:ring-op-accent/20 shadow-sm"
+                    className="w-full px-4 py-3 bg-op-surface border border-op-border rounded-xl text-op-fg font-medium text-sm focus:outline-none focus:border-op-accent focus:ring-2 focus:ring-op-accent/20"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2 ml-1">
+                  <label className="block text-xs font-bold text-op-muted uppercase tracking-wider mb-2 ml-1">
                     Outcome
                   </label>
                   <select
                     value={deploymentStatus}
                     onChange={(e) => setDeploymentStatus(e.target.value as DeploymentStatus)}
-                    className="w-full px-4 py-3 bg-white border border-slate-200 rounded-xl text-slate-800 font-medium text-sm focus:outline-none focus:border-op-accent focus:ring-2 focus:ring-op-accent/20 shadow-sm"
+                    className="w-full px-4 py-3 bg-op-surface border border-op-border rounded-xl text-op-fg font-medium text-sm focus:outline-none focus:border-op-accent focus:ring-2 focus:ring-op-accent/20"
                   >
                     <option value="Succeeded">Succeeded</option>
                     <option value="Failed">Failed</option>
@@ -380,7 +380,7 @@ export const Projects: React.FC = () => {
                 <button
                   type="submit"
                   disabled={triggering}
-                  className="px-5 py-3 bg-op-accent hover:bg-op-accent-hover text-white font-bold text-sm rounded-xl shadow-md flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 transition-colors h-[46px]"
+                  className="px-5 py-3 bg-op-accent hover:bg-op-accent-hover text-op-accent-fg font-bold text-sm rounded-xl shadow-op-sm flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 transition-colors h-[46px]"
                 >
                   <Play className="w-4 h-4 fill-current" />
                   <span>{triggering ? 'Recording...' : 'Record deployment'}</span>
@@ -388,19 +388,19 @@ export const Projects: React.FC = () => {
               </form>
 
               {/* Deployment History Table */}
-              <div className="space-y-4 pt-4 border-t border-slate-100">
-                <h4 className="text-sm font-bold text-slate-600 flex items-center justify-between">
+              <div className="space-y-4 pt-4 border-t border-op-border">
+                <h4 className="text-sm font-bold text-op-fg flex items-center justify-between">
                   <span>Deployment History</span>
-                  <span className="bg-slate-100 text-slate-500 px-2.5 py-1 rounded-lg text-xs">{deployments.length} Records</span>
+                  <span className="bg-op-raised text-op-muted border border-op-border px-2.5 py-1 rounded-lg text-xs">{deployments.length} Records</span>
                 </h4>
                 {deployments.length === 0 ? (
-                  <div className="text-center py-10 text-sm font-medium text-slate-500 border-2 border-dashed border-slate-200 rounded-xl bg-slate-50/50">
+                  <div className="text-center py-10 text-sm font-medium text-op-muted border-2 border-dashed border-op-border rounded-xl bg-op-raised/50">
                     No deployments recorded for this project yet.
                   </div>
                 ) : (
-                  <div className="max-h-64 overflow-y-auto border border-slate-200 rounded-xl shadow-inner">
-                    <table className="w-full text-left text-sm text-slate-800">
-                      <thead className="bg-slate-50 text-slate-500 uppercase text-xs font-bold tracking-wider border-b border-slate-200 sticky top-0 z-10">
+                  <div className="max-h-64 overflow-y-auto border border-op-border rounded-xl">
+                    <table className="w-full text-left text-sm text-op-fg">
+                      <thead className="bg-op-raised text-op-muted uppercase text-xs font-bold tracking-wider border-b border-op-border sticky top-0 z-10">
                         <tr>
                           <th className="py-3 px-5">Version</th>
                           <th className="py-3 px-5">Env</th>
@@ -410,17 +410,17 @@ export const Projects: React.FC = () => {
                           <th className="py-3 px-5 text-right">Timestamp</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-slate-100 bg-white">
+                      <tbody className="divide-y divide-op-border bg-op-surface">
                         {deployments.map((d) => (
-                          <tr key={d.id} className="hover:bg-slate-50/80 transition-colors">
+                          <tr key={d.id} className="hover:bg-op-raised/60 transition-colors">
                             <td className="py-3 px-5 font-mono text-op-accent font-bold text-xs">{d.version}</td>
-                            <td className="py-3 px-5 font-semibold text-slate-700 text-xs">{d.environment}</td>
+                            <td className="py-3 px-5 font-semibold text-op-fg text-xs">{d.environment}</td>
                             <td className="py-3 px-5">
                               <Badge variant={deploymentStatusVariant(d.status)}>{d.status}</Badge>
                             </td>
-                            <td className="py-3 px-5 font-medium text-slate-600 text-xs">{deployedBy(d)}</td>
-                            <td className="py-3 px-5 text-xs text-slate-500">{DEPLOYMENT_SOURCE_LABEL[d.source]}</td>
-                            <td className="py-3 px-5 text-slate-400 font-mono text-xs text-right">
+                            <td className="py-3 px-5 font-medium text-op-muted text-xs">{deployedBy(d)}</td>
+                            <td className="py-3 px-5 text-xs text-op-muted">{DEPLOYMENT_SOURCE_LABEL[d.source]}</td>
+                            <td className="py-3 px-5 text-op-subtle font-mono text-xs text-right">
                               {new Date(d.deployedAt).toLocaleString(undefined, {
                                 month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'
                               })}

@@ -88,15 +88,15 @@ export const ProjectSwitcher: React.FC = () => {
     <div className="px-3 pb-3 relative" ref={dropdownRef}>
       {/* Header Label + Quick Add Button */}
       <div className="flex items-center justify-between px-1 mb-1.5">
-        <span className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest flex items-center gap-1.5">
+        <span className="text-[10px] font-semibold text-op-subtle uppercase tracking-widest flex items-center gap-1.5">
           <span>Project Scope</span>
           {currentProject && (
-            <span className="inline-block w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" title="Scoped to active project" />
+            <span className="inline-block w-1.5 h-1.5 rounded-full bg-op-sage animate-pulse" title="Scoped to active project" />
           )}
         </span>
         <button
           onClick={() => setCreating(true)}
-          className="text-[10px] font-semibold text-neutral-700 hover:text-black flex items-center gap-0.5 px-1.5 py-0.5 rounded-md hover:bg-neutral-100 transition-colors"
+          className="text-[10px] font-semibold text-op-muted hover:text-op-fg flex items-center gap-0.5 px-1.5 py-0.5 rounded-md hover:bg-op-raised transition-colors"
           title="Create New Project"
         >
           <Plus className="w-3 h-3" />
@@ -111,13 +111,13 @@ export const ProjectSwitcher: React.FC = () => {
         disabled={projectsLoading}
         className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-left transition-all duration-200 border ${
           isOpen
-            ? 'bg-op-surface dark:bg-slate-900 border-op-accent ring-2 ring-op-accent/20'
-            : 'bg-op-surface dark:bg-slate-900/80 hover:bg-op-raised border-op-border dark:border-slate-800'
+            ? 'bg-op-surface border-op-accent ring-2 ring-op-accent/20'
+            : 'bg-op-surface hover:bg-op-raised border-op-border'
         }`}
       >
         <div className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 shadow-xs transition-transform ${
           currentProject
-            ? 'bg-op-accent text-white'
+            ? 'bg-op-accent text-op-accent-fg'
             : 'bg-op-raised text-op-muted border border-op-border'
         }`}>
           {currentProject ? <FolderGit2 className="w-3.5 h-3.5" /> : <Layers className="w-3.5 h-3.5" />}
@@ -125,7 +125,7 @@ export const ProjectSwitcher: React.FC = () => {
 
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-1.5">
-            <span className="text-xs font-medium text-op-fg dark:text-white truncate block">
+            <span className="text-xs font-medium text-op-fg truncate block">
               {projectsLoading
                 ? 'Loading projects...'
                 : projectsError
@@ -146,7 +146,7 @@ export const ProjectSwitcher: React.FC = () => {
 
       {/* Dropdown Popover */}
       {isOpen && (
-        <div className="absolute left-3 right-3 top-[calc(100%-4px)] z-50 bg-op-surface/95 dark:bg-slate-900/95 backdrop-blur-2xl border border-op-border dark:border-slate-800 rounded-2xl shadow-2xl shadow-black/15 p-2 animate-in fade-in zoom-in-95 duration-150">
+        <div className="absolute left-3 right-3 top-[calc(100%-4px)] z-50 bg-op-surface/95 backdrop-blur-2xl border border-op-border rounded-2xl shadow-op-lg p-2 animate-in fade-in zoom-in-95 duration-150">
           {/* Search Bar */}
           <div className="relative mb-2">
             <Search className="w-3.5 h-3.5 text-op-muted absolute left-2.5 top-1/2 -translate-y-1/2" />
@@ -156,7 +156,7 @@ export const ProjectSwitcher: React.FC = () => {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search projects..."
-              className="w-full bg-op-raised border border-op-border dark:border-slate-800 rounded-xl pl-8 pr-3 py-1.5 text-xs font-medium text-op-fg placeholder-op-muted outline-none focus:border-op-accent focus:bg-op-surface focus:ring-2 focus:ring-op-accent/20 transition-all"
+              className="w-full bg-op-raised border border-op-border rounded-xl pl-8 pr-3 py-1.5 text-xs font-medium text-op-fg placeholder:text-op-muted outline-none focus:border-op-accent focus:bg-op-surface focus:ring-2 focus:ring-op-accent/20 transition-all"
             />
           </div>
 

@@ -26,7 +26,15 @@ public class ConnectorSecretsTest {
 
     @Test
     void sanitizeDropsSecretsFromStoredSettings() {
-        Map<String, Object> stored = Map.of("host", "h", "webhookSecret", "s", "client_secret", "z");
+        Map<String, Object> stored = Map.of(
+                "host", "h",
+                "webhookSecret", "s",
+                "client_secret", "z",
+                "signingSecret", "sig",
+                "authToken", "tok",
+                "teamsWebhookUrl", "https://hooks",
+                "connectionUri", "postgres://u:p@h"
+        );
         assertEquals(Map.of("host", "h"), ConnectorSecrets.sanitize(stored));
     }
 

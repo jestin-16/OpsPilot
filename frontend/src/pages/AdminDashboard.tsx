@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 
 import { Card } from '../components/Card';
+import { Badge } from '../components/Badge';
 
 export const AdminDashboard: React.FC = () => {
   const { user } = useAuth();
@@ -71,47 +72,49 @@ export const AdminDashboard: React.FC = () => {
               <h2>Recent platform activity</h2>
               <p>A clear trail of changes across your workspace</p>
             </div>
-            <Clock className="w-4 h-4 text-op-muted" />
+            <div className="dashboard-metric-icon shrink-0">
+              <Clock className="w-4 h-4" />
+            </div>
           </div>
           <div className="op-table overflow-x-auto rounded-xl border border-op-border">
             <table className="w-full text-left text-sm border-collapse">
               <thead className="bg-op-raised border-b border-op-border">
                 <tr>
-                  <th className="py-3 px-6 font-semibold text-gray-500 dark:text-gray-400 text-xs uppercase tracking-wider">Timestamp</th>
-                  <th className="py-3 px-6 font-semibold text-gray-500 dark:text-gray-400 text-xs uppercase tracking-wider">Actor</th>
-                  <th className="py-3 px-6 font-semibold text-gray-500 dark:text-gray-400 text-xs uppercase tracking-wider">Action</th>
-                  <th className="py-3 px-6 font-semibold text-gray-500 dark:text-gray-400 text-xs uppercase tracking-wider">Resource Type</th>
-                  <th className="py-3 px-6 font-semibold text-gray-500 dark:text-gray-400 text-xs uppercase tracking-wider">Details</th>
+                  <th className="py-3 px-5 font-medium text-op-muted text-[11px] tracking-wide">Timestamp</th>
+                  <th className="py-3 px-5 font-medium text-op-muted text-[11px] tracking-wide">Actor</th>
+                  <th className="py-3 px-5 font-medium text-op-muted text-[11px] tracking-wide">Action</th>
+                  <th className="py-3 px-5 font-medium text-op-muted text-[11px] tracking-wide">Resource Type</th>
+                  <th className="py-3 px-5 font-medium text-op-muted text-[11px] tracking-wide">Details</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-op-border">
                 {loading ? (
                   <tr>
-                    <td colSpan={5} className="py-12 text-center text-gray-500 dark:text-gray-400 font-medium">Loading audit logs...</td>
+                    <td colSpan={5} className="py-12 text-center text-op-muted font-medium">Loading audit logs...</td>
                   </tr>
                 ) : auditLogs.length === 0 ? (
                   <tr>
-                    <td colSpan={5} className="py-12 text-center text-gray-500 dark:text-gray-400 font-medium">No recent activity.</td>
+                    <td colSpan={5} className="py-12 text-center text-op-muted font-medium">No recent activity.</td>
                   </tr>
                 ) : (
                   auditLogs.map((log) => (
-                    <tr key={log.id} className="hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-colors">
-                      <td className="py-4 px-6 text-gray-500 dark:text-gray-400 whitespace-nowrap">
+                    <tr key={log.id} className="transition-colors">
+                      <td className="py-4 px-5 text-op-muted whitespace-nowrap">
                         {new Date(log.timestamp).toLocaleString()}
                       </td>
-                      <td className="py-4 px-6">
-                        <span className="font-semibold text-gray-900 dark:text-white">{log.actorName}</span>
-                        {log.actorEmail && <span className="block text-xs font-medium text-gray-500 dark:text-gray-400 mt-0.5">{log.actorEmail}</span>}
+                      <td className="py-4 px-5">
+                        <span className="font-semibold text-op-fg">{log.actorName}</span>
+                        {log.actorEmail && <span className="block text-xs text-op-muted mt-0.5">{log.actorEmail}</span>}
                       </td>
-                      <td className="py-4 px-6">
-                        <span className="inline-flex items-center px-2.5 py-1 rounded-md text-[10px] font-bold uppercase tracking-wider bg-indigo-50 dark:bg-indigo-900/20 text-indigo-600 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-800/50">
+                      <td className="py-4 px-5">
+                        <Badge variant="neutral" className="font-mono text-[10px]">
                           {log.action}
-                        </span>
+                        </Badge>
                       </td>
-                      <td className="py-4 px-6 font-medium text-gray-400 dark:text-gray-500">
+                      <td className="py-4 px-5 font-medium text-op-muted">
                         {log.resourceType}
                       </td>
-                      <td className="py-4 px-6 text-gray-400 dark:text-gray-500">
+                      <td className="py-4 px-5 text-op-muted">
                         {log.details || '-'}
                       </td>
                     </tr>

@@ -161,10 +161,13 @@ public class AiAssistantService {
     }
 
     private AiDiagnosisResponse callSovereignAiChat(String prompt) {
+        if (aiServiceUrl == null || aiServiceUrl.isBlank()) {
+            return null;
+        }
         try {
             Map<String, Object> payload = Map.of("prompt", prompt);
             String requestBody = objectMapper.writeValueAsString(payload);
-            String url = (aiServiceUrl != null ? aiServiceUrl : "http://localhost:8086") + "/api/v1/ai/chat";
+            String url = aiServiceUrl + "/api/v1/ai/chat";
 
             HttpRequest req = HttpRequest.newBuilder()
                     .uri(URI.create(url))
@@ -200,6 +203,9 @@ public class AiAssistantService {
             Deployment deployment,
             Project project,
             List<LogEntity> logs) {
+        if (aiServiceUrl == null || aiServiceUrl.isBlank()) {
+            return null;
+        }
         try {
             List<Map<String, Object>> logList = new ArrayList<>();
             for (LogEntity log : logs) {
@@ -221,7 +227,7 @@ public class AiAssistantService {
             payload.put("errorLogs", logList);
 
             String requestBody = objectMapper.writeValueAsString(payload);
-            String url = (aiServiceUrl != null ? aiServiceUrl : "http://localhost:8086") + "/api/v1/ai/diagnose";
+            String url = aiServiceUrl + "/api/v1/ai/diagnose";
 
             HttpRequest req = HttpRequest.newBuilder()
                     .uri(URI.create(url))

@@ -129,7 +129,7 @@ export const SidebarLayout: React.FC<{ children: React.ReactNode }> = ({ childre
           badge: projectIntegrations.length > 0 ? `${projectIntegrations.length}` : undefined
         },
         { name: 'Unified Logs', path: `/projects/${pid}/logs`, icon: FileText, roles: ['DEVELOPER', 'DEVOPS', 'ADMIN'] as const },
-        ...INTEGRATION_TYPES.flatMap((t) => {
+        ...INTEGRATION_TYPES.filter((t) => t.supportsLogs !== false).flatMap((t) => {
           const first = projectIntegrations.find((i) => i.provider === t.type);
           return first ? [{
             name: t.type === 'APP_LOGS' ? 'App Logs' : `${t.label} Logs`,

@@ -65,9 +65,26 @@ export const JsonObjectSchema = z.string().trim().max(65536, 'JSON must be 65536
     }
   }, 'Enter a valid JSON object, such as {"key":"value"}');
 
+export const ADMIN_INTEGRATION_PROVIDERS = [
+  'GITHUB',
+  'GITLAB',
+  'BITBUCKET',
+  'LOG_SOURCE',
+  'SLACK',
+  'DISCORD',
+  'MICROSOFT_TEAMS',
+  'PAGERDUTY',
+  'WEBHOOK',
+  'SENTRY',
+  'DATADOG',
+  'PROMETHEUS',
+  'GRAFANA',
+  'LOKI',
+] as const;
+
 export const AdminIntegrationSchema = z.object({
   name: resourceName('Integration name'),
-  providerType: z.enum(['GITHUB', 'LOG_SOURCE', 'SLACK']),
+  providerType: z.enum(ADMIN_INTEGRATION_PROVIDERS),
   configJson: JsonObjectSchema,
   active: z.boolean(),
 });

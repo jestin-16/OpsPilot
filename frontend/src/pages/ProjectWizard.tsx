@@ -1,23 +1,37 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { SidebarLayout } from '../components/SidebarLayout';
-import { useAlert } from '../context/AlertContext';
-import { api, type Project } from '../services/api';
-import { ProviderType, IntegrationCategory } from '../lib/legacyProviders';
+import { useQueryClient } from '@tanstack/react-query';
 import {
-  FolderGit2, CheckCircle2, ChevronRight, ChevronLeft, Loader2, Server, Cloud, Cpu, Code, Plus, ShieldCheck, Activity, Bell, Boxes, TerminalSquare, Search, X
+  Activity,
+  Bell,
+  Boxes,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  FolderGit2,
+  Loader2,
+  Plus,
+  RefreshCw,
+  Search,
+  ShieldCheck,
+  TerminalSquare,
+  Zap,
 } from 'lucide-react';
-import { createPortal } from 'react-dom';
-import { errorMessage, type ProjectIntegration } from '../services/projectApi';
-import { JsonObjectSchema, ProjectFieldsSchema, validationMessage } from '../lib/formValidation';
-
-interface ProviderOption {
-  provider: ProviderType;
-  name: string;
-  category: IntegrationCategory;
-  icon: typeof Code;
-  capabilities: string[];
-}
+import { SidebarLayout } from '../components/SidebarLayout';
+import { IntegrationFormModal } from '../components/project/IntegrationFormModal';
+import { StatusPill } from '../components/project/badges';
+import { useAlert } from '../context/AlertContext';
+import { integrationsKey } from '../hooks/useProjectIntegrations';
+import { ProjectFieldsSchema, validationMessage } from '../lib/formValidation';
+import {
+  INTEGRATION_CATEGORY_FILTERS,
+  INTEGRATION_TYPES,
+  TYPE_BY_KEY,
+  TYPE_ICONS,
+  type IntegrationTypeDef,
+} from '../lib/integrationTypes';
+import { api, type Project } from '../services/api';
+import { errorMessage, projectApi, type ProjectIntegration } from '../services/projectApi';
 
 type MonitoringKey = 'logs' | 'metrics' | 'events' | 'alerts';
 const MONITORING_KEYS: MonitoringKey[] = ['logs', 'metrics', 'events', 'alerts'];
@@ -26,76 +40,149 @@ type NotificationKey = 'inApp' | 'email' | 'webhook';
 const NOTIFICATION_CHANNELS: Record<NotificationKey, string> = {
   inApp: 'Platform Dashboard',
   email: 'Email Digests',
-  webhook: 'External Webhooks'
+  webhook: 'External Webhooks',
 };
+
+const STEPS = [
+  { id: 1, name: 'Info', icon: TerminalSquare },
+  { id: 2, name: 'Integrations', icon: Boxes },
+  { id: 3, name: 'Test', icon: Activity },
+  { id: 4, name: 'Resources', icon: Search },
+  { id: 5, name: 'Monitoring', icon: ShieldCheck },
+  { id: 6, name: 'Notifications', icon: Bell },
+  { id: 7, name: 'Complete', icon: CheckCircle2 },
+];
+
+const inputCls =
+  'block w-full rounded-xl border border-op-border bg-op-raised px-4 py-3 text-sm font-medium text-op-fg placeholder:text-op-subtle outline-none transition focus:border-op-accent focus:bg-op-surface focus:ring-2 focus:ring-op-accent/20';
+
+const primaryBtnCls =
+  'inline-flex items-center justify-center gap-2 rounded-xl bg-op-accent px-6 py-3 text-sm font-semibold text-op-accent-fg shadow-op-sm transition hover:opacity-90 disabled:opacity-60';
+
+const backBtnCls =
+  'inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold text-op-muted transition hover:bg-op-raised hover:text-op-fg';
+
+function providerIcon(provider: string, fallback = TerminalSquare) {
+  const def = TYPE_BY_KEY[provider];
+  return def ? TYPE_ICONS[def.type] : fallback;
+}
+
+function StepHeading({ icon: Icon, title, subtitle }: { icon: typeof TerminalSquare; title: string; subtitle: string }) {
+  return (
+    <div className="mb-8 flex items-center gap-4 border-b border-op-border pb-6">
+      <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-op-border bg-op-raised text-op-accent">
+        <Icon className="h-6 w-6" />
+      </div>
+      <div>
+        <h2 className="text-xl font-bold text-op-fg">{title}</h2>
+        <p className="mt-1 text-sm text-op-muted">{subtitle}</p>
+      </div>
+    </div>
+  );
+}
 
 export const ProjectWizard: React.FC = () => {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const { projectId } = useParams<{ projectId?: string }>();
   const { showAlert } = useAlert();
-  
+
   const [step, setStep] = useState(1);
   const [project, setProject] = useState<Project | null>(null);
   const [error, setError] = useState('');
 
-  // Step 1 State
+  // Step 1
   const [projectName, setProjectName] = useState('');
   const [description, setDescription] = useState('');
   const [repositoryUrl, setRepositoryUrl] = useState('');
   const [environment, setEnvironment] = useState('prod');
   const [submitting1, setSubmitting1] = useState(false);
 
-  // Step 2 State
+  // Step 2
   const [integrations, setIntegrations] = useState<ProjectIntegration[]>([]);
-  const [wizardOpen, setWizardOpen] = useState(false);
-  const [selectedProvider, setSelectedProvider] = useState<ProviderOption | null>(null);
-  const [configJson, setConfigJson] = useState('{}');
-  const [secretsJson, setSecretsJson] = useState('{}');
-  const [isConnecting, setIsConnecting] = useState(false);
+  const [selectedCategory, setSelectedCategory] = useState('ALL');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [activeDef, setActiveDef] = useState<IntegrationTypeDef | null>(null);
 
-  // Step 5 State
-  const [monitoring, setMonitoring] = useState<Record<MonitoringKey, boolean>>({ logs: true, metrics: true, events: true, alerts: true });
+  // Step 3 (real tests) & Step 4 (real resource discovery)
+  const [testingId, setTestingId] = useState<number | 'all' | null>(null);
+  const [discoveredMap, setDiscoveredMap] = useState<Record<number, Array<Record<string, unknown>>>>({});
+  const [discoverErrors, setDiscoverErrors] = useState<Record<number, string>>({});
+  const [discoveringId, setDiscoveringId] = useState<number | 'all' | null>(null);
 
-  // Step 6 State
-  const [notifications, setNotifications] = useState<Record<NotificationKey, boolean>>({ inApp: true, email: false, webhook: false });
+  // Step 5 & 6
+  const [monitoring, setMonitoring] = useState<Record<MonitoringKey, boolean>>({
+    logs: true,
+    metrics: true,
+    events: true,
+    alerts: true,
+  });
+  const [notifications, setNotifications] = useState<Record<NotificationKey, boolean>>({
+    inApp: true,
+    email: false,
+    webhook: false,
+  });
 
-  const AVAILABLE_PROVIDERS: ProviderOption[] = [
-    { provider: ProviderType.GITHUB, name: 'GitHub', category: IntegrationCategory.SOURCE_CONTROL, icon: Code, capabilities: ['RESOURCE_DISCOVERY', 'EVENTS'] },
-    { provider: ProviderType.DOCKER, name: 'Docker', category: IntegrationCategory.CONTAINERS, icon: Server, capabilities: ['RESOURCE_DISCOVERY', 'LIVE_LOGS', 'EVENTS'] },
-    { provider: ProviderType.KUBERNETES, name: 'Kubernetes', category: IntegrationCategory.KUBERNETES, icon: Cpu, capabilities: ['RESOURCE_DISCOVERY', 'LOGS', 'METRICS', 'EVENTS'] },
-    { provider: ProviderType.AWS, name: 'AWS', category: IntegrationCategory.CLOUD, icon: Cloud, capabilities: ['RESOURCE_DISCOVERY', 'LOGS', 'METRICS', 'EVENTS'] },
-    { provider: ProviderType.VERCEL, name: 'Vercel', category: IntegrationCategory.DEPLOYMENT, icon: Cloud, capabilities: ['RESOURCE_DISCOVERY', 'LOGS', 'EVENTS'] },
-    { provider: ProviderType.ORACLE_CLOUD, name: 'Oracle Cloud', category: IntegrationCategory.CLOUD, icon: Cloud, capabilities: ['RESOURCE_DISCOVERY', 'LOGS', 'METRICS', 'EVENTS'] }
-  ];
+  const fetchIntegrations = async (id: number) => {
+    try {
+      const list = await projectApi.listIntegrations(id);
+      setIntegrations(list);
+      queryClient.invalidateQueries({ queryKey: integrationsKey(id) });
+    } catch (err) {
+      showAlert(errorMessage(err, 'Could not load project integrations'), 'error');
+    }
+  };
 
   useEffect(() => {
-    if (projectId) {
-      api.getProjectById(Number(projectId)).then(p => {
+    if (!projectId) return;
+    api
+      .getProjectById(Number(projectId))
+      .then((p) => {
         setProject(p);
         setProjectName(p.projectName);
         setDescription(p.description || '');
         setRepositoryUrl(p.repositoryUrl || '');
         setEnvironment(p.environment || 'prod');
-        fetchIntegrations(p.id);
+        void fetchIntegrations(p.id);
         setStep((current) => (current === 1 ? 2 : current));
-      }).catch(err => setError("Failed to load project: " + err.message));
-    }
+      })
+      .catch((err) => setError(`Failed to load project: ${errorMessage(err, 'Unknown error')}`));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projectId]);
 
-  const fetchIntegrations = async (id: number) => {
-    try {
-      const res = await api.get<ProjectIntegration[]>(`/projects/${id}/integrations`);
-      setIntegrations(res.data);
-    } catch (e) {
-      console.error(e);
-    }
-  };
+  const filteredDefs = useMemo(() => {
+    const filter = INTEGRATION_CATEGORY_FILTERS.find((c) => c.id === selectedCategory);
+    const q = searchQuery.trim().toLowerCase();
+    return INTEGRATION_TYPES.filter((def) => {
+      if (filter && filter.categories.length > 0 && !filter.categories.includes(def.category)) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        def.label.toLowerCase().includes(q) ||
+        def.description.toLowerCase().includes(q) ||
+        def.type.toLowerCase().includes(q)
+      );
+    });
+  }, [selectedCategory, searchQuery]);
+
+  const discoverableIntegrations = useMemo(
+    () =>
+      integrations.filter((i) => {
+        const def = TYPE_BY_KEY[i.provider];
+        return def?.supportsLogs !== false && i.provider !== 'APP_LOGS';
+      }),
+    [integrations],
+  );
 
   const handleStep1Submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (submitting1) return;
     const result = ProjectFieldsSchema.safeParse({ projectName, description, repositoryUrl, environment });
-    if (!result.success) { setError(validationMessage(result.error)); return; }
+    if (!result.success) {
+      setError(validationMessage(result.error));
+      return;
+    }
     setSubmitting1(true);
     setError('');
     try {
@@ -115,96 +202,143 @@ export const ProjectWizard: React.FC = () => {
     }
   };
 
-  const openProviderWizard = (provider: ProviderOption) => {
-    setSelectedProvider(provider);
-    setConfigJson('{}');
-    setSecretsJson('{}');
-    setWizardOpen(true);
+  const runTestOne = async (integration: ProjectIntegration) => {
+    if (!project) return;
+    setTestingId(integration.id);
+    try {
+      const updated = await projectApi.testIntegration(project.id, integration.id);
+      setIntegrations((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
+      showAlert(
+        updated.statusMessage ?? (updated.status === 'CONNECTED' ? `${updated.name} verified` : `${updated.name} failed`),
+        updated.status === 'CONNECTED' ? 'success' : 'error',
+      );
+    } catch (err) {
+      showAlert(errorMessage(err, `Could not test ${integration.name}`), 'error');
+    } finally {
+      setTestingId(null);
+    }
   };
 
-  const connectProvider = async () => {
-    if (!selectedProvider || !project) return;
-    if (isConnecting) return;
-    for (const [label, value] of [['Configuration', configJson], ['Credentials', secretsJson]]) {
-      const result = JsonObjectSchema.safeParse(value);
-      if (!result.success) { showAlert(`${label}: ${validationMessage(result.error)}`, 'error'); return; }
-    }
-    setIsConnecting(true);
+  const runTestAll = async () => {
+    if (!project || integrations.length === 0) return;
+    setTestingId('all');
     try {
-      await api.post(`/projects/${project.id}/integrations`, {
-        provider: selectedProvider.provider,
-        name: `${selectedProvider.name} Integration`,
-        category: selectedProvider.category,
-        configuration: configJson,
-        credentials: secretsJson,
-        metadata: JSON.stringify({ capabilities: selectedProvider.capabilities })
-      });
-      showAlert(`${selectedProvider.name} connected successfully!`, 'success');
-      setWizardOpen(false);
-      fetchIntegrations(project.id);
-    } catch (error) {
-      showAlert(errorMessage(error, 'Failed to connect integration'), 'error');
+      const results = await Promise.all(
+        integrations.map((i) => projectApi.testIntegration(project.id, i.id).catch(() => i)),
+      );
+      setIntegrations(results);
     } finally {
-      setIsConnecting(false);
+      setTestingId(null);
+    }
+  };
+
+  const runDiscoverOne = async (integration: ProjectIntegration) => {
+    if (!project) return;
+    setDiscoveringId(integration.id);
+    setDiscoverErrors((prev) => {
+      const next = { ...prev };
+      delete next[integration.id];
+      return next;
+    });
+    try {
+      const items = await projectApi.discover(project.id, integration.id);
+      setDiscoveredMap((prev) => ({ ...prev, [integration.id]: Array.isArray(items) ? items : [] }));
+    } catch (err) {
+      setDiscoverErrors((prev) => ({
+        ...prev,
+        [integration.id]: errorMessage(err, 'Discovery failed'),
+      }));
+    } finally {
+      setDiscoveringId(null);
+    }
+  };
+
+  const runDiscoverAll = async () => {
+    if (!project || discoverableIntegrations.length === 0) return;
+    setDiscoveringId('all');
+    try {
+      for (const integration of discoverableIntegrations) {
+        try {
+          const items = await projectApi.discover(project.id, integration.id);
+          setDiscoveredMap((prev) => ({ ...prev, [integration.id]: Array.isArray(items) ? items : [] }));
+          setDiscoverErrors((prev) => {
+            const next = { ...prev };
+            delete next[integration.id];
+            return next;
+          });
+        } catch (err) {
+          setDiscoverErrors((prev) => ({
+            ...prev,
+            [integration.id]: errorMessage(err, 'Discovery failed'),
+          }));
+        }
+      }
+    } finally {
+      setDiscoveringId(null);
     }
   };
 
   const handleCompleteSetup = async () => {
+    if (!project) return;
     try {
-      await api.completeProjectSetup(project!.id);
-      navigate(`/projects/${project!.id}`);
+      await api.completeProjectSetup(project.id);
+      navigate(`/projects/${project.id}`);
     } catch (err) {
       setError(errorMessage(err, 'Failed to complete setup'));
     }
   };
 
-  const steps = [
-    { id: 1, name: 'Info', icon: TerminalSquare },
-    { id: 2, name: 'Integrations', icon: Boxes },
-    { id: 3, name: 'Test', icon: Activity },
-    { id: 4, name: 'Resources', icon: Search },
-    { id: 5, name: 'Monitoring', icon: ShieldCheck },
-    { id: 6, name: 'Notifications', icon: Bell },
-    { id: 7, name: 'Complete', icon: CheckCircle2 }
-  ];
-
   return (
     <SidebarLayout>
-      <div className="mx-auto max-w-[1400px] space-y-8 p-5 md:p-8 animate-fade-in-up">
-        <header className="relative flex flex-col justify-between gap-5 overflow-hidden rounded-3xl border border-indigo-100 bg-gradient-to-br from-white via-indigo-50/70 to-purple-50/50 p-6 shadow-sm md:flex-row md:items-end md:p-10">
-          <div className="absolute -right-10 -top-10 opacity-10">
-            <FolderGit2 className="h-64 w-64 -rotate-12 text-indigo-900" />
+      <div className="mx-auto max-w-[1400px] space-y-6 p-5 md:p-8 animate-fade-in-up">
+        <header className="relative flex flex-col justify-between gap-5 overflow-hidden rounded-3xl border border-op-border bg-op-surface p-6 shadow-op-sm md:flex-row md:items-end md:p-9">
+          <div className="pointer-events-none absolute -right-8 -top-8 opacity-[0.06]">
+            <FolderGit2 className="h-56 w-56 -rotate-12 text-op-fg" />
           </div>
           <div className="relative z-10">
-            <div className="mb-3 flex items-center gap-2 text-[11px] font-black uppercase tracking-[0.2em] text-indigo-700">
-              <Plus className="h-4 w-4" /> Project Onboarding
+            <div className="mb-2.5 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.2em] text-op-accent">
+              <Plus className="h-3.5 w-3.5" /> Project Onboarding
             </div>
-            <h1 className="text-3xl font-black tracking-tight text-slate-900 md:text-4xl">Add New Project</h1>
-            <p className="mt-3 max-w-2xl text-sm leading-relaxed text-slate-600">
-              Set up a new workspace to orchestrate deployments, monitor logs, and manage operations. Follow the setup wizard to connect your code and infrastructure.
+            <h1 className="text-3xl font-bold tracking-tight text-op-fg md:text-4xl">Add New Project</h1>
+            <p className="mt-2.5 max-w-2xl text-sm leading-relaxed text-op-muted">
+              Set up a new workspace to orchestrate deployments, monitor logs, and connect infrastructure across all supported providers.
             </p>
           </div>
         </header>
 
         {/* Progress Tracker */}
-        <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm md:p-8">
+        <div className="rounded-2xl border border-op-border bg-op-surface p-5 shadow-op-sm md:p-6">
           <div className="relative flex items-center justify-between">
-            <div className="absolute left-0 top-1/2 h-1 w-full -translate-y-1/2 rounded-full bg-slate-100"></div>
-            <div 
-              className="absolute left-0 top-1/2 h-1 -translate-y-1/2 rounded-full bg-gradient-to-r from-indigo-500 to-purple-500 transition-all duration-700 ease-out" 
-              style={{ width: `${((step - 1) / (steps.length - 1)) * 100}%` }}
-            ></div>
-            
-            {steps.map((s) => {
+            <div className="absolute left-0 top-1/2 h-1 w-full -translate-y-1/2 rounded-full bg-op-raised" />
+            <div
+              className="absolute left-0 top-1/2 h-1 -translate-y-1/2 rounded-full bg-op-accent transition-all duration-500 ease-out"
+              style={{ width: `${((step - 1) / (STEPS.length - 1)) * 100}%` }}
+            />
+
+            {STEPS.map((s) => {
               const isCompleted = step > s.id;
               const isCurrent = step === s.id;
               const StepIcon = s.icon;
               return (
                 <div key={s.id} className="relative z-10 flex flex-col items-center gap-2">
-                  <div className={`flex h-10 w-10 items-center justify-center rounded-full border-2 transition-all duration-500 ${isCompleted ? 'border-indigo-500 bg-indigo-500 text-white' : isCurrent ? 'scale-110 border-indigo-500 bg-white text-indigo-600 shadow-[0_0_15px_rgba(99,102,241,0.3)]' : 'border-slate-200 bg-white text-slate-300'}`}>
+                  <div
+                    className={`flex h-9 w-9 items-center justify-center rounded-full border-2 transition-all duration-300 ${
+                      isCompleted
+                        ? 'border-op-accent bg-op-accent text-op-accent-fg'
+                        : isCurrent
+                          ? 'scale-110 border-op-accent bg-op-surface text-op-accent shadow-op-sm'
+                          : 'border-op-border bg-op-surface text-op-subtle'
+                    }`}
+                  >
                     <StepIcon className="h-4 w-4" />
                   </div>
-                  <span className={`hidden text-[11px] font-bold uppercase tracking-wider md:block ${isCurrent || isCompleted ? 'text-slate-800' : 'text-slate-400'}`}>{s.name}</span>
+                  <span
+                    className={`hidden text-[11px] font-semibold uppercase tracking-wider md:block ${
+                      isCurrent || isCompleted ? 'text-op-fg' : 'text-op-subtle'
+                    }`}
+                  >
+                    {s.name}
+                  </span>
                 </div>
               );
             })}
@@ -212,364 +346,529 @@ export const ProjectWizard: React.FC = () => {
         </div>
 
         {error && (
-          <div className="flex animate-fade-in-up items-center gap-3 rounded-2xl border border-rose-200 bg-rose-50 px-5 py-4 text-sm font-medium text-rose-800 shadow-sm">
-            <ShieldCheck className="h-5 w-5 shrink-0 text-rose-500" />
+          <div
+            role="alert"
+            className="flex items-center gap-3 rounded-2xl border border-rose-500/30 bg-rose-500/10 px-5 py-4 text-sm font-medium text-rose-700 dark:text-rose-300"
+          >
+            <ShieldCheck className="h-5 w-5 shrink-0" />
             <p>{error}</p>
           </div>
         )}
 
-        <div className="rounded-3xl border border-slate-200 bg-white shadow-sm transition-all duration-500">
-          
+        <div className="rounded-3xl border border-op-border bg-op-surface shadow-op-sm">
           {/* Step 1: Project Information */}
           {step === 1 && (
-            <div className="animate-fade-in-up p-6 md:p-10">
-              <div className="mb-8 flex items-center gap-4 border-b border-slate-100 pb-6">
-                <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-600">
-                  <TerminalSquare className="h-6 w-6" />
+            <div className="p-6 md:p-10">
+              <StepHeading
+                icon={TerminalSquare}
+                title="Project Details"
+                subtitle="Define the basic identity and target environment of this workspace."
+              />
+
+              <form onSubmit={handleStep1Submit} noValidate className="max-w-3xl space-y-5">
+                <div>
+                  <label htmlFor="wizard-project-name" className="mb-2 block text-sm font-semibold text-op-fg">
+                    Project Name <span className="text-rose-500">*</span>
+                  </label>
+                  <input
+                    id="wizard-project-name"
+                    required
+                    type="text"
+                    value={projectName}
+                    onChange={(e) => setProjectName(e.target.value)}
+                    className={inputCls}
+                    placeholder="e.g. Analytics Engine"
+                  />
                 </div>
                 <div>
-                  <h2 className="text-xl font-black text-slate-800">Project Details</h2>
-                  <p className="mt-1 text-sm text-slate-500">Define the basic identity and environment of this workspace.</p>
+                  <label htmlFor="wizard-project-desc" className="mb-2 block text-sm font-semibold text-op-fg">
+                    Description
+                  </label>
+                  <textarea
+                    id="wizard-project-desc"
+                    rows={3}
+                    value={description}
+                    onChange={(e) => setDescription(e.target.value)}
+                    className={inputCls}
+                    placeholder="Briefly describe the purpose of this project..."
+                  />
                 </div>
-              </div>
-
-              <form onSubmit={handleStep1Submit} noValidate className="max-w-3xl space-y-6">
-                <div className="space-y-5">
-                  <div>
-                    <label className="mb-2 block text-sm font-bold text-slate-700">Project Name <span className="text-rose-500">*</span></label>
-                    <input required type="text" value={projectName} onChange={e => setProjectName(e.target.value)} className="block w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm font-medium text-slate-900 outline-none transition focus:border-indigo-400 focus:bg-white focus:ring-4 focus:ring-indigo-100" placeholder="e.g. Analytics Engine" />
-                  </div>
-                  <div>
-                    <label className="mb-2 block text-sm font-bold text-slate-700">Description</label>
-                    <textarea rows={3} value={description} onChange={e => setDescription(e.target.value)} className="block w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm font-medium text-slate-900 outline-none transition focus:border-indigo-400 focus:bg-white focus:ring-4 focus:ring-indigo-100" placeholder="Briefly describe the purpose of this project..." />
-                  </div>
-                  <div>
-                    <label className="mb-2 block text-sm font-bold text-slate-700">Repository URL</label>
-                    <input type="url" value={repositoryUrl} onChange={e => setRepositoryUrl(e.target.value)} className="block w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm font-medium text-slate-900 outline-none transition focus:border-indigo-400 focus:bg-white focus:ring-4 focus:ring-indigo-100" placeholder="https://github.com/org/repo" />
-                  </div>
-                  <div>
-                    <label className="mb-2 block text-sm font-bold text-slate-700">Target Environment</label>
-                    <div className="relative">
-                      <select value={environment} onChange={e => setEnvironment(e.target.value)} className="block w-full appearance-none rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm font-medium text-slate-900 outline-none transition focus:border-indigo-400 focus:bg-white focus:ring-4 focus:ring-indigo-100">
-                        <option value="prod">Production - Live workloads</option>
-                        <option value="staging">Staging - Pre-release validation</option>
-                        <option value="dev">Development - Internal testing</option>
-                      </select>
-                      <div className="pointer-events-none absolute inset-y-0 right-4 flex items-center text-slate-400">
-                        <ChevronRight className="h-4 w-4 rotate-90" />
-                      </div>
-                    </div>
-                  </div>
+                <div>
+                  <label htmlFor="wizard-project-repo" className="mb-2 block text-sm font-semibold text-op-fg">
+                    Repository URL
+                  </label>
+                  <input
+                    id="wizard-project-repo"
+                    type="url"
+                    value={repositoryUrl}
+                    onChange={(e) => setRepositoryUrl(e.target.value)}
+                    className={inputCls}
+                    placeholder="https://github.com/org/repo"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="wizard-project-env" className="mb-2 block text-sm font-semibold text-op-fg">
+                    Target Environment
+                  </label>
+                  <select
+                    id="wizard-project-env"
+                    value={environment}
+                    onChange={(e) => setEnvironment(e.target.value)}
+                    className={inputCls}
+                  >
+                    <option value="prod">Production - Live workloads</option>
+                    <option value="staging">Staging - Pre-release validation</option>
+                    <option value="dev">Development - Internal testing</option>
+                  </select>
                 </div>
 
-                <div className="pt-8">
-                  <button type="submit" disabled={submitting1} className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-6 py-3.5 text-sm font-bold text-white shadow-sm transition hover:-translate-y-0.5 hover:bg-indigo-700 hover:shadow-md disabled:opacity-70 md:w-auto">
-                    {submitting1 ? <Loader2 className="h-5 w-5 animate-spin" /> : 'Save & Continue'} <ChevronRight className="h-4 w-4" />
+                <div className="pt-4">
+                  <button type="submit" disabled={submitting1} className={`${primaryBtnCls} w-full md:w-auto`}>
+                    {submitting1 ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Save & Continue'}
+                    <ChevronRight className="h-4 w-4" />
                   </button>
                 </div>
               </form>
             </div>
           )}
 
-          {/* Step 2: Connect Integrations */}
+          {/* Step 2: Connect Integrations (full 24-provider catalog with typed modal) */}
           {step === 2 && (
-            <div className="animate-fade-in-up p-6 md:p-10">
-              <div className="mb-8 flex items-center gap-4 border-b border-slate-100 pb-6">
-                <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-600">
-                  <Boxes className="h-6 w-6" />
+            <div className="p-6 md:p-10">
+              <StepHeading
+                icon={Boxes}
+                title="Connect Integrations"
+                subtitle="Link telemetry sources, code repositories, databases, and alert channels."
+              />
+
+              <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Wizard integration categories">
+                  {INTEGRATION_CATEGORY_FILTERS.map((cat) => {
+                    const active = selectedCategory === cat.id;
+                    return (
+                      <button
+                        key={cat.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={active}
+                        onClick={() => setSelectedCategory(cat.id)}
+                        className={`rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                          active
+                            ? 'border-op-accent bg-op-accent text-op-accent-fg'
+                            : 'border-op-border bg-op-surface text-op-muted hover:bg-op-raised hover:text-op-fg'
+                        }`}
+                      >
+                        {cat.label}
+                      </button>
+                    );
+                  })}
                 </div>
-                <div>
-                  <h2 className="text-xl font-black text-slate-800">Connect Integrations</h2>
-                  <p className="mt-1 text-sm text-slate-500">Link external providers to pull logs, metrics, and manage deployments.</p>
+                <div className="relative w-full sm:w-64">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-op-subtle" />
+                  <input
+                    type="search"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Filter integrations..."
+                    aria-label="Filter wizard integrations"
+                    className="w-full rounded-full border border-op-border bg-op-raised py-1.5 pl-8 pr-3 text-xs text-op-fg placeholder:text-op-subtle focus:border-op-accent focus:bg-op-surface focus:outline-none"
+                  />
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
-                {AVAILABLE_PROVIDERS.map((provider) => {
-                  const isConnected = integrations.some(i => i.provider === provider.provider);
-                  const Icon = provider.icon;
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {filteredDefs.map((def) => {
+                  const connectedCount = integrations.filter((i) => i.provider === def.type).length;
+                  const Icon = TYPE_ICONS[def.type];
                   return (
-                    <div key={provider.provider} className={`group relative flex flex-col justify-between overflow-hidden rounded-2xl border p-6 transition-all duration-300 ${isConnected ? 'border-emerald-200 bg-emerald-50/30' : 'border-slate-200 bg-white hover:-translate-y-1 hover:border-indigo-300 hover:shadow-xl hover:shadow-indigo-100/50'}`}>
-                      {isConnected && <div className="absolute right-0 top-0 -mr-6 -mt-6 h-24 w-24 rounded-full bg-emerald-100/50 blur-xl"></div>}
+                    <div
+                      key={def.type}
+                      className={`flex flex-col justify-between rounded-2xl border p-5 transition-all ${
+                        connectedCount > 0
+                          ? 'border-emerald-500/30 bg-emerald-500/5'
+                          : 'border-op-border bg-op-surface hover:border-op-border-strong'
+                      }`}
+                    >
                       <div>
-                        <div className={`mb-4 inline-flex rounded-xl p-3 ${isConnected ? 'bg-emerald-100 text-emerald-600' : 'bg-slate-50 text-slate-600 group-hover:bg-indigo-50 group-hover:text-indigo-600'}`}>
-                          <Icon className="h-6 w-6" />
-                        </div>
-                        <h4 className="text-base font-black text-slate-800">{provider.name}</h4>
-                        <span className="mt-1 block text-xs font-bold uppercase tracking-wider text-slate-400">{provider.category}</span>
-                      </div>
-                      <div className="mt-6">
-                        {isConnected ? (
-                          <div className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-100 px-4 py-2.5 text-sm font-bold text-emerald-700">
-                            <CheckCircle2 className="h-4 w-4" /> Connected
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="inline-flex rounded-xl border border-op-border bg-op-raised p-2.5 text-op-accent">
+                            <Icon className="h-5 w-5" />
                           </div>
-                        ) : (
-                          <button onClick={() => openProviderWizard(provider)} className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-bold text-slate-700 transition hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-700">
-                            <Plus className="h-4 w-4" /> Connect Setup
-                          </button>
-                        )}
+                          {connectedCount > 0 && (
+                            <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
+                              <CheckCircle2 className="h-3 w-3" /> {connectedCount} connected
+                            </span>
+                          )}
+                        </div>
+                        <h3 className="mt-3 text-sm font-bold text-op-fg">{def.label}</h3>
+                        <p className="mt-1 text-xs text-op-muted">{def.description}</p>
                       </div>
+                      <button
+                        type="button"
+                        onClick={() => setActiveDef(def)}
+                        className="mt-4 inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-op-border bg-op-surface px-3 py-2 text-xs font-semibold text-op-fg transition hover:border-op-accent hover:bg-op-raised"
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                        {connectedCount > 0 ? 'Add another' : 'Connect'}
+                      </button>
                     </div>
                   );
                 })}
               </div>
 
-              <div className="mt-10 flex items-center justify-between border-t border-slate-100 pt-6">
-                <button onClick={() => setStep(1)} className="inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-bold text-slate-500 hover:text-slate-800"><ChevronLeft className="h-4 w-4" /> Back</button>
-                <button onClick={() => setStep(3)} className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-6 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-indigo-700">Next Step <ChevronRight className="h-4 w-4" /></button>
+              <div className="mt-10 flex items-center justify-between border-t border-op-border pt-6">
+                <button type="button" onClick={() => setStep(1)} className={backBtnCls}>
+                  <ChevronLeft className="h-4 w-4" /> Back
+                </button>
+                <button type="button" onClick={() => setStep(3)} className={primaryBtnCls}>
+                  Next Step <ChevronRight className="h-4 w-4" />
+                </button>
               </div>
             </div>
           )}
 
-          {/* Step 3: Test Connections */}
+          {/* Step 3: Live Connectivity Test */}
           {step === 3 && (
-            <div className="animate-fade-in-up p-6 md:p-10">
-              <div className="mb-8 flex items-center gap-4 border-b border-slate-100 pb-6">
-                <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-600">
-                  <Activity className="h-6 w-6" />
+            <div className="p-6 md:p-10">
+              <div className="mb-8 flex flex-wrap items-center justify-between gap-4 border-b border-op-border pb-6">
+                <div className="flex items-center gap-4">
+                  <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-op-border bg-op-raised text-op-accent">
+                    <Activity className="h-6 w-6" />
+                  </div>
+                  <div>
+                    <h2 className="text-xl font-bold text-op-fg">Test Connections</h2>
+                    <p className="mt-1 text-sm text-op-muted">
+                      Verify live connectivity and credentials for your configured providers.
+                    </p>
+                  </div>
                 </div>
-                <div>
-                  <h2 className="text-xl font-black text-slate-800">Test Connections</h2>
-                  <p className="mt-1 text-sm text-slate-500">Validating connectivity and active streams for configured providers.</p>
-                </div>
-              </div>
-
-              <div className="max-w-3xl space-y-4">
-                {integrations.length === 0 ? (
-                  <div className="rounded-2xl border border-amber-200 bg-amber-50 p-8 text-center text-sm font-medium text-amber-800">No integrations connected. Proceeding without active provider hooks.</div>
-                ) : (
-                  integrations.map((integration, idx) => (
-                    <div key={idx} className="flex items-center justify-between overflow-hidden rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-                      <div className="flex items-center gap-3">
-                        <div className="flex h-10 w-10 items-center justify-center rounded-full bg-slate-50 text-slate-400">
-                          <TerminalSquare className="h-5 w-5" />
-                        </div>
-                        <span className="font-bold text-slate-800">{integration.name}</span>
-                      </div>
-                      <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-black uppercase tracking-wider text-emerald-600">
-                        <CheckCircle2 className="h-3.5 w-3.5" /> Verified
-                      </span>
-                    </div>
-                  ))
+                {integrations.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => void runTestAll()}
+                    disabled={testingId !== null}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-op-border bg-op-surface px-3.5 py-2 text-xs font-semibold text-op-fg hover:bg-op-raised disabled:opacity-60"
+                  >
+                    {testingId === 'all' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Zap className="h-3.5 w-3.5" />}
+                    Test all
+                  </button>
                 )}
               </div>
 
-              <div className="mt-10 flex items-center justify-between border-t border-slate-100 pt-6">
-                <button onClick={() => setStep(2)} className="inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-bold text-slate-500 hover:text-slate-800"><ChevronLeft className="h-4 w-4" /> Back</button>
-                <button onClick={() => setStep(4)} className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-6 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-indigo-700">Next Step <ChevronRight className="h-4 w-4" /></button>
+              <div className="max-w-3xl space-y-3">
+                {integrations.length === 0 ? (
+                  <div className="rounded-2xl border border-dashed border-op-border bg-op-raised p-8 text-center text-sm text-op-muted">
+                    No integrations connected yet. Go back to Step 2 or continue to configure monitoring and alerts.
+                  </div>
+                ) : (
+                  integrations.map((integration) => {
+                    const Icon = providerIcon(integration.provider, TerminalSquare);
+                    const busy = testingId === integration.id || testingId === 'all';
+                    return (
+                      <div
+                        key={integration.id}
+                        className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-op-border bg-op-surface p-4 shadow-op-sm"
+                      >
+                        <div className="flex min-w-0 items-center gap-3">
+                          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-op-border bg-op-raised text-op-accent">
+                            <Icon className="h-5 w-5" />
+                          </div>
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-bold text-op-fg">{integration.name}</p>
+                            {integration.statusMessage && (
+                              <p className="truncate text-xs text-op-muted">{integration.statusMessage}</p>
+                            )}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2.5">
+                          <StatusPill status={integration.status} />
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => void runTestOne(integration)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-op-border bg-op-surface px-2.5 py-1.5 text-xs font-semibold text-op-fg hover:bg-op-raised disabled:opacity-60"
+                          >
+                            {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Zap className="h-3.5 w-3.5" />}
+                            Test
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+
+              <div className="mt-10 flex items-center justify-between border-t border-op-border pt-6">
+                <button type="button" onClick={() => setStep(2)} className={backBtnCls}>
+                  <ChevronLeft className="h-4 w-4" /> Back
+                </button>
+                <button type="button" onClick={() => setStep(4)} className={primaryBtnCls}>
+                  Next Step <ChevronRight className="h-4 w-4" />
+                </button>
               </div>
             </div>
           )}
 
-          {/* Step 4: Resource Discovery */}
+          {/* Step 4: Live Resource Discovery */}
           {step === 4 && (
-            <div className="animate-fade-in-up p-6 md:p-10">
-              <div className="mb-8 flex items-center gap-4 border-b border-slate-100 pb-6">
-                <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-600">
-                  <Search className="h-6 w-6" />
+            <div className="p-6 md:p-10">
+              <div className="mb-8 flex flex-wrap items-center justify-between gap-4 border-b border-op-border pb-6">
+                <div className="flex items-center gap-4">
+                  <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-op-border bg-op-raised text-op-accent">
+                    <Search className="h-6 w-6" />
+                  </div>
+                  <div>
+                    <h2 className="text-xl font-bold text-op-fg">Resource Discovery</h2>
+                    <p className="mt-1 text-sm text-op-muted">
+                      Discover containers, clusters, services, issues, or databases from connected providers.
+                    </p>
+                  </div>
                 </div>
-                <div>
-                  <h2 className="text-xl font-black text-slate-800">Resource Discovery</h2>
-                  <p className="mt-1 text-sm text-slate-500">Automatically mapping infrastructure and container topology.</p>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-                {integrations.some(i => i.provider === ProviderType.AWS) && (
-                  <div className="rounded-2xl border border-indigo-100 bg-indigo-50/50 p-6">
-                    <h4 className="mb-4 flex items-center gap-2 text-sm font-black uppercase tracking-wider text-indigo-900"><Cloud className="h-4 w-4" /> AWS Footprint</h4>
-                    <ul className="space-y-3">
-                      <li className="flex justify-between text-sm"><span className="text-indigo-600">EC2 Instances</span><span className="font-black text-indigo-900">4 Active</span></li>
-                      <li className="flex justify-between text-sm"><span className="text-indigo-600">ECS Clusters</span><span className="font-black text-indigo-900">2 Ready</span></li>
-                      <li className="flex justify-between text-sm"><span className="text-indigo-600">RDS Databases</span><span className="font-black text-indigo-900">1 Available</span></li>
-                    </ul>
-                  </div>
-                )}
-                {integrations.some(i => i.provider === ProviderType.KUBERNETES) && (
-                  <div className="rounded-2xl border border-indigo-100 bg-indigo-50/50 p-6">
-                    <h4 className="mb-4 flex items-center gap-2 text-sm font-black uppercase tracking-wider text-indigo-900"><Cpu className="h-4 w-4" /> Kubernetes Topology</h4>
-                    <ul className="space-y-3">
-                      <li className="flex justify-between text-sm"><span className="text-indigo-600">Nodes</span><span className="font-black text-indigo-900">2 Discovered</span></li>
-                      <li className="flex justify-between text-sm"><span className="text-indigo-600">Pods</span><span className="font-black text-indigo-900">14 Running</span></li>
-                    </ul>
-                  </div>
-                )}
-                {integrations.some(i => i.provider === ProviderType.DOCKER) && (
-                  <div className="rounded-2xl border border-indigo-100 bg-indigo-50/50 p-6">
-                    <h4 className="mb-4 flex items-center gap-2 text-sm font-black uppercase tracking-wider text-indigo-900"><Server className="h-4 w-4" /> Docker Engine</h4>
-                    <ul className="space-y-3">
-                      <li className="flex justify-between text-sm"><span className="text-indigo-600">Containers</span><span className="font-black text-indigo-900">6 Active</span></li>
-                    </ul>
-                  </div>
-                )}
-                {integrations.length === 0 && (
-                  <div className="col-span-full rounded-2xl border border-slate-200 p-8 text-center text-sm font-medium text-slate-500">No integrations connected, skipping discovery phase.</div>
+                {discoverableIntegrations.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => void runDiscoverAll()}
+                    disabled={discoveringId !== null}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-op-border bg-op-surface px-3.5 py-2 text-xs font-semibold text-op-fg hover:bg-op-raised disabled:opacity-60"
+                  >
+                    <RefreshCw className={`h-3.5 w-3.5 ${discoveringId === 'all' ? 'animate-spin' : ''}`} />
+                    Discover all
+                  </button>
                 )}
               </div>
 
-              <div className="mt-10 flex items-center justify-between border-t border-slate-100 pt-6">
-                <button onClick={() => setStep(3)} className="inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-bold text-slate-500 hover:text-slate-800"><ChevronLeft className="h-4 w-4" /> Back</button>
-                <button onClick={() => setStep(5)} className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-6 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-indigo-700">Next Step <ChevronRight className="h-4 w-4" /></button>
+              {discoverableIntegrations.length === 0 ? (
+                <div className="rounded-2xl border border-dashed border-op-border bg-op-raised p-8 text-center text-sm text-op-muted">
+                  No discoverable telemetry integrations connected yet. You can continue to set up monitoring and alerts.
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  {discoverableIntegrations.map((integration) => {
+                    const Icon = providerIcon(integration.provider, Boxes);
+                    const items = discoveredMap[integration.id];
+                    const err = discoverErrors[integration.id];
+                    const busy = discoveringId === integration.id || discoveringId === 'all';
+                    return (
+                      <div key={integration.id} className="rounded-2xl border border-op-border bg-op-surface p-5 shadow-op-sm">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex min-w-0 items-center gap-2.5">
+                            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-op-border bg-op-raised text-op-accent">
+                              <Icon className="h-4 w-4" />
+                            </div>
+                            <div className="min-w-0">
+                              <h3 className="truncate text-sm font-bold text-op-fg">{integration.name}</h3>
+                              <span className="text-[11px] font-medium text-op-muted">
+                                {TYPE_BY_KEY[integration.provider]?.label ?? integration.provider}
+                              </span>
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => void runDiscoverOne(integration)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-op-border bg-op-surface px-2.5 py-1.5 text-xs font-semibold text-op-fg hover:bg-op-raised disabled:opacity-60"
+                          >
+                            <RefreshCw className={`h-3 w-3 ${busy ? 'animate-spin' : ''}`} />
+                            Discover
+                          </button>
+                        </div>
+
+                        <div className="mt-4">
+                          {err ? (
+                            <p className="text-xs text-rose-600 dark:text-rose-400">{err}</p>
+                          ) : items === undefined ? (
+                            <p className="text-xs text-op-subtle">Click Discover to inspect live resources.</p>
+                          ) : items.length === 0 ? (
+                            <p className="text-xs text-op-muted">0 resources returned.</p>
+                          ) : (
+                            <ul className="space-y-1.5">
+                              {items.slice(0, 6).map((item, idx) => (
+                                <li
+                                  key={String(item.id ?? item.name ?? idx)}
+                                  className="flex items-center justify-between rounded-lg border border-op-border bg-op-raised px-2.5 py-1.5 text-xs"
+                                >
+                                  <span className="truncate font-medium text-op-fg">
+                                    {String(item.name ?? item.title ?? item.id ?? `Resource ${idx + 1}`)}
+                                  </span>
+                                  {Boolean(item.status ?? item.health ?? item.level ?? item.type) && (
+                                    <span className="ml-2 shrink-0 font-mono text-[10px] uppercase text-op-muted">
+                                      {String(item.status ?? item.health ?? item.level ?? item.type)}
+                                    </span>
+                                  )}
+                                </li>
+                              ))}
+                              {items.length > 6 && (
+                                <li className="text-[11px] text-op-muted">+{items.length - 6} more discovered</li>
+                              )}
+                            </ul>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              <div className="mt-10 flex items-center justify-between border-t border-op-border pt-6">
+                <button type="button" onClick={() => setStep(3)} className={backBtnCls}>
+                  <ChevronLeft className="h-4 w-4" /> Back
+                </button>
+                <button type="button" onClick={() => setStep(5)} className={primaryBtnCls}>
+                  Next Step <ChevronRight className="h-4 w-4" />
+                </button>
               </div>
             </div>
           )}
 
           {/* Step 5: Monitoring Configuration */}
           {step === 5 && (
-            <div className="animate-fade-in-up p-6 md:p-10">
-              <div className="mb-8 flex items-center gap-4 border-b border-slate-100 pb-6">
-                <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-600">
-                  <ShieldCheck className="h-6 w-6" />
-                </div>
-                <div>
-                  <h2 className="text-xl font-black text-slate-800">Telemetry & Signals</h2>
-                  <p className="mt-1 text-sm text-slate-500">Select which telemetry data to ingest and analyze.</p>
-                </div>
-              </div>
+            <div className="p-6 md:p-10">
+              <StepHeading
+                icon={ShieldCheck}
+                title="Telemetry & Signals"
+                subtitle="Select which telemetry data pipelines to ingest and analyze."
+              />
 
-              <div className="max-w-3xl space-y-4">
+              <div className="max-w-3xl space-y-3">
                 {MONITORING_KEYS.map((key) => (
-                  <label key={key} className={`flex cursor-pointer items-start gap-4 rounded-2xl border p-5 transition ${monitoring[key] ? 'border-indigo-200 bg-indigo-50/30' : 'border-slate-200 bg-white hover:bg-slate-50'}`}>
-                    <div className="flex h-6 items-center">
-                      <input type="checkbox" checked={monitoring[key]} onChange={e => setMonitoring({...monitoring, [key]: e.target.checked})} className="h-5 w-5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-600" />
-                    </div>
+                  <label
+                    key={key}
+                    className={`flex cursor-pointer items-start gap-4 rounded-2xl border p-5 transition ${
+                      monitoring[key]
+                        ? 'border-op-accent bg-op-raised'
+                        : 'border-op-border bg-op-surface hover:bg-op-raised/60'
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={monitoring[key]}
+                      onChange={(e) => setMonitoring({ ...monitoring, [key]: e.target.checked })}
+                      className="mt-1 h-4 w-4 rounded border-op-border accent-op-accent"
+                    />
                     <div>
-                      <h4 className="text-base font-bold capitalize text-slate-900">{key} Pipeline</h4>
-                      <p className="mt-1 text-sm text-slate-500">Ingest, index, and analyze {key} data continuously.</p>
+                      <h3 className="text-sm font-bold capitalize text-op-fg">{key} Pipeline</h3>
+                      <p className="mt-0.5 text-xs text-op-muted">Ingest, index, and analyze {key} data continuously.</p>
                     </div>
                   </label>
                 ))}
               </div>
 
-              <div className="mt-10 flex items-center justify-between border-t border-slate-100 pt-6">
-                <button onClick={() => setStep(4)} className="inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-bold text-slate-500 hover:text-slate-800"><ChevronLeft className="h-4 w-4" /> Back</button>
-                <button onClick={() => setStep(6)} className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-6 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-indigo-700">Next Step <ChevronRight className="h-4 w-4" /></button>
+              <div className="mt-10 flex items-center justify-between border-t border-op-border pt-6">
+                <button type="button" onClick={() => setStep(4)} className={backBtnCls}>
+                  <ChevronLeft className="h-4 w-4" /> Back
+                </button>
+                <button type="button" onClick={() => setStep(6)} className={primaryBtnCls}>
+                  Next Step <ChevronRight className="h-4 w-4" />
+                </button>
               </div>
             </div>
           )}
 
           {/* Step 6: Notification Policy */}
           {step === 6 && (
-            <div className="animate-fade-in-up p-6 md:p-10">
-              <div className="mb-8 flex items-center gap-4 border-b border-slate-100 pb-6">
-                <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-600">
-                  <Bell className="h-6 w-6" />
-                </div>
-                <div>
-                  <h2 className="text-xl font-black text-slate-800">Notification Channels</h2>
-                  <p className="mt-1 text-sm text-slate-500">Route operational alerts and workflow updates to your team.</p>
-                </div>
-              </div>
+            <div className="p-6 md:p-10">
+              <StepHeading
+                icon={Bell}
+                title="Notification Channels"
+                subtitle="Route operational alerts and workflow updates to your team."
+              />
 
-              <div className="max-w-3xl space-y-4">
+              <div className="max-w-3xl space-y-3">
                 {(Object.entries(NOTIFICATION_CHANNELS) as [NotificationKey, string][]).map(([key, label]) => (
-                  <label key={key} className={`flex cursor-pointer items-start gap-4 rounded-2xl border p-5 transition ${notifications[key] ? 'border-indigo-200 bg-indigo-50/30' : 'border-slate-200 bg-white hover:bg-slate-50'}`}>
-                    <div className="flex h-6 items-center">
-                      <input type="checkbox" checked={notifications[key]} onChange={e => setNotifications({...notifications, [key]: e.target.checked})} className="h-5 w-5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-600" />
-                    </div>
+                  <label
+                    key={key}
+                    className={`flex cursor-pointer items-start gap-4 rounded-2xl border p-5 transition ${
+                      notifications[key]
+                        ? 'border-op-accent bg-op-raised'
+                        : 'border-op-border bg-op-surface hover:bg-op-raised/60'
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={notifications[key]}
+                      onChange={(e) => setNotifications({ ...notifications, [key]: e.target.checked })}
+                      className="mt-1 h-4 w-4 rounded border-op-border accent-op-accent"
+                    />
                     <div>
-                      <h4 className="text-base font-bold text-slate-900">{label}</h4>
-                      <p className="mt-1 text-sm text-slate-500">Enable automated routing for critical events.</p>
+                      <h3 className="text-sm font-bold text-op-fg">{label}</h3>
+                      <p className="mt-0.5 text-xs text-op-muted">Enable automated routing for critical events.</p>
                     </div>
                   </label>
                 ))}
               </div>
 
-              <div className="mt-10 flex items-center justify-between border-t border-slate-100 pt-6">
-                <button onClick={() => setStep(5)} className="inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-bold text-slate-500 hover:text-slate-800"><ChevronLeft className="h-4 w-4" /> Back</button>
-                <button onClick={() => setStep(7)} className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-6 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-indigo-700">Review Summary <ChevronRight className="h-4 w-4" /></button>
+              <div className="mt-10 flex items-center justify-between border-t border-op-border pt-6">
+                <button type="button" onClick={() => setStep(5)} className={backBtnCls}>
+                  <ChevronLeft className="h-4 w-4" /> Back
+                </button>
+                <button type="button" onClick={() => setStep(7)} className={primaryBtnCls}>
+                  Review Summary <ChevronRight className="h-4 w-4" />
+                </button>
               </div>
             </div>
           )}
 
           {/* Step 7: Complete */}
           {step === 7 && (
-            <div className="animate-fade-in-up p-6 text-center md:p-16">
-              <div className="mx-auto mb-6 flex h-24 w-24 items-center justify-center rounded-full bg-gradient-to-tr from-emerald-400 to-emerald-300 text-white shadow-lg shadow-emerald-200">
-                <ShieldCheck className="h-12 w-12" />
+            <div className="p-6 text-center md:p-14">
+              <div className="mx-auto mb-6 flex h-20 w-20 items-center justify-center rounded-full border border-emerald-500/30 bg-emerald-500/10 text-op-sage">
+                <ShieldCheck className="h-10 w-10" />
               </div>
-              <h2 className="text-3xl font-black text-slate-900">Architecture Ready</h2>
-              <p className="mx-auto mt-4 max-w-lg text-base leading-relaxed text-slate-500">
-                <span className="font-bold text-slate-800">"{projectName}"</span> has been configured and is fully integrated with the control plane.
+              <h2 className="text-3xl font-bold text-op-fg">Workspace Ready</h2>
+              <p className="mx-auto mt-3 max-w-lg text-sm leading-relaxed text-op-muted">
+                <span className="font-semibold text-op-fg">"{projectName}"</span> is configured and ready in your control plane.
               </p>
 
-              <div className="mx-auto mt-10 max-w-lg overflow-hidden rounded-3xl border border-slate-200 bg-slate-50/50 text-left shadow-sm">
-                <div className="border-b border-slate-200 bg-white px-6 py-4">
-                  <h4 className="text-xs font-black uppercase tracking-[0.15em] text-slate-400">Deployment Summary</h4>
+              <div className="mx-auto mt-8 max-w-lg overflow-hidden rounded-2xl border border-op-border bg-op-raised text-left">
+                <div className="border-b border-op-border bg-op-surface px-5 py-3.5">
+                  <h3 className="text-xs font-semibold uppercase tracking-widest text-op-subtle">Setup Summary</h3>
                 </div>
-                <div className="p-6 space-y-4">
-                  <div className="flex items-center justify-between border-b border-slate-100 pb-4">
-                    <span className="text-sm font-medium text-slate-500">Target Environment</span>
-                    <span className="rounded-full bg-indigo-100 px-3 py-1 text-xs font-black uppercase tracking-wider text-indigo-700">{environment}</span>
+                <div className="divide-y divide-op-border p-5 text-sm">
+                  <div className="flex items-center justify-between py-2.5">
+                    <span className="text-op-muted">Target Environment</span>
+                    <span className="rounded-full border border-op-border bg-op-surface px-3 py-0.5 text-xs font-semibold uppercase text-op-fg">
+                      {environment}
+                    </span>
                   </div>
-                  <div className="flex items-center justify-between border-b border-slate-100 pb-4">
-                    <span className="text-sm font-medium text-slate-500">Active Integrations</span>
-                    <span className="text-sm font-bold text-slate-900">{integrations.length} Hooks Linked</span>
+                  <div className="flex items-center justify-between py-2.5">
+                    <span className="text-op-muted">Active Integrations</span>
+                    <span className="font-semibold text-op-fg">{integrations.length} Connected</span>
                   </div>
-                  <div className="flex items-center justify-between border-b border-slate-100 pb-4">
-                    <span className="text-sm font-medium text-slate-500">Monitoring Pipelines</span>
-                    <span className="text-sm font-bold text-slate-900">{Object.values(monitoring).filter(Boolean).length} Enabled</span>
+                  <div className="flex items-center justify-between py-2.5">
+                    <span className="text-op-muted">Monitoring Pipelines</span>
+                    <span className="font-semibold text-op-fg">
+                      {Object.values(monitoring).filter(Boolean).length} Enabled
+                    </span>
                   </div>
-                  <div className="flex items-center justify-between">
-                    <span className="text-sm font-medium text-slate-500">Notification Rules</span>
-                    <span className="text-sm font-bold text-slate-900">{Object.values(notifications).filter(Boolean).length} Active Channels</span>
+                  <div className="flex items-center justify-between py-2.5">
+                    <span className="text-op-muted">Notification Rules</span>
+                    <span className="font-semibold text-op-fg">
+                      {Object.values(notifications).filter(Boolean).length} Active Channels
+                    </span>
                   </div>
                 </div>
               </div>
 
-              <div className="mt-10 flex items-center justify-center gap-4">
-                <button onClick={() => setStep(6)} className="inline-flex items-center gap-2 rounded-xl px-5 py-3 text-sm font-bold text-slate-500 transition hover:bg-slate-100 hover:text-slate-800"><ChevronLeft className="h-4 w-4" /> Go Back</button>
-                <button onClick={handleCompleteSetup} className="inline-flex items-center gap-2 rounded-xl bg-slate-900 px-8 py-3.5 text-sm font-bold text-white shadow-md transition hover:-translate-y-1 hover:bg-slate-800 hover:shadow-xl">Launch Control Plane</button>
+              <div className="mt-8 flex items-center justify-center gap-4">
+                <button type="button" onClick={() => setStep(6)} className={backBtnCls}>
+                  <ChevronLeft className="h-4 w-4" /> Go Back
+                </button>
+                <button type="button" onClick={handleCompleteSetup} className={primaryBtnCls}>
+                  Launch Control Plane
+                </button>
               </div>
             </div>
           )}
-
         </div>
       </div>
 
-      {/* Integration Connection Modal */}
-      {wizardOpen && selectedProvider && createPortal(
-        <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 sm:p-6" role="dialog" aria-modal="true" aria-labelledby="connect-provider-title">
-          <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-md" onClick={() => setWizardOpen(false)} aria-hidden="true" />
-          
-          <div className="relative z-10 w-full max-w-lg animate-fade-in-up overflow-hidden rounded-3xl border border-slate-200 bg-white p-6 text-left shadow-2xl transition-all md:p-8">
-            <div className="mb-6 flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
-                  {React.createElement(selectedProvider.icon, { className: 'w-5 h-5' })}
-                </div>
-                <h3 id="connect-provider-title" className="text-xl font-black text-slate-900">Connect {selectedProvider.name}</h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => setWizardOpen(false)}
-                aria-label="Close dialog"
-                className="p-1.5 text-slate-400 hover:text-slate-600 rounded-lg hover:bg-slate-100 transition-colors cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            
-            <div className="space-y-5">
-              <div>
-                <label className="mb-2 block text-sm font-bold text-slate-700">Configuration (JSON)</label>
-                <textarea rows={3} value={configJson} onChange={(e) => setConfigJson(e.target.value)} className="block w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 font-mono text-sm text-slate-900 outline-none transition focus:border-indigo-400 focus:bg-white focus:ring-4 focus:ring-indigo-100" placeholder='{"region": "us-east-1"}' />
-              </div>
-              <div>
-                <label className="mb-2 block text-sm font-bold text-slate-700">Credentials/Secrets (JSON)</label>
-                <textarea rows={3} value={secretsJson} onChange={(e) => setSecretsJson(e.target.value)} className="block w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 font-mono text-sm text-slate-900 outline-none transition focus:border-indigo-400 focus:bg-white focus:ring-4 focus:ring-indigo-100" placeholder='{"token": "..."}' />
-              </div>
-            </div>
-            
-            <div className="mt-8 flex justify-end gap-3 border-t border-slate-100 pt-6">
-              <button type="button" onClick={() => setWizardOpen(false)} className="rounded-xl px-5 py-2.5 text-sm font-bold text-slate-600 transition hover:bg-slate-50 cursor-pointer">Cancel</button>
-              <button type="button" onClick={connectProvider} disabled={isConnecting} className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-6 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-indigo-700 disabled:opacity-70 cursor-pointer">
-                {isConnecting ? <Loader2 className="h-4 w-4 animate-spin"/> : null} Authorize & Connect
-              </button>
-            </div>
-          </div>
-        </div>,
-        document.body
+      {activeDef && project && (
+        <IntegrationFormModal
+          projectId={project.id}
+          def={activeDef}
+          onClose={() => setActiveDef(null)}
+          onSaved={() => void fetchIntegrations(project.id)}
+        />
       )}
     </SidebarLayout>
   );

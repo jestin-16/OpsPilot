@@ -72,7 +72,14 @@ public class MicrosoftTeamsNotificationChannel implements NotificationChannel {
         }
         List<Integration> integrations = integrationRepository.findByProjectId(policy.getProjectId());
         for (Integration i : integrations) {
+            if (i.getProvider() != null && i.getProvider() != com.opspilot.enums.ProviderType.MICROSOFT_TEAMS) {
+                continue;
+            }
             try {
+                Map<String, Object> secrets = ConnectorConfig.parseObject(i.getCredentialReference());
+                if (secrets.containsKey("teamsWebhookUrl") || secrets.containsKey("webhookUrl")) {
+                    return String.valueOf(secrets.getOrDefault("teamsWebhookUrl", secrets.get("webhookUrl")));
+                }
                 Map<String, Object> cfg = ConnectorConfig.parseObject(i.getConfiguration());
                 if (cfg.containsKey("teamsWebhookUrl") || cfg.containsKey("webhookUrl")) {
                     return String.valueOf(cfg.getOrDefault("teamsWebhookUrl", cfg.get("webhookUrl")));

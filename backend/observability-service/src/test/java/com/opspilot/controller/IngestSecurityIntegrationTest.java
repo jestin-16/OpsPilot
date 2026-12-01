@@ -66,4 +66,19 @@ public class IngestSecurityIntegrationTest {
         mockMvc.perform(MockMvcRequestBuilders.get("/api/projects/7/logs/stream"))
                 .andExpect(MockMvcResultMatchers.status().isUnauthorized());
     }
+
+    @Test
+    public void testGitlabAndSentryWebhooksWithoutValidSecretReturnUnauthorized() throws Exception {
+        mockMvc.perform(MockMvcRequestBuilders.post("/api/ingest/7/gitlab/99")
+                .header("X-Gitlab-Token", "bad")
+                .contentType("application/json")
+                .content("{}"))
+                .andExpect(MockMvcResultMatchers.status().isUnauthorized());
+
+        mockMvc.perform(MockMvcRequestBuilders.post("/api/ingest/7/sentry/99")
+                .header("Sentry-Hook-Signature", "bad")
+                .contentType("application/json")
+                .content("{}"))
+                .andExpect(MockMvcResultMatchers.status().isUnauthorized());
+    }
 }

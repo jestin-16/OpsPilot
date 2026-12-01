@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Check, Copy } from 'lucide-react';
-import { ingestUrl } from '../../lib/urls';
+import { ingestUrl, WEBHOOK_GUIDES, webhookUrl } from '../../lib/urls';
 
 const CopyButton: React.FC<{ text: string; label?: string }> = ({ text, label = 'Copy' }) => {
   const [copied, setCopied] = useState(false);
@@ -16,23 +16,40 @@ const CopyButton: React.FC<{ text: string; label?: string }> = ({ text, label = 
           // clipboard can be blocked; the text is still selectable
         }
       }}
-      className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-bold text-slate-600 hover:border-indigo-300 hover:text-indigo-600"
+      className="inline-flex items-center gap-1 rounded-md border border-op-border bg-op-surface px-2 py-1 text-[11px] font-semibold text-op-muted transition-colors hover:border-op-border-strong hover:text-op-fg"
     >
-      {copied ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
+      {copied ? <Check className="h-3 w-3 text-op-sage" /> : <Copy className="h-3 w-3" />}
       {copied ? 'Copied' : label}
     </button>
   );
 };
 
 export const CodeBlock: React.FC<{ title: string; code: string }> = ({ title, code }) => (
-  <div className="rounded-lg border border-slate-200 bg-slate-50">
-    <div className="flex items-center justify-between border-b border-slate-200 px-3 py-1.5">
-      <span className="text-[11px] font-bold uppercase tracking-wide text-slate-500">{title}</span>
+  <div className="rounded-lg border border-op-border bg-op-raised">
+    <div className="flex items-center justify-between border-b border-op-border px-3 py-1.5">
+      <span className="text-[11px] font-semibold uppercase tracking-wide text-op-muted">{title}</span>
       <CopyButton text={code} />
     </div>
-    <pre className="overflow-x-auto p-3 text-xs leading-5 text-slate-700"><code>{code}</code></pre>
+    <pre className="overflow-x-auto p-3 text-xs leading-5 text-op-fg font-mono"><code>{code}</code></pre>
   </div>
 );
+
+/** Shared webhook endpoint URL and provider setup instructions for GITHUB, GITLAB, and SENTRY. */
+export const WebhookInstructions: React.FC<{
+  projectId: number;
+  integrationId: number;
+  provider: string;
+  urlTitle?: string;
+}> = ({ projectId, integrationId, provider, urlTitle = 'Webhook URL' }) => {
+  const guide = WEBHOOK_GUIDES[provider] ?? WEBHOOK_GUIDES.GITHUB;
+  return (
+    <div className="space-y-3">
+      <p className="text-sm text-op-muted">{guide.summary}</p>
+      <CodeBlock title={urlTitle} code={webhookUrl(projectId, integrationId, provider)} />
+      {guide.headerNote && <p className="text-xs text-op-subtle">{guide.headerNote}</p>}
+    </div>
+  );
+};
 
 /** How to ship logs to an APP_LOGS integration. `token` is only known right after creation. */
 export const AppLogsInstructions: React.FC<{ projectId: number; token?: string; prefix?: string }> = ({ projectId, token, prefix }) => {
@@ -44,7 +61,7 @@ export const AppLogsInstructions: React.FC<{ projectId: number; token?: string; 
     <div className="space-y-3">
       <CodeBlock title="curl" code={curl} />
       <CodeBlock title="Django (Python)" code={django} />
-      <p className="text-xs text-slate-500">
+      <p className="text-xs text-op-muted">
         Accepts a JSON object, a JSON array, <code>{'{"logs": [...]}'}</code>, NDJSON, or plain text (one line per entry). Up to 1,000 entries per request.
         Fields: <code>message</code>, <code>level</code>, <code>timestamp</code>; any other simple field becomes searchable metadata.
       </p>

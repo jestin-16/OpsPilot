@@ -40,16 +40,13 @@ public class WebhookNotificationChannel implements NotificationChannel {
 
     @Override
     public boolean deliver(String message, NotificationPolicy policy, Object context) {
-        String targetUrl = resolveWebhookUrl(policy);
-        if (targetUrl == null || targetUrl.isBlank()) {
+        WebhookTarget target = resolveWebhookTarget(policy);
+        if (target == null || target.url() == null || target.url().isBlank()) {
             log.info("No webhook URL configured for policy {}, skipping external dispatch", policy.getId());
             return true;
         }
 
         try {
-            HttpHeaders headers = new HttpHeaders();
-            headers.setContentType(MediaType.APPLICATION_JSON);
-
             Map<String, Object> payload = new HashMap<>();
             payload.put("eventType", policy.getEventType() != null ? policy.getEventType() : "ALERT");
             payload.put("severity", policy.getMinimumSeverity() != null ? policy.getMinimumSeverity() : "INFO");
@@ -58,25 +55,43 @@ public class WebhookNotificationChannel implements NotificationChannel {
             payload.put("projectId", policy.getProjectId());
             payload.put("timestamp", Instant.now().toString());
 
-            HttpEntity<String> entity = new HttpEntity<>(objectMapper.writeValueAsString(payload), headers);
-            ResponseEntity<String> response = restTemplate.postForEntity(targetUrl, entity, String.class);
+            String json = objectMapper.writeValueAsString(payload);
+            HttpHeaders headers = new HttpHeaders();
+            headers.setContentType(MediaType.APPLICATION_JSON);
+            if (target.signingSecret() != null && !target.signingSecret().isBlank()) {
+                headers.set("X-OpsPilot-Signature", com.opspilot.util.WebhookSignature.sign(
+                        target.signingSecret(), json.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+            }
+
+            HttpEntity<String> entity = new HttpEntity<>(json, headers);
+            ResponseEntity<String> response = restTemplate.postForEntity(target.url(), entity, String.class);
             return response.getStatusCode().is2xxSuccessful();
         } catch (Exception e) {
-            log.warn("Failed to deliver webhook notification to {}: {}", targetUrl, e.getMessage());
+            log.warn("Failed to deliver webhook notification to {}: {}", target.url(), e.getMessage());
             return false;
         }
     }
 
-    private String resolveWebhookUrl(NotificationPolicy policy) {
+    private record WebhookTarget(String url, String signingSecret) {}
+
+    private WebhookTarget resolveWebhookTarget(NotificationPolicy policy) {
         if (integrationRepository == null || policy.getProjectId() == null) {
             return null;
         }
         List<Integration> integrations = integrationRepository.findByProjectId(policy.getProjectId());
         for (Integration i : integrations) {
+            if (i.getProvider() != null && i.getProvider() != com.opspilot.enums.ProviderType.WEBHOOK) {
+                continue;
+            }
             try {
+                Map<String, Object> secrets = ConnectorConfig.parseObject(i.getCredentialReference());
                 Map<String, Object> cfg = ConnectorConfig.parseObject(i.getConfiguration());
-                if (cfg.containsKey("webhookUrl")) {
-                    return String.valueOf(cfg.get("webhookUrl"));
+                String url = secrets.containsKey("webhookUrl")
+                        ? String.valueOf(secrets.get("webhookUrl"))
+                        : cfg.containsKey("webhookUrl") ? String.valueOf(cfg.get("webhookUrl")) : null;
+                if (url != null && !url.isBlank()) {
+                    String secret = secrets.containsKey("signingSecret") ? String.valueOf(secrets.get("signingSecret")) : null;
+                    return new WebhookTarget(url, secret);
                 }
             } catch (Exception ignored) {
             }

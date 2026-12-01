@@ -53,6 +53,7 @@ class AiAssistantServiceTest {
         ReflectionTestUtils.setField(service, "deploymentRepository", deployments);
         ReflectionTestUtils.setField(service, "logRepository", logs);
         ReflectionTestUtils.setField(service, "projectAccess", new ProjectAccess(projects));
+        ReflectionTestUtils.setField(service, "aiServiceUrl", "");
 
         owner = user(1L, "DEVELOPER");
         stranger = user(2L, "DEVELOPER");

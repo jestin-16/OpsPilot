@@ -11,22 +11,15 @@ export const LiveTelemetryTicker: React.FC<LiveTelemetryTickerProps> = ({
   systemStatusText = 'All Systems Operational',
   isOperational = true,
 }) => {
-  const [timeParts, setTimeParts] = useState<{ hh: string; mm: string; ss: string }>({
-    hh: '00',
-    mm: '00',
-    ss: '00',
-  });
-  const [colonVisible, setColonVisible] = useState(true);
+  const [timeText, setTimeText] = useState<string>('00:00:00');
 
   useEffect(() => {
     const updateTime = () => {
       const now = new Date();
-      setTimeParts({
-        hh: String(now.getUTCHours()).padStart(2, '0'),
-        mm: String(now.getUTCMinutes()).padStart(2, '0'),
-        ss: String(now.getUTCSeconds()).padStart(2, '0'),
-      });
-      setColonVisible(prev => !prev);
+      const hh = String(now.getUTCHours()).padStart(2, '0');
+      const mm = String(now.getUTCMinutes()).padStart(2, '0');
+      const ss = String(now.getUTCSeconds()).padStart(2, '0');
+      setTimeText(`${hh}:${mm}:${ss}`);
     };
 
     updateTime();
@@ -41,53 +34,42 @@ export const LiveTelemetryTicker: React.FC<LiveTelemetryTickerProps> = ({
   };
 
   return (
-    <div className="flex flex-wrap items-center gap-3">
+    <div className="flex flex-wrap items-center gap-2">
       {/* Live HUD Pill */}
-      <div className="inline-flex items-center gap-2.5 rounded-full border border-op-border bg-white/90 dark:bg-op-surface/90 px-3.5 py-1.5 shadow-2xs backdrop-blur-md">
-        {/* Pulsing radar ping */}
-        <span className="relative flex h-2.5 w-2.5">
+      <div className="inline-flex items-center gap-2 rounded-full border border-op-border bg-op-surface/95 px-3 py-1.5 backdrop-blur-md">
+        {/* Status dot */}
+        <span className="relative flex h-2 w-2 shrink-0">
           <span
-            className={`absolute inline-flex h-full w-full rounded-full opacity-75 animate-ping ${
+            className={`absolute inline-flex h-full w-full rounded-full opacity-60 animate-ping ${
               isOperational ? 'bg-emerald-400' : 'bg-rose-400'
             }`}
           />
           <span
-            className={`relative inline-flex h-2.5 w-2.5 rounded-full ${
+            className={`relative inline-flex h-2 w-2 rounded-full ${
               isOperational ? 'bg-emerald-500' : 'bg-rose-500'
             }`}
           />
         </span>
 
         {/* Status text */}
-        <span className="text-xs font-semibold text-op-fg tracking-tight">
+        <span className="text-xs font-medium text-op-fg whitespace-nowrap">
           {systemStatusText}
         </span>
 
         {/* Separator */}
-        <span className="h-3 w-px bg-op-border" />
+        <span className="h-3 w-px bg-op-border shrink-0" />
 
-        {/* UTC Clock with cinematic blinking separator */}
-        <span className="font-mono text-[11px] text-op-muted tabular-nums">
-          {timeParts.hh}
-          <span className={`transition-opacity duration-150 ${colonVisible ? 'opacity-100' : 'opacity-25'}`}>:</span>
-          {timeParts.mm}
-          <span className={`transition-opacity duration-150 ${colonVisible ? 'opacity-100' : 'opacity-25'}`}>:</span>
-          {timeParts.ss} UTC
+        {/* UTC Clock */}
+        <span className="font-mono text-[11px] text-op-muted tabular-nums whitespace-nowrap">
+          {timeText} UTC
         </span>
-
-        {/* Micro equalizer bars */}
-        <div className="flex items-end gap-0.5 h-3 px-1" title="Real-time telemetry stream">
-          <span className="w-0.5 bg-op-sage rounded-full animate-[pulse_1s_ease-in-out_infinite] h-2" />
-          <span className="w-0.5 bg-op-sage rounded-full animate-[pulse_1.4s_ease-in-out_infinite_0.2s] h-3" />
-          <span className="w-0.5 bg-op-sage rounded-full animate-[pulse_0.8s_ease-in-out_infinite_0.4s] h-1.5" />
-        </div>
       </div>
 
       {/* AI Copilot Quick Diagnostics Action */}
       <button
         type="button"
         onClick={handleLaunchAiDiagnostics}
-        className="group inline-flex items-center gap-1.5 rounded-full border border-op-border bg-op-raised px-3 py-1.5 text-xs font-semibold text-op-fg transition-all duration-200 hover:border-op-sage/40 hover:bg-op-sage-soft hover:text-op-sage cursor-pointer active:scale-95 shadow-2xs"
+        className="group inline-flex items-center gap-1.5 rounded-full border border-op-sage/30 bg-op-sage-soft/80 px-3 py-1.5 text-xs font-medium text-op-sage transition-colors hover:border-op-sage/50 hover:bg-op-sage-soft cursor-pointer active:scale-[0.98]"
         title="Open Sovereign AIOps Copilot"
       >
         <Sparkles className="h-3.5 w-3.5 text-op-sage transition-transform group-hover:rotate-12" />

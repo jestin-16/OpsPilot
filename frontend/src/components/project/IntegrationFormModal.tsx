@@ -5,8 +5,8 @@ import { Button } from '../Button';
 import { initialValues, isVisible, toPayload, validateFields, type FieldDef, type IntegrationTypeDef } from '../../lib/integrationTypes';
 import { resourceName } from '../../lib/formValidation';
 import { errorMessage, projectApi, type ProjectIntegration } from '../../services/projectApi';
-import { AppLogsInstructions, CodeBlock } from './IngestInstructions';
-import { githubWebhookUrl } from '../../lib/urls';
+import { AppLogsInstructions, CodeBlock, WebhookInstructions } from './IngestInstructions';
+import { WEBHOOK_PROVIDERS } from '../../lib/urls';
 import { StatusPill } from './badges';
 
 interface Props {
@@ -152,7 +152,7 @@ export const IntegrationFormModal: React.FC<Props> = ({ projectId, def, existing
         saved = def.type === 'APP_LOGS' ? made : await projectApi.testIntegration(projectId, made.id);
         saved = { ...saved, ingestToken: token };
       }
-      if (!existing && (def.type === 'APP_LOGS' || def.type === 'GITHUB')) {
+      if (!existing && (def.type === 'APP_LOGS' || WEBHOOK_PROVIDERS.has(def.type))) {
         setCreated(saved); // show the one-time token / webhook URL before closing
         onSaved(saved);
       } else {
@@ -170,22 +170,19 @@ export const IntegrationFormModal: React.FC<Props> = ({ projectId, def, existing
     return (
       <Modal isOpen onClose={onClose} title={`${def.label} connected`} size="lg" footer={<Button onClick={onClose}>Done</Button>}>
         <div className="space-y-4">
-          <div className="flex items-center gap-2"><StatusPill status={created.status} /><span className="text-sm font-semibold text-slate-700">{created.name}</span></div>
-          {created.statusMessage && <p className="text-sm text-slate-600">{created.statusMessage}</p>}
+          <div className="flex items-center gap-2"><StatusPill status={created.status} /><span className="text-sm font-semibold text-op-fg">{created.name}</span></div>
+          {created.statusMessage && <p className="text-sm text-op-muted">{created.statusMessage}</p>}
           {def.type === 'APP_LOGS' && created.ingestToken && (
             <>
-              <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+              <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-700 dark:text-amber-300">
                 Copy this token now. It is shown only once and cannot be recovered; create a new integration if you lose it.
               </div>
               <CodeBlock title="Ingest token" code={created.ingestToken} />
               <AppLogsInstructions projectId={projectId} token={created.ingestToken} />
             </>
           )}
-          {def.type === 'GITHUB' && (
-            <>
-              <p className="text-sm text-slate-600">For instant events, add a webhook in the repository settings (content type <code>application/json</code>, events: push, pull requests, workflow runs) using the secret you entered:</p>
-              <CodeBlock title="Webhook URL" code={githubWebhookUrl(projectId, created.id)} />
-            </>
+          {WEBHOOK_PROVIDERS.has(def.type) && (
+            <WebhookInstructions projectId={projectId} integrationId={created.id} provider={def.type} />
           )}
         </div>
       </Modal>

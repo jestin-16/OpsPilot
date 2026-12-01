@@ -4,7 +4,7 @@ import { INTEGRATION_TYPES, TYPE_BY_KEY, initialValues, isVisible, toPayload, va
 const def = (t: string) => TYPE_BY_KEY[t];
 
 describe('integration type definitions', () => {
-  it('covers the fourteen integration types', () => {
+  it('covers all twenty-four integration types', () => {
     expect(INTEGRATION_TYPES.map((t) => t.type)).toEqual([
       'DOCKER',
       'KUBERNETES',
@@ -20,6 +20,16 @@ describe('integration type definitions', () => {
       'GITLAB',
       'DATADOG',
       'GRAFANA',
+      'MICROSOFT_TEAMS',
+      'WEBHOOK',
+      'SENTRY',
+      'PROMETHEUS',
+      'LOKI',
+      'CLOUDFLARE',
+      'POSTGRESQL',
+      'REDIS',
+      'BITBUCKET',
+      'TERRAFORM_CLOUD',
     ]);
   });
 
@@ -130,6 +140,23 @@ describe('validate', () => {
     expect(validate(def('GRAFANA'), initialValues(def('GRAFANA')))).toMatch(/instance url/i);
     expect(validate(def('GRAFANA'), { endpoint: 'not-a-url', token: 'glsa_123' })).toMatch(/URL/);
     expect(validate(def('GRAFANA'), { endpoint: 'https://grafana.internal.com', token: 'glsa_123' })).toBeNull();
+  });
+
+  it('validates Microsoft Teams, Webhook, Sentry, Prometheus, Loki, Cloudflare, Postgres, Redis, Bitbucket, and Terraform Cloud', () => {
+    expect(validate(def('MICROSOFT_TEAMS'), initialValues(def('MICROSOFT_TEAMS')))).toMatch(/webhook/i);
+    expect(validate(def('MICROSOFT_TEAMS'), { webhookUrl: 'https://contoso.webhook.office.com/webhookb2/abc' })).toBeNull();
+
+    expect(validate(def('WEBHOOK'), { webhookUrl: 'https://hooks.example.com/events' })).toBeNull();
+    expect(validate(def('SENTRY'), { organization: 'acme', projectSlug: 'api', authToken: 'sntrys_123', baseUrl: 'https://sentry.io' })).toBeNull();
+    expect(validate(def('PROMETHEUS'), { endpoint: 'https://prom.example.com' })).toBeNull();
+    expect(validate(def('LOKI'), { endpoint: 'https://loki.example.com', query: '{app="api"}' })).toBeNull();
+    expect(validate(def('CLOUDFLARE'), { accountId: 'acc123', apiToken: 'cf_tok', apiBaseUrl: 'https://api.cloudflare.com/client/v4' })).toBeNull();
+
+    expect(validate(def('POSTGRESQL'), { host: 'db.internal', port: '99999', database: 'app', username: 'ro' })).toMatch(/65535/);
+    expect(validate(def('POSTGRESQL'), { host: 'db.internal', port: '5432', database: 'app', username: 'ro', sslMode: 'require' })).toBeNull();
+    expect(validate(def('REDIS'), { host: 'redis.internal', port: '6379' })).toBeNull();
+    expect(validate(def('BITBUCKET'), { workspace: 'acme', repoSlug: 'api', apiBaseUrl: 'https://api.bitbucket.org/2.0' })).toBeNull();
+    expect(validate(def('TERRAFORM_CLOUD'), { organization: 'acme-infra', token: 'tf_tok', endpoint: 'https://app.terraform.io/api/v2' })).toBeNull();
   });
 });
 

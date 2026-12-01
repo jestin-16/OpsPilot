@@ -171,9 +171,13 @@ public class IntegrationService {
         com.opspilot.validation.FormChecks.jsonObject(request.getMetadata(), "Metadata");
         Map<String, Object> submitted = new HashMap<>(ConnectorConfig.parseObject(request.getConfiguration()));
         if (request.getConfig() != null) submitted.putAll(request.getConfig());
-        for (String key : List.of("host", "apiServer", "baseUrl", "apiBaseUrl")) {
+        for (String key : List.of("host", "apiServer", "baseUrl", "apiBaseUrl", "endpoint", "webhookUrl")) {
             Object value = submitted.get(key);
-            if (value != null) com.opspilot.validation.FormChecks.endpoint(String.valueOf(value).trim(), key, key.equals("host"));
+            if (value == null) continue;
+            if (key.equals("host") && integration.getProvider() != ProviderType.DOCKER) {
+                continue;
+            }
+            com.opspilot.validation.FormChecks.endpoint(String.valueOf(value).trim(), key, key.equals("host"));
         }
         if (submitted.containsKey("pollSeconds")) {
             String interval = String.valueOf(submitted.get("pollSeconds"));

@@ -1,16 +1,26 @@
 package com.opspilot.connector;
 
 import com.opspilot.connector.impl.AppLogsConnector;
+import com.opspilot.connector.impl.BitbucketConnector;
 import com.opspilot.connector.impl.CicdConnector;
+import com.opspilot.connector.impl.CloudflareConnector;
 import com.opspilot.connector.impl.DatadogConnector;
 import com.opspilot.connector.impl.DiscordConnector;
 import com.opspilot.connector.impl.DockerConnector;
+import com.opspilot.connector.impl.GenericWebhookConnector;
 import com.opspilot.connector.impl.GitConnector;
 import com.opspilot.connector.impl.GitLabConnector;
 import com.opspilot.connector.impl.GrafanaConnector;
 import com.opspilot.connector.impl.KubernetesConnector;
+import com.opspilot.connector.impl.LokiConnector;
+import com.opspilot.connector.impl.MicrosoftTeamsConnector;
 import com.opspilot.connector.impl.PagerDutyConnector;
+import com.opspilot.connector.impl.PostgresConnector;
+import com.opspilot.connector.impl.PrometheusConnector;
+import com.opspilot.connector.impl.RedisConnector;
+import com.opspilot.connector.impl.SentryConnector;
 import com.opspilot.connector.impl.SlackConnector;
+import com.opspilot.connector.impl.TerraformCloudConnector;
 import com.opspilot.enums.ProviderType;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -38,7 +48,17 @@ public class ConnectorContractTest {
                 new PagerDutyConnector(),
                 new GitLabConnector(),
                 new DatadogConnector(),
-                new GrafanaConnector()
+                new GrafanaConnector(),
+                new MicrosoftTeamsConnector(),
+                new GenericWebhookConnector(),
+                new SentryConnector(),
+                new PrometheusConnector(),
+                new LokiConnector(),
+                new CloudflareConnector(),
+                new PostgresConnector(),
+                new RedisConnector(),
+                new BitbucketConnector(),
+                new TerraformCloudConnector()
         );
     }
 
@@ -93,7 +113,9 @@ public class ConnectorContractTest {
         assertTrue(types.containsAll(List.of(
                 ProviderType.DOCKER, ProviderType.KUBERNETES, ProviderType.GITHUB, ProviderType.CICD, ProviderType.APP_LOGS,
                 ProviderType.SLACK, ProviderType.DISCORD, ProviderType.PAGERDUTY, ProviderType.GITLAB,
-                ProviderType.DATADOG, ProviderType.GRAFANA
+                ProviderType.DATADOG, ProviderType.GRAFANA, ProviderType.MICROSOFT_TEAMS, ProviderType.WEBHOOK,
+                ProviderType.SENTRY, ProviderType.PROMETHEUS, ProviderType.LOKI, ProviderType.CLOUDFLARE,
+                ProviderType.POSTGRESQL, ProviderType.REDIS, ProviderType.BITBUCKET, ProviderType.TERRAFORM_CLOUD
         )));
     }
 

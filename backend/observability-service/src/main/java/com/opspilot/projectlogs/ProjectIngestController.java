@@ -146,6 +146,101 @@ public class ProjectIngestController {
         return ResponseEntity.accepted().body(Map.of("accepted", 1));
     }
 
+    @PostMapping("/{projectId}/gitlab/{integrationId}")
+    public ResponseEntity<Map<String, Object>> gitlabWebhook(@PathVariable Long projectId, @PathVariable Long integrationId,
+                                                             @RequestHeader(value = "X-Gitlab-Event", required = false) String event,
+                                                             @RequestHeader(value = "X-Gitlab-Token", required = false) String token,
+                                                             HttpServletRequest request) throws IOException {
+        Optional<Integration> found = integrationRepository.findByIdAndProjectId(integrationId, projectId)
+                .filter(i -> i.getProvider() == ProviderType.GITLAB)
+                .filter(i -> i.getStatus() != IntegrationStatus.DISCONNECTED);
+        byte[] body = readBounded(request.getInputStream());
+        if (body == null) {
+            return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE).body(Map.of("error", "Body too large"));
+        }
+        if (found.isEmpty()) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("error", "Invalid webhook token"));
+        }
+        Integration integration = found.get();
+        ConnectorConfig config = ConnectorConfig.fromJson(projectId, integrationId, integration.getProvider(), integration.getName(),
+                integration.getConfiguration(), integration.getCredentialReference());
+        String expected = config.secret("webhookSecret");
+        if (expected == null || expected.isBlank() || token == null
+                || !java.security.MessageDigest.isEqual(
+                        expected.getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                        token.getBytes(java.nio.charset.StandardCharsets.UTF_8))) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("error", "Invalid webhook token"));
+        }
+        JsonNode payload;
+        try {
+            payload = JSON.readTree(body);
+        } catch (IOException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", "Body is not JSON"));
+        }
+        String kind = payload.path("object_kind").asText(event != null ? event : "event");
+        String project = payload.path("project").path("path_with_namespace").asText("gitlab");
+        String level = "INFO";
+        String message;
+        if ("pipeline".equalsIgnoreCase(kind)) {
+            JsonNode attrs = payload.path("object_attributes");
+            String status = attrs.path("status").asText("unknown");
+            String ref = attrs.path("ref").asText("");
+            if ("failed".equalsIgnoreCase(status) || "canceled".equalsIgnoreCase(status)) level = "ERROR";
+            else if ("running".equalsIgnoreCase(status) || "pending".equalsIgnoreCase(status)) level = "WARN";
+            message = "Pipeline #" + attrs.path("id").asText("") + " on " + ref + " (" + status + ")";
+        } else if ("merge_request".equalsIgnoreCase(kind)) {
+            JsonNode attrs = payload.path("object_attributes");
+            message = "Merge request !" + attrs.path("iid").asText("") + " " + attrs.path("action").asText("updated")
+                    + ": " + attrs.path("title").asText("");
+        } else {
+            String user = payload.path("user_name").asText(payload.path("user_username").asText("someone"));
+            String ref = payload.path("ref").asText("").replace("refs/heads/", "");
+            int commits = payload.path("total_commits_count").asInt(payload.path("commits").size());
+            message = user + " pushed " + commits + " commit(s) to " + (ref.isBlank() ? "repo" : ref);
+        }
+        LogEntry entry = LogEntry.of(ProviderType.GITLAB, level, message, java.time.Instant.now(),
+                Map.of("service", project, "event", kind));
+        ingestService.ingest(projectId, integrationId, integration.getName(), List.of(entry));
+        return ResponseEntity.accepted().body(Map.of("accepted", 1));
+    }
+
+    @PostMapping("/{projectId}/sentry/{integrationId}")
+    public ResponseEntity<Map<String, Object>> sentryWebhook(@PathVariable Long projectId, @PathVariable Long integrationId,
+                                                             @RequestHeader(value = "Sentry-Hook-Signature", required = false) String signature,
+                                                             HttpServletRequest request) throws IOException {
+        Optional<Integration> found = integrationRepository.findByIdAndProjectId(integrationId, projectId)
+                .filter(i -> i.getProvider() == ProviderType.SENTRY)
+                .filter(i -> i.getStatus() != IntegrationStatus.DISCONNECTED);
+        byte[] body = readBounded(request.getInputStream());
+        if (body == null) {
+            return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE).body(Map.of("error", "Body too large"));
+        }
+        if (found.isEmpty()) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("error", "Invalid signature"));
+        }
+        Integration integration = found.get();
+        ConnectorConfig config = ConnectorConfig.fromJson(projectId, integrationId, integration.getProvider(), integration.getName(),
+                integration.getConfiguration(), integration.getCredentialReference());
+        String secret = config.secret("webhookSecret");
+        if (!WebhookSignature.verify(secret, body, signature != null && !signature.startsWith("sha256=") ? "sha256=" + signature : signature)) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("error", "Invalid signature"));
+        }
+        JsonNode payload;
+        try {
+            payload = JSON.readTree(body);
+        } catch (IOException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", "Body is not JSON"));
+        }
+        JsonNode issue = payload.path("data").path("issue");
+        String title = issue.path("title").asText(payload.path("data").path("event").path("title").asText("Sentry issue alert"));
+        String level = com.opspilot.connector.Levels.normalize(issue.path("level").asText("ERROR"));
+        String projectSlug = issue.path("project").path("slug").asText("sentry");
+        LogEntry entry = LogEntry.of(ProviderType.SENTRY, level, title, java.time.Instant.now(),
+                Map.of("service", projectSlug, "action", payload.path("action").asText("triggered")));
+        ingestService.ingest(projectId, integrationId, integration.getName(), List.of(entry));
+        return ResponseEntity.accepted().body(Map.of("accepted", 1));
+    }
+
     /** Returns null when the body is larger than the limit. */
     private byte[] readBounded(InputStream in) throws IOException {
         byte[] data = in.readNBytes(maxBodyBytes + 1);

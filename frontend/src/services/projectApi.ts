@@ -14,7 +14,17 @@ export type IntegrationType =
   | 'PAGERDUTY'
   | 'GITLAB'
   | 'DATADOG'
-  | 'GRAFANA';
+  | 'GRAFANA'
+  | 'MICROSOFT_TEAMS'
+  | 'WEBHOOK'
+  | 'SENTRY'
+  | 'PROMETHEUS'
+  | 'LOKI'
+  | 'CLOUDFLARE'
+  | 'POSTGRESQL'
+  | 'REDIS'
+  | 'BITBUCKET'
+  | 'TERRAFORM_CLOUD';
 export type IntegrationStatus = 'CONNECTING' | 'CONNECTED' | 'DEGRADED' | 'DISCONNECTED' | 'ERROR';
 export type Environment = 'dev' | 'staging' | 'prod';
 
@@ -120,9 +130,12 @@ export const projectApi = {
     await axiosInstance.delete(`/projects/${projectId}/integrations/${id}`);
   },
 
-  /** Containers, namespaces or pods for the pickers. */
-  discover: async (projectId: number, id: number, kind: 'containers' | 'namespaces' | 'pods'): Promise<Array<Record<string, unknown>>> => {
-    const res = await axiosInstance.get<Array<Record<string, unknown>>>(`/projects/${projectId}/integrations/${id}/resources`, { params: { kind } });
+  /** Containers, namespaces, pods, or provider-specific resources for pickers and discovery. */
+  discover: async (projectId: number, id: number, kind?: string): Promise<Array<Record<string, unknown>>> => {
+    const res = await axiosInstance.get<Array<Record<string, unknown>>>(
+      `/projects/${projectId}/integrations/${id}/resources`,
+      kind ? { params: { kind } } : undefined,
+    );
     return res.data;
   },
 

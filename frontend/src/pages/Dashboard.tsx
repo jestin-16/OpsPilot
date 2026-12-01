@@ -26,7 +26,7 @@ import {
   Rocket, Server, Activity, RefreshCw, AlertCircle, 
   Terminal, Plus, Filter, ChevronDown, CheckCircle2,
   ExternalLink, ArrowUpRight, Cpu, Layers, ShieldCheck,
-  Box, X, ScrollText, Sparkles
+  Box, X, ScrollText, Sparkles, Database, Bug, Globe, Bell, MessageSquare, Webhook
 } from 'lucide-react';
 import { useNavigate, Link } from 'react-router-dom';
 import { errorMessage } from '../services/projectApi';
@@ -47,19 +47,47 @@ const PROVIDER_LABELS: Record<string, string> = {
   VERCEL: 'Vercel',
   ORACLE_CLOUD: 'Oracle Cloud',
   GITHUB: 'GitHub Actions',
+  GITLAB: 'GitLab',
+  BITBUCKET: 'Bitbucket',
   PROMETHEUS: 'Prometheus',
   LOKI: 'Loki',
+  SENTRY: 'Sentry',
+  DATADOG: 'Datadog',
+  GRAFANA: 'Grafana',
+  CLOUDFLARE: 'Cloudflare',
+  POSTGRESQL: 'PostgreSQL',
+  REDIS: 'Redis',
+  TERRAFORM_CLOUD: 'Terraform Cloud',
+  SLACK: 'Slack',
+  DISCORD: 'Discord',
+  MICROSOFT_TEAMS: 'Microsoft Teams',
+  PAGERDUTY: 'PagerDuty',
+  WEBHOOK: 'Webhook',
 };
 
 const PROVIDER_ICONS: Record<string, React.ReactNode> = {
   DOCKER: <Box className="w-4 h-4 text-sky-500" />,
   KUBERNETES: <Cpu className="w-4 h-4 text-blue-500" />,
   AWS: <Server className="w-4 h-4 text-amber-500" />,
-  VERCEL: <Layers className="w-4 h-4 text-slate-800 dark:text-slate-200" />,
+  VERCEL: <Layers className="w-4 h-4 text-op-fg" />,
   ORACLE_CLOUD: <Server className="w-4 h-4 text-rose-500" />,
   GITHUB: <Rocket className="w-4 h-4 text-purple-500" />,
+  GITLAB: <Rocket className="w-4 h-4 text-orange-500" />,
+  BITBUCKET: <Rocket className="w-4 h-4 text-blue-600" />,
   PROMETHEUS: <Activity className="w-4 h-4 text-orange-500" />,
   LOKI: <ScrollText className="w-4 h-4 text-emerald-500" />,
+  SENTRY: <Bug className="w-4 h-4 text-rose-500" />,
+  DATADOG: <Activity className="w-4 h-4 text-purple-600" />,
+  GRAFANA: <Activity className="w-4 h-4 text-orange-500" />,
+  CLOUDFLARE: <Globe className="w-4 h-4 text-amber-500" />,
+  POSTGRESQL: <Database className="w-4 h-4 text-sky-600" />,
+  REDIS: <Database className="w-4 h-4 text-rose-600" />,
+  TERRAFORM_CLOUD: <Layers className="w-4 h-4 text-indigo-600" />,
+  SLACK: <MessageSquare className="w-4 h-4 text-violet-600" />,
+  DISCORD: <MessageSquare className="w-4 h-4 text-indigo-500" />,
+  MICROSOFT_TEAMS: <MessageSquare className="w-4 h-4 text-blue-600" />,
+  PAGERDUTY: <Bell className="w-4 h-4 text-emerald-600" />,
+  WEBHOOK: <Webhook className="w-4 h-4 text-op-muted" />,
 };
 
 const SEVERITY_LABELS: Record<string, string> = {
@@ -67,6 +95,29 @@ const SEVERITY_LABELS: Record<string, string> = {
   WARNING: 'Warning',
   INFO: 'Info / Success',
 };
+
+const formatEnumLabel = (value: string) =>
+  value
+    .toLowerCase()
+    .split('_')
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(' ');
+
+const FixWithAiButton: React.FC<{
+  onClick: (e: React.MouseEvent) => void;
+  title: string;
+  className?: string;
+}> = ({ onClick, title, className = '' }) => (
+  <button
+    type="button"
+    onClick={onClick}
+    title={title}
+    className={`inline-flex items-center gap-1 rounded-full border border-op-sage/30 bg-op-sage-soft/80 px-2.5 py-0.5 text-[11px] font-medium text-op-sage hover:border-op-sage/50 hover:bg-op-sage-soft transition-colors cursor-pointer shrink-0 ${className}`}
+  >
+    <Sparkles className="w-3 h-3 shrink-0" />
+    <span>Fix with AI</span>
+  </button>
+);
 
 const matchesSeverity = (value: string | null | undefined, filter: string) => {
   if (filter === 'ALL') return true;
@@ -79,9 +130,9 @@ const matchesSeverity = (value: string | null | undefined, filter: string) => {
 const FilterTrigger: React.FC<{ label: string; active?: boolean }> = ({ label, active = false }) => (
   <button
     type="button"
-    className={`group flex min-h-9 min-w-[160px] items-center justify-between gap-3 rounded-xl border px-3.5 py-1.5 text-left text-xs font-semibold transition-all duration-150 active:scale-[0.98] ${
+    className={`group flex min-h-9 min-w-[160px] items-center justify-between gap-3 rounded-[10px] border px-3.5 py-1.5 text-left text-xs font-medium transition-colors duration-150 active:scale-[0.98] ${
       active
-        ? 'border-op-accent/50 bg-op-accent/5 text-op-accent shadow-xs'
+        ? 'border-op-sage/50 bg-op-sage-soft/60 text-op-fg'
         : 'border-op-border bg-op-surface text-op-fg hover:bg-op-raised hover:border-op-border-strong'
     }`}
   >
@@ -276,20 +327,16 @@ export const Dashboard: React.FC = () => {
           <div>
             <p className="break-words">Version {d.version} to {d.environment}</p>
             {isFailed && (
-              <button
-                type="button"
+              <FixWithAiButton
+                className="mt-2"
                 onClick={(e) => {
                   e.stopPropagation();
                   openAiCopilot(
                     `Diagnose failed deployment #${d.id} for project "${d.projectName}" (version ${d.version}, environment ${d.environment}). Correlate error logs and generate remediation steps.`
                   );
                 }}
-                className="mt-1.5 inline-flex items-center gap-1 rounded bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/20 px-2 py-0.5 text-[10px] font-semibold text-rose-600 dark:text-rose-400 cursor-pointer transition-colors"
                 title="Diagnose deployment failure with AI Copilot"
-              >
-                <Sparkles className="w-2.5 h-2.5" />
-                <span>Fix with AI</span>
-              </button>
+              />
             )}
           </div>
         ),
@@ -325,20 +372,16 @@ export const Dashboard: React.FC = () => {
           <div>
             <p className="break-words">Severity: {i.severity} · {i.affectedService || 'Platform'}</p>
             {isOpen && (
-              <button
-                type="button"
+              <FixWithAiButton
+                className="mt-2"
                 onClick={(e) => {
                   e.stopPropagation();
                   openAiCopilot(
                     `Diagnose Incident #${i.id} [${i.severity}]: "${i.title}". Service: ${i.affectedService || 'Unknown'}. Correlate error logs and generate remediation steps.`
                   );
                 }}
-                className="mt-1.5 inline-flex items-center gap-1 rounded bg-op-accent/10 hover:bg-op-accent/20 border border-op-accent/20 px-2 py-0.5 text-[10px] font-semibold text-op-accent cursor-pointer transition-colors"
                 title="Diagnose incident with AI Copilot"
-              >
-                <Sparkles className="w-2.5 h-2.5" />
-                <span>Fix with AI</span>
-              </button>
+              />
             )}
           </div>
         ),
@@ -360,20 +403,16 @@ export const Dashboard: React.FC = () => {
           <div>
             <p className="break-words">{l.message}</p>
             {isError && (
-              <button
-                type="button"
+              <FixWithAiButton
+                className="mt-2"
                 onClick={(e) => {
                   e.stopPropagation();
                   openAiCopilot(
                     `Analyze error log [${l.logLevel}]: "${l.message}". Source: ${l.sourceService || 'telemetry'}. Provide root cause analysis and prescriptive remediation steps.`
                   );
                 }}
-                className="mt-1.5 inline-flex items-center gap-1 rounded bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/20 px-2 py-0.5 text-[10px] font-semibold text-rose-600 dark:text-rose-400 cursor-pointer transition-colors"
                 title="Diagnose error log with AI Copilot"
-              >
-                <Sparkles className="w-2.5 h-2.5" />
-                <span>Fix with AI</span>
-              </button>
+              />
             )}
           </div>
         ),
@@ -428,10 +467,12 @@ export const Dashboard: React.FC = () => {
       key: 'environment', 
       header: 'Environment', 
       render: (d) => (
-        <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold tracking-wide uppercase ${
+        <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-medium capitalize border ${
           d.environment === 'production' 
-            ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400' 
-            : 'bg-amber-500/10 text-amber-600 dark:text-amber-400'
+            ? 'bg-emerald-50 text-emerald-700 border-emerald-200/70' 
+            : d.environment === 'staging'
+            ? 'bg-amber-50 text-amber-800 border-amber-200/70'
+            : 'bg-sky-50 text-sky-800 border-sky-200/70'
         }`}>
           {d.environment}
         </span>
@@ -442,7 +483,7 @@ export const Dashboard: React.FC = () => {
       header: 'Status', 
       render: (d) => (
         <Badge variant={deploymentStatusVariant(d.status)}>
-          {d.status}
+          {formatEnumLabel(d.status)}
         </Badge>
       )
     },
@@ -533,13 +574,13 @@ export const Dashboard: React.FC = () => {
               </p>
 
               {/* Quick Telemetry Chips */}
-              <div className="mt-4 flex flex-wrap items-center gap-2.5">
+              <div className="mt-4 flex flex-wrap items-center gap-2">
                 {k8sOverview && (
                   <Link
                     to="/kubernetes"
                     className="dashboard-telemetry"
                   >
-                    <Cpu className="w-3.5 h-3.5 text-blue-500" />
+                    <Cpu className="w-3.5 h-3.5 text-blue-500 shrink-0" />
                     <span>{k8sOverview.runningPods} running pods</span>
                     <ArrowUpRight className="w-3 h-3 opacity-70" />
                   </Link>
@@ -548,12 +589,12 @@ export const Dashboard: React.FC = () => {
                   to="/docker"
                   className="dashboard-telemetry"
                 >
-                  <Box className="w-3.5 h-3.5 text-sky-500" />
+                  <Box className="w-3.5 h-3.5 text-sky-500 shrink-0" />
                   <span>{providerCounts['DOCKER'] ?? 0} containers</span>
                   <ArrowUpRight className="w-3 h-3 opacity-70" />
                 </Link>
                 <div className="dashboard-telemetry">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
                   <span>{deployments.length} releases</span>
                 </div>
               </div>
@@ -602,8 +643,8 @@ export const Dashboard: React.FC = () => {
         {/* 2. Unified Scope & Resource Filters */}
         <div className="dashboard-filterbar flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2.5">
-            <div className="flex items-center gap-1.5 px-1 text-[11px] font-bold uppercase tracking-[0.14em] text-op-muted">
-              <Filter className="w-3.5 h-3.5 text-op-muted" /> Filters:
+            <div className="flex items-center gap-1.5 px-1 text-xs font-medium text-op-muted">
+              <Filter className="w-3.5 h-3.5 text-op-muted" /> Filters
             </div>
 
             <Dropdown
@@ -677,22 +718,22 @@ export const Dashboard: React.FC = () => {
         <div className="dashboard-metrics dashboard-metrics-four">
           <Card className="flex flex-col justify-between">
             <div className="dashboard-metric-heading">
-              <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-op-muted">Workloads</span>
+              <span className="text-xs font-medium text-op-muted">Workloads</span>
               <div className="dashboard-metric-icon">
                 <Layers className="w-4 h-4" />
               </div>
             </div>
             <div>
               <div className="flex items-baseline justify-between gap-2">
-                <div className="text-3xl font-black text-op-fg tracking-tight font-mono">{filteredResources.length}</div>
-                <span className="text-[11px] font-mono text-op-sage font-semibold bg-op-sage-soft px-2 py-0.5 rounded-full">
+                <div className="text-3xl font-semibold text-op-fg tracking-tight font-mono">{filteredResources.length}</div>
+                <span className="text-[11px] font-mono text-op-sage font-medium bg-white/75 px-2 py-0.5 rounded-full border border-op-sage/20">
                   Live
                 </span>
               </div>
               <p className="mt-1 text-xs text-op-muted">
                 Pods, containers & services
               </p>
-              <div className="mt-2 pt-1 border-t border-op-border/50">
+              <div className="mt-2.5">
                 <MetricSparkline type="wave" color="#526c57" />
               </div>
             </div>
@@ -700,76 +741,74 @@ export const Dashboard: React.FC = () => {
 
           <Card className="flex flex-col justify-between">
             <div className="dashboard-metric-heading">
-              <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-op-muted">Healthy workloads</span>
+              <span className="text-xs font-medium text-op-muted">Healthy workloads</span>
               <div className="dashboard-metric-icon">
                 <CheckCircle2 className="w-4 h-4 text-emerald-600" />
               </div>
             </div>
-            <div>
-              <div className="flex items-center justify-between gap-2">
-                <div>
-                  <div className="text-3xl font-black text-emerald-600 dark:text-emerald-400 tracking-tight font-mono">
-                    {healthyResources}
-                  </div>
-                  <p className="mt-0.5 text-xs text-op-muted">
-                    {warningResources} warnings · {criticalResources} critical
-                  </p>
+            <div className="flex items-end justify-between gap-3">
+              <div className="min-w-0">
+                <div className="text-3xl font-semibold text-emerald-600 tracking-tight font-mono">
+                  {healthyResources}
                 </div>
-                <MetricSparkline 
-                  type="gauge" 
-                  value={filteredResources.length ? Math.round((healthyResources / filteredResources.length) * 100) : 100} 
-                  color="#10b981" 
-                />
+                <p className="mt-1 text-xs text-op-muted">
+                  {warningResources} {warningResources === 1 ? 'warning' : 'warnings'} · {criticalResources} critical
+                </p>
               </div>
+              <MetricSparkline
+                type="gauge"
+                value={filteredResources.length ? Math.round((healthyResources / filteredResources.length) * 100) : 100}
+                color="#10b981"
+                className="shrink-0"
+              />
             </div>
           </Card>
 
           <Card className="flex flex-col justify-between">
             <div className="dashboard-metric-heading">
-              <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-op-muted">Active incidents</span>
-              <div className={`w-8 h-8 rounded-xl flex items-center justify-center border ${
+              <span className="text-xs font-medium text-op-muted">Active incidents</span>
+              <div className={`dashboard-metric-icon ${
                 criticalResources > 0 || scopedIncidents.some(i => i.status === 'OPEN')
-                  ? 'bg-rose-500/10 border-rose-500/20 text-rose-600 dark:text-rose-400'
-                  : 'bg-emerald-500/10 border-emerald-500/20 text-emerald-600 dark:text-emerald-400'
+                  ? '!bg-rose-50 !text-rose-600'
+                  : '!bg-emerald-50 !text-emerald-600'
               }`}>
                 <ShieldCheck className="w-4 h-4" />
               </div>
             </div>
-            <div>
-              <div className="flex items-center justify-between gap-2">
-                <div>
-                  <div className="text-3xl font-black text-op-fg tracking-tight font-mono">
-                    {scopedIncidents.filter(i => !['RESOLVED', 'CLOSED', 'FIXED'].includes(i.status.toUpperCase())).length}
-                  </div>
-                  <p className="mt-0.5 text-xs text-op-muted">
-                    {scopedIncidents.filter(i => ['RESOLVED', 'CLOSED', 'FIXED'].includes(i.status.toUpperCase())).length} resolved recently
-                  </p>
+            <div className="flex items-end justify-between gap-3">
+              <div className="min-w-0">
+                <div className="text-3xl font-semibold text-op-fg tracking-tight font-mono">
+                  {scopedIncidents.filter(i => !['RESOLVED', 'CLOSED', 'FIXED'].includes(i.status.toUpperCase())).length}
                 </div>
-                <MetricSparkline 
-                  type="radar" 
-                  value={scopedIncidents.filter(i => !['RESOLVED', 'CLOSED', 'FIXED'].includes(i.status.toUpperCase())).length} 
-                />
+                <p className="mt-1 text-xs text-op-muted">
+                  {scopedIncidents.filter(i => ['RESOLVED', 'CLOSED', 'FIXED'].includes(i.status.toUpperCase())).length} resolved recently
+                </p>
               </div>
+              <MetricSparkline
+                type="radar"
+                value={scopedIncidents.filter(i => !['RESOLVED', 'CLOSED', 'FIXED'].includes(i.status.toUpperCase())).length}
+                className="shrink-0"
+              />
             </div>
           </Card>
 
           <Card className="flex flex-col justify-between">
             <div className="dashboard-metric-heading">
-              <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-op-muted">Pipeline success</span>
+              <span className="text-xs font-medium text-op-muted">Pipeline success</span>
               <div className="dashboard-metric-icon">
                 <Activity className="w-4 h-4 text-op-sage" />
               </div>
             </div>
             <div>
               <div className="flex items-baseline justify-between gap-2">
-                <span className="text-3xl font-black text-op-fg tracking-tight font-mono">{pipelineSuccessRate}%</span>
+                <span className="text-3xl font-semibold text-op-fg tracking-tight font-mono">{pipelineSuccessRate}%</span>
                 <span className="text-xs text-op-muted font-mono">({successPipelines}/{scopedPipelines.length} runs)</span>
               </div>
-              <div className="mt-2.5 flex items-center justify-between gap-3">
-                <div className="h-1.5 w-full bg-op-raised rounded-full overflow-hidden">
-                  <div 
+              <div className="mt-3 flex items-center gap-3">
+                <div className="h-1.5 flex-1 min-w-[48px] bg-op-raised rounded-full overflow-hidden">
+                  <div
                     className="h-full bg-op-sage rounded-full transition-all duration-500"
-                    style={{ width: `${pipelineSuccessRate}%` }} 
+                    style={{ width: `${pipelineSuccessRate}%` }}
                   />
                 </div>
                 <MetricSparkline type="bars" value={pipelineSuccessRate} color="#526c57" />
@@ -831,12 +870,12 @@ export const Dashboard: React.FC = () => {
               </div>
 
               {issueFeed.length > 0 ? (
-                <div className="dashboard-feed divide-y divide-op-border">
+                <div className={`dashboard-feed divide-y divide-op-border ${showAllIssues ? 'dashboard-feed-scroll' : ''}`}>
                   {(showAllIssues ? issueFeed : issueFeed.slice(0, 5)).map(issue => (
-                    <div key={issue.id} className="flex items-center justify-between gap-4 py-3.5 first:pt-0 last:pb-0">
+                    <div key={issue.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-4 py-3.5 first:pt-0 last:pb-0">
                       <div className="min-w-0 flex-1">
                         <div className="flex min-w-0 items-center gap-2">
-                          <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${
+                          <span className={`h-2 w-2 shrink-0 rounded-full ${
                             issue.resolved 
                               ? 'bg-emerald-500' 
                               : issue.severity.toUpperCase() === 'INFO' 
@@ -847,33 +886,28 @@ export const Dashboard: React.FC = () => {
                           }`} />
                           <p className="break-words text-sm font-medium text-op-fg">{issue.title}</p>
                         </div>
-                        <p className="mt-1 pl-4.5 text-xs text-op-muted">
-                          {issue.kind} · <span className="font-semibold">{issue.severity}</span>
+                        <p className="mt-1 pl-4 text-xs text-op-muted">
+                          {issue.kind} · <span className="font-medium">{formatEnumLabel(issue.severity)}</span>
                           {issue.resource ? ` · ${issue.resource}` : ''} · {new Date(issue.timestamp).toLocaleDateString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
                         </p>
                       </div>
-                      <div className="flex items-center gap-2 shrink-0">
+                      <div className="flex items-center gap-2 pl-4 sm:pl-0 shrink-0">
                         {!issue.resolved && (
-                          <button
-                            type="button"
+                          <FixWithAiButton
                             onClick={(e) => {
                               e.stopPropagation();
                               openAiCopilot(
                                 `Diagnose operational issue [${issue.kind} - ${issue.severity}]: "${issue.title}". Resource: ${issue.resource || 'Platform'}. Correlate error logs and generate a 3-step prescriptive remediation plan.`
                               );
                             }}
-                            className="inline-flex items-center gap-1.5 rounded-lg border border-op-accent/30 bg-op-accent/10 px-2.5 py-1 text-xs font-semibold text-op-accent hover:bg-op-accent/20 hover:border-op-accent/50 transition-all cursor-pointer shadow-2xs"
                             title="Diagnose with AI Copilot & get remediation steps"
-                          >
-                            <Sparkles className="w-3 h-3 text-op-accent animate-pulse" />
-                            <span>Fix with AI</span>
-                          </button>
+                          />
                         )}
                         <Badge 
                           variant={issue.resolved ? 'success' : ['CRITICAL', 'ERROR', 'FATAL'].includes(issue.severity.toUpperCase()) ? 'error' : issue.severity.toUpperCase() === 'INFO' ? 'info' : 'warning'} 
-                          className="shrink-0 font-semibold"
+                          className="shrink-0"
                         >
-                          {issue.status}
+                          {formatEnumLabel(issue.status)}
                         </Badge>
                       </div>
                     </div>
@@ -893,14 +927,14 @@ export const Dashboard: React.FC = () => {
               <div className="dashboard-panel-heading flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <div className="flex items-center gap-2">
-                    <span className="h-2 w-2 rounded-full bg-op-sage animate-ping" />
+                    <span className="h-2 w-2 rounded-full bg-op-sage" />
                     <h2 className="text-base font-bold text-op-fg">Recent activity</h2>
                   </div>
                   <p className="text-xs text-op-muted mt-0.5">Latest deployments, logs, and events</p>
                 </div>
 
                 {/* Feed Filter Segmented Controls */}
-                <div className="flex items-center gap-1 rounded-xl border border-op-border bg-op-raised/60 p-1">
+                <div className="w-full sm:w-auto grid grid-cols-4 sm:inline-flex items-center gap-1 rounded-xl border border-op-border bg-op-raised/60 p-1">
                   {(['ALL', 'DEPLOYMENTS', 'INCIDENTS', 'LOGS'] as const).map(tab => (
                     <button
                       key={tab}
@@ -916,7 +950,7 @@ export const Dashboard: React.FC = () => {
               </div>
 
               {filteredActivityFeed.length > 0 ? (
-                <div className="dashboard-feed pr-2 pt-2">
+                <div className={`dashboard-feed pt-1 ${showAllActivity ? 'dashboard-feed-scroll' : ''}`}>
                   <Timeline events={showAllActivity ? filteredActivityFeed : filteredActivityFeed.slice(0, 5)} />
                 </div>
               ) : (
@@ -973,13 +1007,18 @@ export const Dashboard: React.FC = () => {
             </div>
           </Card>
           <Card className="dashboard-panel dashboard-integrations">
-              <div className="dashboard-panel-heading"><div><h2>Integration status</h2><p>Connection health across your providers</p></div><Server className="h-4 w-4 text-op-muted" /></div>
+              <div className="dashboard-panel-heading">
+                <div><h2>Integration status</h2><p>Connection health across your providers</p></div>
+                <div className="dashboard-metric-icon">
+                  <Server className="h-4 w-4" />
+                </div>
+              </div>
               {health?.integrations && health.integrations.length > 0 ? (
                 <div className="dashboard-integration-list">
                   {health.integrations.map(integration => (
                     <div key={integration.provider} className="dashboard-integration-row">
                       <div className="flex items-center gap-2.5 min-w-0">
-                        <span className="p-1.5 rounded-lg bg-op-surface border border-op-border">
+                        <span className="p-1.5 rounded-lg bg-op-raised border border-op-border shrink-0">
                           {PROVIDER_ICONS[integration.provider] || <Server className="w-3.5 h-3.5 text-op-muted" />}
                         </span>
                         <div className="min-w-0">
@@ -989,16 +1028,11 @@ export const Dashboard: React.FC = () => {
                           )}
                         </div>
                       </div>
-                      <div className="flex items-center gap-2 shrink-0">
-                        <span className="font-mono text-[10px] text-op-muted bg-op-raised px-2 py-0.5 rounded-md border border-op-border">
-                          {integration.status === 'CONNECTED' ? '<25ms' : '—'}
-                        </span>
-                        <StatusIndicator
-                          status={integration.status === 'CONNECTED' ? 'active' : integration.status === 'DISABLED' ? 'inactive' : 'error'}
-                          text={integration.status.toLowerCase()}
-                          className="shrink-0 text-xs"
-                        />
-                      </div>
+                      <StatusIndicator
+                        status={integration.status === 'CONNECTED' ? 'active' : integration.status === 'DISABLED' ? 'inactive' : 'error'}
+                        text={integration.status.toLowerCase()}
+                        className="shrink-0 text-xs"
+                      />
                     </div>
                   ))}
                 </div>

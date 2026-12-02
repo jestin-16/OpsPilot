@@ -118,7 +118,7 @@ services:
     restart: unless-stopped
     volumes:
       - ./ai-service/data:/app/data
-      - ./ai-service/models:/app/models
+      - ${AI_MODELS_DIR:-./ai-service/models}:/app/models
     environment:
       - PORT=8086
       - PYTHONUNBUFFERED=1

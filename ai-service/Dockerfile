@@ -10,7 +10,7 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir --extra-index-url https://download.pytorch.org/whl/cpu -r requirements.txt
 
 COPY model_def.py engine.py service.py dataset_generator.py ./
-COPY models/ ./models/
+RUN mkdir -p /app/models
 COPY data/ ./data/
 
 EXPOSE 8086

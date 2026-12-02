@@ -99,6 +99,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          if [ -d "$HOME/Projects/OpsPilot/ai-service/models" ]; then
+            export AI_MODELS_DIR="$HOME/Projects/OpsPilot/ai-service/models"
+          fi
           echo "Inspecting changed files in commit ${{ github.sha }}..."
           CHANGED_FILES=$(git diff-tree --no-commit-id --name-only -r "${{ github.sha }}" || true)
           echo "$CHANGED_FILES"

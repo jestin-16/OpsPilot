@@ -1,95 +1,129 @@
-# OpsPilot Cloudflare Hosting Cheatsheet
+# OpsPilot Hosting & Toggle Cheatsheet
 
-Quick reference commands to start, stop, restart, and monitor your OpsPilot hosting on Linux (Omarchy / Arch with `systemd` and Docker Compose).
+Quick reference commands to turn OpsPilot hosting **on**, **off** (to free RAM/CPU), switch to **local dev**, and control **boot auto-start** on Linux (Omarchy / Arch with `systemd` and Docker Compose).
 
 ---
 
-## 🟢 1. START HOSTING
+## 🟢 1. TURN ON HOSTING (PRODUCTION)
 
-Run in your project directory (`/home/jestin/Projects/OpsPilot`):
+Run in `/home/jestin/Projects/OpsPilot`:
+
 ```bash
-# Start existing stopped containers (fastest)
+# 1. Ensure Docker daemon is running (if disabled at boot)
+sudo systemctl start docker
+
+# 2. Start existing stopped containers (fastest)
 docker compose start
 
 # Or create/start all containers in the background
 docker compose up -d
 
-# Optional: include Grafana + Blackbox Exporter monitoring profile
+# Optional: include Grafana monitoring profile
 docker compose --profile monitoring up -d
+
+# 3. Start Cloudflare Tunnel (exposes https://opspilot.jestin16.dev)
+sudo systemctl start cloudflared
+
+# 4. (Optional) Start GitHub Actions auto-deploy runner
+sudo systemctl start actions.runner.jestin-16-OpsPilot.jestin.service
 ```
 
-Start the Cloudflare Tunnel:
+One-line full deploy / update from this machine:
 ```bash
-sudo systemctl start cloudflared
+./scripts/deploy.sh                 # git pull + rebuild changed/all + health check
+./scripts/deploy.sh --no-pull       # deploy current local changes without git pull
+./scripts/deploy.sh --frontend-only # fast rebuild & restart of frontend only
 ```
 
 ---
 
-## 🔴 2. STOP HOSTING (FREE RAM)
+## 🔴 2. TURN OFF HOSTING (FREE RAM)
 
-Stop the Cloudflare Tunnel:
+Stop public ingress, auto-deploy runner, and containers cleanly (preserves `postgres_data` and `loki_data` volumes):
+
 ```bash
+# 1. Stop Cloudflare Tunnel (takes https://opspilot.jestin16.dev offline)
 sudo systemctl stop cloudflared
-```
 
-Stop the OpsPilot containers (preserves database/Loki volumes and frees RAM; stopped containers stay stopped across reboots):
-```bash
-# Stop containers without removing them (fast to resume with `docker compose start`)
+# 2. (Optional) Stop GitHub Actions runner so pushes won't wake builds until started
+sudo systemctl stop actions.runner.jestin-16-OpsPilot.jestin.service
+
+# 3. Stop OpsPilot containers without removing them (fast resume with `docker compose start`)
 docker compose stop
 
 # OR remove containers and network too (volumes like postgres_data & loki_data are kept)
 docker compose down
 ```
 
-### Boot Auto-Start Controls
+---
+
+## ⚙️ 3. BOOT AUTO-START CONTROLS
+
+Choose whether OpsPilot services start automatically when you boot your machine, or stay off until you turn them on manually:
+
 ```bash
-# Prevent cloudflared from starting automatically on boot (and stop it now)
+# Disable auto-start on boot (and stop immediately) — best when saving battery/RAM
 sudo systemctl disable --now cloudflared
+sudo systemctl disable --now actions.runner.jestin-16-OpsPilot.jestin.service
 
-# Re-enable cloudflared auto-start on boot (and start it now)
+# Re-enable auto-start on boot (and start immediately)
+sudo systemctl enable --now docker
 sudo systemctl enable --now cloudflared
+sudo systemctl enable --now actions.runner.jestin-16-OpsPilot.jestin.service
+```
+
+*(Note: containers started with `docker compose up -d` have `restart: unless-stopped`, so if you run `docker compose stop` before shutting down, they stay stopped on reboot even when `docker.service` is enabled.)*
+
+---
+
+## 💻 4. LOCAL DEVELOPMENT MODE (`localhost:5173`)
+
+Run Vite with hot reload against the local microservices without needing to rebuild Docker images on every UI edit:
+
+```bash
+# Starts backend & data containers (if not running) + Vite dev server on :5173
+./scripts/dev.sh
+
+# If backend containers are already running:
+./scripts/dev.sh --fe-only
 ```
 
 ---
 
-## 🔄 3. RESTART & REBUILD
+## 🔄 5. RESTART & REBUILD
 
-Restart OpsPilot containers:
 ```bash
+# Restart all OpsPilot containers
 docker compose restart
-```
 
-Rebuild and recreate containers after code or `.env` changes:
-```bash
+# Rebuild and recreate containers after code or `.env` changes
 docker compose up -d --build
-```
 
-Restart the Cloudflare Tunnel:
-```bash
+# Fast rebuild of just the frontend
+./scripts/deploy.sh --frontend-only
+
+# Restart Cloudflare Tunnel or GitHub Runner
 sudo systemctl restart cloudflared
+sudo systemctl restart actions.runner.jestin-16-OpsPilot.jestin.service
 ```
 
 ---
 
-## 🔍 4. CHECK STATUS & LOGS
+## 🔍 6. CHECK STATUS & LOGS
 
-Check running Docker containers:
 ```bash
+# Check running Docker containers
 docker ps
-```
 
-Check Cloudflare Tunnel status and logs:
-```bash
-systemctl status cloudflared
+# Check systemd service status (Cloudflare Tunnel + GitHub Runner)
+systemctl status cloudflared actions.runner.jestin-16-OpsPilot.jestin.service
+
+# Follow Cloudflare Tunnel or Runner logs
 journalctl -u cloudflared -f
-```
+journalctl -u actions.runner.jestin-16-OpsPilot.jestin.service -f
 
-View live logs from OpsPilot containers:
-```bash
-# All services
+# View live container logs
 docker compose logs -f
-
-# Specific services
 docker compose logs -f frontend
 docker compose logs -f core-service
 docker compose logs -f observability-service
@@ -99,14 +133,15 @@ docker compose logs -f ai-service
 
 ---
 
-## 🌐 5. ACCESS URLS
+## 🌐 7. ACCESS URLS & DATABASE
 
 - **Public Production URL:** `https://opspilot.jestin16.dev`
-- **Local Web UI & Nginx Edge Proxy:** `http://localhost` (also `http://localhost:8080`)
+- **Local Production UI & Nginx Edge Proxy:** `http://localhost` (also `http://localhost:8080`)
+- **Local Vite Dev Server (`./scripts/dev.sh`):** `http://localhost:5173`
 - **Core Service (Loopback):** `http://127.0.0.1:8082`
 - **Observability Service (Loopback):** `http://127.0.0.1:8083`
 - **Log Watcher Service (Loopback):** `http://127.0.0.1:8085`
 - **AI Service (Loopback):** `http://127.0.0.1:8086`
 - **PostgreSQL (Loopback):** `127.0.0.1:5432` (DB/User: `opspilot`)
 - **Grafana (`--profile monitoring`):** `http://127.0.0.1:3000` (uses `GRAFANA_ADMIN_PASSWORD` from `.env`)
-- **Blackbox Exporter (`--profile monitoring`):** `http://127.0.0.1:9115`
+- **Blackbox Exporter:** `http://127.0.0.1:9115`

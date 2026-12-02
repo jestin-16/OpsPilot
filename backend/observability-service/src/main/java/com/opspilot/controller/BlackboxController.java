@@ -19,8 +19,8 @@ public class BlackboxController {
         this.blackboxService = blackboxService;
     }
 
-    // The /blackbox page is DevOps-only; the service also refuses non-public targets.
-    @PreAuthorize("hasRole('DEVOPS') or hasRole('ADMIN')")
+    // Accessible to authenticated platform roles; BlackboxService refuses non-public targets via PublicUrls.
+    @PreAuthorize("hasRole('DEVELOPER') or hasRole('DEVOPS') or hasRole('ADMIN')")
     @GetMapping("/probe")
     public ResponseEntity<Map<String, Object>> probeUrl(@RequestParam String url) {
         return ResponseEntity.ok(blackboxService.probeUrl(url));

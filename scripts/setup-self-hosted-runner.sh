@@ -7,7 +7,7 @@ set -euo pipefail
 
 REPO_URL="https://github.com/jestin-16/OpsPilot"
 RUNNER_DIR="${HOME}/actions-runner"
-RUNNER_VERSION="2.338.0"
+RUNNER_VERSION="2.338.2"
 RUNNER_TOKEN="${1:-}"
 
 echo "=========================================================="
@@ -56,6 +56,10 @@ echo "Configuring Linux runner against ${REPO_URL}..."
   --replace
 
 echo "Installing and starting systemd service (requires sudo)..."
+if ! id -nG "$USER" | grep -qw docker; then
+  echo "Adding $USER to docker group so the runner can run 'docker compose'..."
+  sudo usermod -aG docker "$USER"
+fi
 sudo ./svc.sh install "$USER"
 sudo ./svc.sh start
 

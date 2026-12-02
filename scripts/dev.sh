@@ -29,7 +29,7 @@ done
 
 if [ "$FE_ONLY" = false ]; then
   echo "[1/2] Starting OpsPilot backend & data containers..."
-  docker compose up -d postgres loki prometheus ai-service core-service observability-service log-watcher-service
+  docker compose up -d postgres loki prometheus blackbox ai-service core-service observability-service log-watcher-service
 fi
 
 echo "[2/2] Starting Vite dev server on http://localhost:5173..."

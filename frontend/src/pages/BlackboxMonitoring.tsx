@@ -144,6 +144,7 @@ export const BlackboxMonitoring: React.FC = () => {
   const [startTime]                       = useState(() => Date.now());
   const [elapsedSec, setElapsedSec]       = useState(0);
   const [serviceStatus, setServiceStatus] = useState<'ready' | 'starting' | 'error'>('ready');
+  const [serviceError, setServiceError]   = useState<{ title: string; detail: string } | null>(null);
   const logEndRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -157,7 +158,7 @@ export const BlackboxMonitoring: React.FC = () => {
   }, []);
 
   const resetSession = useCallback(() => {
-    setHistory([]); setCurrent(null); setLogs([]);
+    setHistory([]); setCurrent(null); setLogs([]); setServiceStatus('ready'); setServiceError(null);
   }, []);
 
   useEffect(() => {
@@ -173,6 +174,7 @@ export const BlackboxMonitoring: React.FC = () => {
         const data: ProbeResult = await api.probeUrl(url, controller.signal);
         if (!active) return;
         setServiceStatus('ready'); // React skips the render when it is already 'ready'
+        setServiceError(null);
         setCurrent(data);
         const latMs = data.duration * 1000;
         const isUp  = data.success === 1.0;
@@ -199,14 +201,55 @@ export const BlackboxMonitoring: React.FC = () => {
         }
       } catch (err) {
         if (!active) return;
-        const e = err as { code?: string; name?: string; message?: string; response?: { status?: number } } | null;
+        const e = err as {
+          code?: string;
+          name?: string;
+          message?: string;
+          response?: { status?: number; data?: { message?: string; error?: string } };
+        } | null;
         if (e?.code === 'ERR_CANCELED' || e?.name === 'CanceledError') return;
-        if (e?.response?.status === 503 || e?.message?.includes('503') || e?.message?.includes('Network Error')) {
+
+        const status = e?.response?.status;
+        const serverMsg = e?.response?.data?.message || e?.response?.data?.error;
+
+        if (status === 503 || e?.message?.includes('503') || e?.message?.includes('Network Error')) {
           setServiceStatus('starting');
-          addLog(`⏳ Backend starting up or downloading dependencies... (503)`, 'warn');
+          setServiceError(null);
+          addLog(`⏳ Backend starting up or unreachable (${status ?? 'network'})`, 'warn');
+        } else if (status === 401) {
+          setServiceStatus('error');
+          setServiceError({
+            title: 'Session Expired (401)',
+            detail: 'Your authentication session is missing or expired. Please sign in again.',
+          });
+          addLog(`❌ Authentication required (HTTP 401)`, 'error');
+          setProbing(false);
+          return;
+        } else if (status === 403) {
+          setServiceStatus('error');
+          setServiceError({
+            title: 'Access Denied (403)',
+            detail: serverMsg || 'Your account role does not have permission to run Blackbox probes.',
+          });
+          addLog(`❌ Access denied (HTTP 403)${serverMsg ? `: ${serverMsg}` : ''}`, 'error');
+          setProbing(false);
+          return;
+        } else if (status === 400) {
+          setServiceStatus('error');
+          setServiceError({
+            title: 'Invalid Probe Target (400)',
+            detail: serverMsg || 'Only public http:// or https:// URLs can be probed.',
+          });
+          addLog(`❌ Invalid target (HTTP 400)${serverMsg ? `: ${serverMsg}` : ''}`, 'error');
+          setProbing(false);
+          return;
         } else {
           setServiceStatus('error');
-          addLog(`❌ Backend probe API unreachable`, 'error');
+          setServiceError({
+            title: status ? `Probe Error (HTTP ${status})` : 'API Unreachable',
+            detail: serverMsg || 'The observability service is currently down or unreachable.',
+          });
+          addLog(`❌ Backend probe failed${status ? ` (HTTP ${status})` : ''}${serverMsg ? `: ${serverMsg}` : ''}`, 'error');
         }
       }
 
@@ -256,8 +299,8 @@ export const BlackboxMonitoring: React.FC = () => {
           <div className="bg-rose-50 border-l-4 border-rose-500 p-4 rounded shadow-sm flex items-center gap-3">
             <XCircle className="w-5 h-5 text-rose-500" />
             <div>
-              <h3 className="text-rose-800 font-bold text-sm">API Unreachable</h3>
-              <p className="text-rose-700 text-xs mt-0.5">The backend microservices are currently down or unreachable.</p>
+              <h3 className="text-rose-800 font-bold text-sm">{serviceError?.title || 'API Unreachable'}</h3>
+              <p className="text-rose-700 text-xs mt-0.5">{serviceError?.detail || 'The backend microservices are currently down or unreachable.'}</p>
             </div>
           </div>
         )}

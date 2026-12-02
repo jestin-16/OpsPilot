@@ -208,11 +208,10 @@ services:
       - prometheus
       - postgres
 
-  # Optional synthetic probe exporter: run with `docker compose --profile monitoring up`
+  # Synthetic HTTP/TLS probe exporter used by /blackbox
   blackbox:
     image: prom/blackbox-exporter:v0.28.0
     container_name: opspilot-blackbox
-    profiles: ["monitoring"]
     ports:
       - "127.0.0.1:9115:9115"
     dns:

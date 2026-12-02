@@ -3,6 +3,7 @@
  * from anywhere in the OpsPilot frontend (Incidents, Logs, Deployments, Kubernetes).
  */
 export const OPEN_COPILOT_EVENT = 'opspilot:open-copilot';
+export const TOGGLE_COPILOT_EVENT = 'opspilot:toggle-copilot';
 
 export interface OpenCopilotDetail {
   prompt?: string;
@@ -14,4 +15,9 @@ export function openAiCopilot(prompt?: string): void {
     detail: { prompt },
   });
   window.dispatchEvent(event);
+}
+
+export function toggleAiCopilot(): void {
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(new CustomEvent(TOGGLE_COPILOT_EVENT));
 }

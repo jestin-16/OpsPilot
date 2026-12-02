@@ -27,9 +27,11 @@ import {
   KeyRound,
   Eye,
   ChevronRight,
+  Sparkles,
 } from 'lucide-react';
 import { OpsPilotLogo } from './OpsPilotLogo';
 import { AiCopilotDrawer } from './AiCopilotDrawer';
+import { toggleAiCopilot } from '../lib/copilotEvents';
 import '../styles/dashboard.css';
 import { canAccessRole } from '../utils/roles';
 import { useProject } from '../context/ProjectContext';
@@ -218,7 +220,7 @@ export const SidebarLayout: React.FC<{ children: React.ReactNode }> = ({ childre
         />
       )}
       
-      <aside id="dashboard-navigation" aria-label="Workspace navigation" className={`dashboard-sidebar fixed inset-y-3 left-3 z-40 flex w-[min(86vw,248px)] shrink-0 flex-col justify-between rounded-3xl border border-op-border bg-op-surface transition-transform duration-200 md:relative md:inset-auto md:z-20 md:m-4 md:mr-0 md:w-[232px] md:translate-x-0 ${mobileNavOpen ? 'translate-x-0' : '-translate-x-[calc(100%+1rem)] md:translate-x-0'}`}>
+      <aside id="dashboard-navigation" aria-label="Workspace navigation" className={`dashboard-sidebar fixed inset-y-3 left-3 z-40 flex w-[min(86vw,260px)] shrink-0 flex-col justify-between rounded-3xl border border-op-border bg-op-surface transition-transform duration-200 md:relative md:inset-auto md:z-20 md:m-4 md:mr-0 md:w-[248px] md:translate-x-0 ${mobileNavOpen ? 'translate-x-0' : '-translate-x-[calc(100%+1rem)] md:translate-x-0'}`}>
         
         {/* Top Header Deck (Logo & Switcher) */}
         <div className="shrink-0 z-20 border-b border-op-border">
@@ -252,7 +254,7 @@ export const SidebarLayout: React.FC<{ children: React.ReactNode }> = ({ childre
               return (
                 <div key={group.title} className="space-y-1">
                   <div className="flex items-center justify-between px-2 mb-1.5">
-                    <span className="text-[9px] font-medium text-op-muted uppercase tracking-[0.13em] truncate">
+                    <span className="text-[10px] font-medium text-op-muted uppercase tracking-[0.12em] truncate">
                       {group.title}
                     </span>
                     {group.badge && (
@@ -309,26 +311,28 @@ export const SidebarLayout: React.FC<{ children: React.ReactNode }> = ({ childre
 
         {/* User Profile Footer */}
         <div className="p-3 border-t border-op-border shrink-0">
-          <div className="flex items-center justify-between p-2 rounded-xl bg-op-raised/50 border border-op-border dark:border-slate-800 hover:bg-op-raised transition-colors">
-            <div className="flex items-center gap-2.5 overflow-hidden min-w-0">
-              <div className="w-8 h-8 rounded-full bg-op-accent text-white flex items-center justify-center shrink-0 text-xs font-bold shadow-xs">
+          <div className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-op-raised/60 border border-op-border hover:bg-op-raised transition-colors">
+            <div className="flex items-center gap-2.5 overflow-hidden min-w-0 flex-1">
+              <div className="w-8 h-8 rounded-full bg-op-accent text-op-accent-fg flex items-center justify-center shrink-0 text-xs font-semibold shadow-xs">
                 {(user?.name || user?.email || 'U').charAt(0).toUpperCase()}
               </div>
-              <div className="truncate min-w-0">
-                <div className="flex items-center gap-1.5">
-                  <span className="text-xs font-bold text-op-fg dark:text-white truncate">{user?.name || 'User'}</span>
-                  {user?.roles?.[0] && (
-                    <span className="text-[9px] font-extrabold px-1.5 py-0.2 rounded-md bg-op-accent/10 text-op-accent uppercase border border-op-accent/20">
-                      {user.roles[0]}
-                    </span>
-                  )}
+              <div className="min-w-0 flex-1">
+                <div className="text-xs font-semibold text-op-fg truncate leading-tight">
+                  {user?.name || 'User'}
                 </div>
-                <div className="text-[10px] font-medium text-op-muted truncate">{user?.email}</div>
+                <div className="text-[10.5px] font-medium text-op-muted truncate mt-0.5">
+                  {user?.email}
+                </div>
+                {user?.roles?.[0] && (
+                  <span className="mt-1 inline-flex items-center text-[9px] font-semibold px-1.5 py-0.5 rounded-md bg-op-sage-soft text-op-sage uppercase tracking-wider border border-op-sage/20 leading-none">
+                    {user.roles[0]}
+                  </span>
+                )}
               </div>
             </div>
             <button
               onClick={handleLogout}
-              className="p-1.5 rounded-lg text-op-muted hover:text-rose-600 hover:bg-rose-500/10 transition-colors shrink-0 ml-1"
+              className="p-1.5 rounded-lg text-op-muted hover:text-rose-600 hover:bg-rose-500/10 transition-colors shrink-0"
               title="Log out"
               aria-label="Log out"
             >
@@ -341,7 +345,7 @@ export const SidebarLayout: React.FC<{ children: React.ReactNode }> = ({ childre
       {/* Main Content Viewport */}
       <main id="dashboard-content" tabIndex={-1} className="dashboard-main relative min-w-0 flex-1 overflow-y-auto">
         <div className="mx-auto min-h-full w-full max-w-[1600px] px-4 pb-8 pt-4 sm:px-6 lg:px-9">
-          <header className="dashboard-topbar mb-8 flex min-h-14 items-center justify-between gap-3 rounded-full border border-op-border bg-op-surface px-4 sm:px-5">
+          <header className="dashboard-topbar sticky top-4 z-30 mb-6 flex min-h-14 items-center justify-between gap-3 rounded-full border border-op-border bg-op-surface/95 px-4 sm:px-5 backdrop-blur-md">
             <div className="flex min-w-0 items-center gap-3">
               <button type="button" aria-label="Open navigation" aria-expanded={mobileNavOpen} aria-controls="dashboard-navigation" onClick={() => setMobileNavOpen(true)} className="rounded-full p-2 text-op-muted hover:bg-op-raised md:hidden">
                 <Menu className="h-4 w-4" />
@@ -350,8 +354,23 @@ export const SidebarLayout: React.FC<{ children: React.ReactNode }> = ({ childre
               <ChevronRight className="hidden h-3 w-3 text-op-subtle sm:block" />
               <span className="truncate text-xs font-medium">{activePage}</span>
             </div>
-            <div className="flex shrink-0 items-center gap-2 sm:gap-4">
-              <Link to="/guide" className="hidden items-center gap-1.5 text-xs text-op-muted hover:text-op-fg sm:flex"><BookOpen className="h-3.5 w-3.5" /> Guide</Link>
+            <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+              <button
+                type="button"
+                onClick={toggleAiCopilot}
+                className="inline-flex items-center gap-1.5 rounded-full bg-op-accent px-3 py-1.5 text-xs font-medium text-op-accent-fg hover:bg-op-accent-hover transition-colors shrink-0"
+                aria-label="Open AI Copilot"
+                title="Open Sovereign AIOps Copilot"
+              >
+                <span className="relative flex items-center justify-center">
+                  <Sparkles className="h-3.5 w-3.5 text-emerald-300" />
+                </span>
+                <span className="hidden sm:inline">AIOps Copilot</span>
+                <span className="hidden md:inline-flex text-[10px] font-mono px-1.5 py-0.5 rounded-full bg-white/12 text-emerald-200 leading-none">
+                  1ms SLM
+                </span>
+              </button>
+              <Link to="/guide" className="hidden items-center gap-1.5 text-xs text-op-muted hover:text-op-fg sm:flex px-1"><BookOpen className="h-3.5 w-3.5" /> Guide</Link>
               <Link to="/notifications" aria-label={`Notifications${unreadCount ? `, ${unreadCount} unread` : ''}`} className="relative rounded-full p-2 text-op-muted hover:bg-op-raised">
                 <Bell className="h-4 w-4" />
                 {unreadCount > 0 && <span className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-rose-500" />}
@@ -379,7 +398,7 @@ export const SidebarLayout: React.FC<{ children: React.ReactNode }> = ({ childre
           <div className="dashboard-page">{children}</div>
         </div>
       </main>
-      <AiCopilotDrawer />
+      <AiCopilotDrawer hideFloatingTrigger />
     </div>
   );
 };

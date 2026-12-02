@@ -1,7 +1,11 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { Bot, Sparkles, X, Send, Copy, Check, Terminal, Shield, RefreshCw } from 'lucide-react';
 import { api, type AiDiagnosisResponse } from '../services/api';
-import { OPEN_COPILOT_EVENT, type OpenCopilotDetail } from '../lib/copilotEvents';
+import { OPEN_COPILOT_EVENT, TOGGLE_COPILOT_EVENT, type OpenCopilotDetail } from '../lib/copilotEvents';
+
+interface AiCopilotDrawerProps {
+  hideFloatingTrigger?: boolean;
+}
 
 interface Message {
   id: string;
@@ -21,7 +25,7 @@ const QUICK_PROMPTS = [
   'Remediate PostgreSQL transaction deadlocks',
 ];
 
-export const AiCopilotDrawer: React.FC = () => {
+export const AiCopilotDrawer: React.FC<AiCopilotDrawerProps> = ({ hideFloatingTrigger = false }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
@@ -107,8 +111,15 @@ export const AiCopilotDrawer: React.FC = () => {
         handleSend(customEvent.detail.prompt);
       }
     };
+    const onToggleCopilot = () => {
+      setIsOpen((prev) => !prev);
+    };
     window.addEventListener(OPEN_COPILOT_EVENT, onOpenCopilot);
-    return () => window.removeEventListener(OPEN_COPILOT_EVENT, onOpenCopilot);
+    window.addEventListener(TOGGLE_COPILOT_EVENT, onToggleCopilot);
+    return () => {
+      window.removeEventListener(OPEN_COPILOT_EVENT, onOpenCopilot);
+      window.removeEventListener(TOGGLE_COPILOT_EVENT, onToggleCopilot);
+    };
   }, [handleSend]);
 
   const copyToClipboard = (text: string, id: string) => {
@@ -119,36 +130,38 @@ export const AiCopilotDrawer: React.FC = () => {
 
   return (
     <>
-      {/* Floating Action Button */}
-      <div className="fixed bottom-6 right-6 z-50">
-        <button
-          onClick={() => setIsOpen((prev) => !prev)}
-          className={`flex items-center gap-2.5 px-4 py-3 rounded-full font-medium text-sm shadow-xl transition-all duration-300 transform hover:scale-105 ${
-            isOpen
-              ? 'bg-rose-600 hover:bg-rose-700 text-white'
-              : 'bg-gradient-to-r from-cyan-600 via-indigo-600 to-violet-600 hover:from-cyan-500 hover:to-violet-500 text-white border border-white/20'
-          }`}
-          aria-label={isOpen ? 'Close AI Copilot' : 'Open AI Copilot'}
-        >
-          {isOpen ? (
-            <>
-              <X className="w-5 h-5" />
-              <span>Close Copilot</span>
-            </>
-          ) : (
-            <>
-              <div className="relative">
-                <Sparkles className="w-5 h-5 text-cyan-200 animate-pulse" />
-                <span className="absolute -top-1 -right-1 w-2.5 h-2.5 bg-emerald-400 rounded-full border-2 border-slate-900" />
-              </div>
-              <span className="font-semibold tracking-wide">AIOps Copilot</span>
-              <span className="text-[10px] uppercase font-mono px-1.5 py-0.5 rounded bg-black/30 border border-white/10 text-cyan-300">
-                1ms SLM
-              </span>
-            </>
-          )}
-        </button>
-      </div>
+      {/* Floating Action Button (hidden when integrated into SidebarLayout topbar) */}
+      {!hideFloatingTrigger && (
+        <div className="fixed bottom-5 right-5 z-50">
+          <button
+            onClick={() => setIsOpen((prev) => !prev)}
+            className={`flex items-center gap-2 px-3.5 py-2.5 rounded-full font-medium text-xs shadow-lg transition-all duration-200 ${
+              isOpen
+                ? 'bg-rose-600 hover:bg-rose-700 text-white'
+                : 'bg-op-accent hover:bg-op-accent-hover text-op-accent-fg border border-white/15'
+            }`}
+            aria-label={isOpen ? 'Close AI Copilot' : 'Open AI Copilot'}
+          >
+            {isOpen ? (
+              <>
+                <X className="w-4 h-4" />
+                <span>Close Copilot</span>
+              </>
+            ) : (
+              <>
+                <span className="relative flex items-center justify-center">
+                  <Sparkles className="w-4 h-4 text-emerald-300" />
+                  <span className="absolute -top-0.5 -right-0.5 w-2 h-2 bg-emerald-400 rounded-full ring-2 ring-op-accent" />
+                </span>
+                <span className="font-semibold tracking-tight">AIOps Copilot</span>
+                <span className="text-[10px] uppercase font-mono px-1.5 py-0.5 rounded-full bg-white/10 border border-white/15 text-emerald-200">
+                  1ms SLM
+                </span>
+              </>
+            )}
+          </button>
+        </div>
+      )}
 
       {/* Slide-out Drawer */}
       {isOpen && (

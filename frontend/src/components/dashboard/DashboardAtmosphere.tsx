@@ -39,8 +39,8 @@ export const DashboardAtmosphere: React.FC<{ className?: string }> = ({ classNam
         y: Math.random() * height,
         vx: (Math.random() - 0.5) * 0.35,
         vy: (Math.random() - 0.5) * 0.35,
-        radius: Math.random() * 1.5 + 1,
-        baseAlpha: Math.random() * 0.25 + 0.15,
+        radius: Math.random() * 1.4 + 0.9,
+        baseAlpha: Math.random() * 0.18 + 0.1,
         phase: Math.random() * Math.PI * 2,
       });
     }
@@ -137,7 +137,7 @@ export const DashboardAtmosphere: React.FC<{ className?: string }> = ({ classNam
           const dist = Math.hypot(dx, dy);
 
           if (dist < maxDist) {
-            const alpha = (1 - dist / maxDist) * 0.12;
+            const alpha = (1 - dist / maxDist) * 0.085;
             ctx.beginPath();
             ctx.moveTo(p1.x, p1.y);
             ctx.lineTo(p2.x, p2.y);

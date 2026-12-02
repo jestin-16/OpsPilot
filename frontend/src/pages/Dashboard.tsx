@@ -709,51 +709,46 @@ export const Dashboard: React.FC = () => {
             )}
           </div>
 
-          <div className="text-xs text-op-muted px-2">
-            Showing <span className="font-bold text-op-fg">{filteredResources.length}</span> of {resources.length} resources
+          <div className="text-xs text-op-muted px-0.5 tabular-nums">
+            Showing <span className="font-semibold text-op-fg">{filteredResources.length}</span> of {resources.length} resources
           </div>
         </div>
 
-        {/* 3. Cinematic Key Metrics KPI Grid */}
+        {/* 3. Key Metrics KPI Grid */}
         <div className="dashboard-metrics dashboard-metrics-four">
-          <Card className="flex flex-col justify-between">
+          <Card className="flex flex-col">
             <div className="dashboard-metric-heading">
               <span className="text-xs font-medium text-op-muted">Workloads</span>
-              <div className="dashboard-metric-icon">
+              <div className="dashboard-metric-icon !bg-op-sage-soft !text-op-sage">
                 <Layers className="w-4 h-4" />
               </div>
             </div>
-            <div>
-              <div className="flex items-baseline justify-between gap-2">
-                <div className="text-3xl font-semibold text-op-fg tracking-tight font-mono">{filteredResources.length}</div>
-                <span className="text-[11px] font-mono text-op-sage font-medium bg-white/75 px-2 py-0.5 rounded-full border border-op-sage/20">
-                  Live
-                </span>
+            <div className="flex min-h-12 items-center justify-between gap-2">
+              <div className="text-3xl font-semibold text-op-fg tracking-tight tabular-nums">
+                {filteredResources.length}
               </div>
-              <p className="mt-1 text-xs text-op-muted">
-                Pods, containers & services
+              <span className="text-[11px] font-mono text-op-sage font-medium bg-op-sage-soft px-2.5 py-0.5 rounded-full border border-op-sage/20">
+                Live
+              </span>
+            </div>
+            <div className="mt-auto pt-3 space-y-2">
+              <p className="text-xs text-op-muted">
+                Pods, containers &amp; services
               </p>
-              <div className="mt-2.5">
-                <MetricSparkline type="wave" color="#526c57" />
-              </div>
+              <MetricSparkline type="wave" color="#526c57" />
             </div>
           </Card>
 
-          <Card className="flex flex-col justify-between">
+          <Card className="flex flex-col">
             <div className="dashboard-metric-heading">
               <span className="text-xs font-medium text-op-muted">Healthy workloads</span>
-              <div className="dashboard-metric-icon">
-                <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+              <div className="dashboard-metric-icon !bg-emerald-50 !text-emerald-600">
+                <CheckCircle2 className="w-4 h-4" />
               </div>
             </div>
-            <div className="flex items-end justify-between gap-3">
-              <div className="min-w-0">
-                <div className="text-3xl font-semibold text-emerald-600 tracking-tight font-mono">
-                  {healthyResources}
-                </div>
-                <p className="mt-1 text-xs text-op-muted">
-                  {warningResources} {warningResources === 1 ? 'warning' : 'warnings'} · {criticalResources} critical
-                </p>
+            <div className="flex min-h-12 items-center justify-between gap-3">
+              <div className="text-3xl font-semibold text-emerald-600 tracking-tight tabular-nums">
+                {healthyResources}
               </div>
               <MetricSparkline
                 type="gauge"
@@ -762,9 +757,14 @@ export const Dashboard: React.FC = () => {
                 className="shrink-0"
               />
             </div>
+            <div className="mt-auto pt-3">
+              <p className="text-xs text-op-muted">
+                {warningResources} {warningResources === 1 ? 'warning' : 'warnings'} · {criticalResources} critical
+              </p>
+            </div>
           </Card>
 
-          <Card className="flex flex-col justify-between">
+          <Card className="flex flex-col">
             <div className="dashboard-metric-heading">
               <span className="text-xs font-medium text-op-muted">Active incidents</span>
               <div className={`dashboard-metric-icon ${
@@ -775,14 +775,9 @@ export const Dashboard: React.FC = () => {
                 <ShieldCheck className="w-4 h-4" />
               </div>
             </div>
-            <div className="flex items-end justify-between gap-3">
-              <div className="min-w-0">
-                <div className="text-3xl font-semibold text-op-fg tracking-tight font-mono">
-                  {scopedIncidents.filter(i => !['RESOLVED', 'CLOSED', 'FIXED'].includes(i.status.toUpperCase())).length}
-                </div>
-                <p className="mt-1 text-xs text-op-muted">
-                  {scopedIncidents.filter(i => ['RESOLVED', 'CLOSED', 'FIXED'].includes(i.status.toUpperCase())).length} resolved recently
-                </p>
+            <div className="flex min-h-12 items-center justify-between gap-3">
+              <div className="text-3xl font-semibold text-op-fg tracking-tight tabular-nums">
+                {scopedIncidents.filter(i => !['RESOLVED', 'CLOSED', 'FIXED'].includes(i.status.toUpperCase())).length}
               </div>
               <MetricSparkline
                 type="radar"
@@ -790,29 +785,32 @@ export const Dashboard: React.FC = () => {
                 className="shrink-0"
               />
             </div>
+            <div className="mt-auto pt-3">
+              <p className="text-xs text-op-muted">
+                {scopedIncidents.filter(i => ['RESOLVED', 'CLOSED', 'FIXED'].includes(i.status.toUpperCase())).length} resolved recently
+              </p>
+            </div>
           </Card>
 
-          <Card className="flex flex-col justify-between">
+          <Card className="flex flex-col">
             <div className="dashboard-metric-heading">
               <span className="text-xs font-medium text-op-muted">Pipeline success</span>
               <div className="dashboard-metric-icon">
                 <Activity className="w-4 h-4 text-op-sage" />
               </div>
             </div>
-            <div>
-              <div className="flex items-baseline justify-between gap-2">
-                <span className="text-3xl font-semibold text-op-fg tracking-tight font-mono">{pipelineSuccessRate}%</span>
-                <span className="text-xs text-op-muted font-mono">({successPipelines}/{scopedPipelines.length} runs)</span>
+            <div className="flex min-h-12 items-center justify-between gap-2">
+              <span className="text-3xl font-semibold text-op-fg tracking-tight tabular-nums">{pipelineSuccessRate}%</span>
+              <span className="text-xs text-op-muted font-mono tabular-nums">({successPipelines}/{scopedPipelines.length} runs)</span>
+            </div>
+            <div className="mt-auto pt-3 flex items-center gap-3">
+              <div className="h-1.5 flex-1 min-w-[48px] bg-op-border/60 rounded-full overflow-hidden">
+                <div
+                  className="h-full bg-op-sage rounded-full transition-all duration-500"
+                  style={{ width: `${pipelineSuccessRate}%` }}
+                />
               </div>
-              <div className="mt-3 flex items-center gap-3">
-                <div className="h-1.5 flex-1 min-w-[48px] bg-op-raised rounded-full overflow-hidden">
-                  <div
-                    className="h-full bg-op-sage rounded-full transition-all duration-500"
-                    style={{ width: `${pipelineSuccessRate}%` }}
-                  />
-                </div>
-                <MetricSparkline type="bars" value={pipelineSuccessRate} color="#526c57" />
-              </div>
+              <MetricSparkline type="bars" value={pipelineSuccessRate} color="#526c57" />
             </div>
           </Card>
         </div>
@@ -954,7 +952,7 @@ export const Dashboard: React.FC = () => {
                   <Timeline events={showAllActivity ? filteredActivityFeed : filteredActivityFeed.slice(0, 5)} />
                 </div>
               ) : (
-                <EmptyState title="No Activity" description="No recent events match this filter tab." />
+                <EmptyState title="No Activity" description="No recent events match this filter tab." icon={<Activity />} />
               )}
               {filteredActivityFeed.length > 5 && (
                 <button type="button" className="dashboard-expand" aria-expanded={showAllActivity} onClick={() => setShowAllActivity(value => !value)}>
@@ -1037,7 +1035,7 @@ export const Dashboard: React.FC = () => {
                   ))}
                 </div>
               ) : (
-                <EmptyState title="No Integrations" description="Health metrics are unavailable." />
+                <EmptyState title="No Integrations" description="Health metrics are unavailable." icon={<Server />} />
               )}
             </Card>
         </div>

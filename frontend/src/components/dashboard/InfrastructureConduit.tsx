@@ -54,7 +54,7 @@ export const InfrastructureConduit: React.FC<InfrastructureConduitProps> = ({
       </div>
 
       {/* Visual Topological Conduit Flow */}
-      <div className="relative z-10 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 sm:gap-3">
+      <div className="relative z-10 grid grid-cols-2 lg:grid-cols-5 gap-2.5 sm:gap-3">
         {PROVIDERS.map((provider) => {
           const count = providerCounts[provider.key] || 0;
           const isSelected = selectedProvider === provider.key;
@@ -65,7 +65,7 @@ export const InfrastructureConduit: React.FC<InfrastructureConduitProps> = ({
               key={provider.key}
               type="button"
               onClick={() => onSelectProvider(isSelected ? 'ALL' : provider.key)}
-              className={`group relative flex flex-col justify-between rounded-xl border p-3.5 text-left transition-all duration-200 cursor-pointer last:col-span-2 sm:last:col-span-1 ${
+              className={`group relative flex flex-col justify-between rounded-xl border p-3.5 text-left transition-all duration-200 cursor-pointer last:col-span-2 lg:last:col-span-1 ${
                 isSelected
                   ? 'border-op-sage bg-op-sage-soft/75 shadow-sm ring-1 ring-op-sage/35 -translate-y-0.5'
                   : 'border-op-border bg-op-canvas/70 hover:border-op-border-strong hover:bg-op-raised/80 hover:-translate-y-0.5'
@@ -84,7 +84,7 @@ export const InfrastructureConduit: React.FC<InfrastructureConduitProps> = ({
                 <div className="flex items-center gap-1.5">
                   <span
                     className={`h-2 w-2 rounded-full ${
-                      count > 0 ? 'bg-emerald-500' : 'bg-slate-300'
+                      count > 0 ? 'bg-emerald-500' : 'bg-op-border-strong'
                     }`}
                   />
                   {isSelected && (
@@ -98,7 +98,7 @@ export const InfrastructureConduit: React.FC<InfrastructureConduitProps> = ({
               {/* Bottom: Count & Label */}
               <div className="min-w-0">
                 <div className="flex items-baseline gap-1.5">
-                  <span className="text-2xl font-semibold tracking-tight text-op-fg font-mono tabular-nums">
+                  <span className="text-2xl font-semibold tracking-tight text-op-fg tabular-nums">
                     {count}
                   </span>
                   <span className="text-[11px] font-medium text-op-muted">

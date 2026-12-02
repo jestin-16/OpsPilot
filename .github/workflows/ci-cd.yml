@@ -73,7 +73,7 @@ jobs:
     name: Deploy to Production Host Machine
     needs: [ backend-ci, frontend-ci ]
     if: github.ref == 'refs/heads/main'
-    runs-on: self-hosted
+    runs-on: [ self-hosted, linux ]
     timeout-minutes: 45
     steps:
       - name: Checkout Code
@@ -82,151 +82,125 @@ jobs:
           fetch-depth: 2
 
       - name: Verify Environment Configuration
-        shell: powershell
+        shell: bash
         run: |
-          if (Test-Path "c:\Users\jesvi\OpsPilot\.env") {
-            Write-Host "Syncing configured host .env file..." -ForegroundColor Green
-            Copy-Item "c:\Users\jesvi\OpsPilot\.env" ".env" -Force
-          } elseif (-not (Test-Path ".env") -and (Test-Path ".env.example")) {
-            Write-Host "Creating .env from .env.example..." -ForegroundColor Yellow
-            Copy-Item ".env.example" ".env"
-          }
-          Write-Host ".env configuration confirmed." -ForegroundColor Green
+          set -euo pipefail
+          HOST_ENV="$HOME/Projects/OpsPilot/.env"
+          if [ -f "$HOST_ENV" ] && [ "$GITHUB_WORKSPACE/.env" != "$HOST_ENV" ]; then
+            echo "Syncing configured host .env file from $HOST_ENV..."
+            cp -f "$HOST_ENV" .env
+          elif [ ! -f ".env" ] && [ -f ".env.example" ]; then
+            echo "Creating .env from .env.example..."
+            cp .env.example .env
+          fi
+          echo ".env configuration confirmed."
 
       - name: Rebuild & Start Docker Compose Stack
-        shell: powershell
+        shell: bash
         run: |
-          Write-Host "Inspecting changed files in commit ${{ github.sha }}..." -ForegroundColor Cyan
-          $changedFiles = git diff-tree --no-commit-id --name-only -r ${{ github.sha }}
-          Write-Host "Changed files:"
-          $changedFiles | ForEach-Object { Write-Host " - $_" -ForegroundColor DarkGray }
+          set -euo pipefail
+          echo "Inspecting changed files in commit ${{ github.sha }}..."
+          CHANGED_FILES=$(git diff-tree --no-commit-id --name-only -r "${{ github.sha }}" || true)
+          echo "$CHANGED_FILES"
 
-          $frontendChanged = [bool]($changedFiles -match "^frontend/") -or [bool]($changedFiles -match "docker-compose\.yml")
-          $backendServices = @('service-registry', 'auth-service', 'core-service', 'observability-service', 'log-watcher-service', 'api-gateway')
-          $sharedBackendChanged = [bool]($changedFiles -match "^backend/pom\.xml") -or [bool]($changedFiles -match "^backend/Dockerfile") -or [bool]($changedFiles -match "^backend/shared-lib/") -or [bool]($changedFiles -match "docker-compose\.yml")
+          FRONTEND_CHANGED=false
+          SHARED_BACKEND_CHANGED=false
+          AI_CHANGED=false
 
-          $servicesToBuild = [System.Collections.Generic.List[string]]::new()
-          if ($sharedBackendChanged) {
-            foreach ($svc in $backendServices) { $servicesToBuild.Add($svc) }
-          } else {
-            foreach ($svc in $backendServices) {
-              if ($changedFiles -match "^backend/$svc/") {
-                $servicesToBuild.Add($svc)
-              }
-            }
-          }
+          if echo "$CHANGED_FILES" | grep -qE '^(frontend/|docker-compose\.yml$)'; then
+            FRONTEND_CHANGED=true
+          fi
+          if echo "$CHANGED_FILES" | grep -qE '^(backend/(pom\.xml|Dockerfile|shared-lib/)|docker-compose\.yml$)'; then
+            SHARED_BACKEND_CHANGED=true
+          fi
+          if echo "$CHANGED_FILES" | grep -qE '^(ai-service/|docker-compose\.yml$)'; then
+            AI_CHANGED=true
+          fi
 
-          if ($frontendChanged) {
-            Write-Host "Rebuilding frontend image..." -ForegroundColor Cyan
-            docker compose build frontend
-            if ($LASTEXITCODE -ne 0) {
-              Write-Error "Frontend Docker build failed!"
-              exit 1
-            }
-          }
+          SERVICES_TO_BUILD=()
+          if [ "$FRONTEND_CHANGED" = true ]; then
+            SERVICES_TO_BUILD+=("frontend")
+          fi
+          if [ "$AI_CHANGED" = true ]; then
+            SERVICES_TO_BUILD+=("ai-service")
+          fi
 
-          if ($servicesToBuild.Count -gt 0) {
-            $uniqueServices = $servicesToBuild | Select-Object -Unique
-            Write-Host "Rebuilding changed backend services: $($uniqueServices -join ', ')..." -ForegroundColor Cyan
-            foreach ($svc in $uniqueServices) {
-              Write-Host "Building service: $svc..." -ForegroundColor Cyan
-              docker compose build $svc
-              if ($LASTEXITCODE -ne 0) {
-                Write-Error "Docker Compose build for $svc failed!"
-                exit 1
-              }
-            }
-          }
+          for svc in core-service observability-service log-watcher-service; do
+            if [ "$SHARED_BACKEND_CHANGED" = true ] || echo "$CHANGED_FILES" | grep -q "^backend/${svc}/"; then
+              SERVICES_TO_BUILD+=("$svc")
+            fi
+          done
 
-          if (-not $frontendChanged -and ($servicesToBuild.Count -eq 0)) {
-            Write-Host "No service source changes detected; deploying existing stack images..." -ForegroundColor Green
-          }
+          if [ ${#SERVICES_TO_BUILD[@]} -gt 0 ]; then
+            echo "Rebuilding changed services: ${SERVICES_TO_BUILD[*]}..."
+            docker compose build "${SERVICES_TO_BUILD[@]}"
+          else
+            echo "No service source changes detected; deploying existing stack images..."
+          fi
 
-          Write-Host "Deploying stack via Docker Compose..." -ForegroundColor Cyan
+          echo "Deploying stack via Docker Compose..."
           docker compose up -d
-          if ($LASTEXITCODE -ne 0) {
-            Write-Error "Docker Compose execution failed!"
-            exit 1
-          }
-          docker compose restart frontend | Out-Null
+          docker compose restart frontend >/dev/null
 
       - name: Health Check & Smoke Verification
-        shell: powershell
+        shell: bash
         run: |
-          Write-Host "Verifying system readiness on port 80 and API Gateway proxy..." -ForegroundColor Cyan
-          $maxAttempts = 45
-          $attempt = 0
-          $healthy = $false
+          set -euo pipefail
+          echo "Verifying system readiness on port 80 and API proxy..."
+          MAX_ATTEMPTS=45
+          ATTEMPT=0
+          HEALTHY=false
 
-          while ($attempt -lt $maxAttempts) {
-            $attempt++
-            $feOk = $false
-            $apiProxyOk = $false
+          while [ "$ATTEMPT" -lt "$MAX_ATTEMPTS" ]; do
+            ATTEMPT=$((ATTEMPT + 1))
+            FE_CODE=$(curl -s -o /dev/null -w "%{http_code}" --max-time 3 "http://127.0.0.1:80" || echo "000")
+            API_CODE=$(curl -s -o /dev/null -w "%{http_code}" --max-time 3 "http://127.0.0.1:80/api/v1/auth/health" || echo "000")
 
-            try {
-              $feResponse = Invoke-WebRequest -Uri "http://127.0.0.1:80" -UseBasicParsing -TimeoutSec 3
-              if ($feResponse.StatusCode -eq 200) { $feOk = $true }
-            } catch {
-              $feOk = $false
-            }
+            FE_OK=false
+            API_OK=false
+            [ "$FE_CODE" = "200" ] && FE_OK=true
+            if [ "$API_CODE" != "000" ] && [ "$API_CODE" != "502" ] && [ "$API_CODE" != "503" ] && [ "$API_CODE" != "504" ]; then
+              API_OK=true
+            fi
 
-            try {
-              $apiCheck = Invoke-WebRequest -Uri "http://127.0.0.1:80/api/v1/auth/health" -UseBasicParsing -TimeoutSec 3
-              if ($apiCheck.StatusCode -eq 200 -or ($apiCheck.StatusCode -ne 502 -and $apiCheck.StatusCode -ne 503 -and $apiCheck.StatusCode -ne 504)) {
-                $apiProxyOk = $true
-              }
-            } catch {
-              if ($_.Exception.Response) {
-                $code = [int]$_.Exception.Response.StatusCode
-                # Upstream reached (e.g. 200/401/404/500 from Spring Boot is acceptable; 502/503/504 Bad Gateway is not)
-                if ($code -and $code -ne 502 -and $code -ne 503 -and $code -ne 504) {
-                  $apiProxyOk = $true
-                }
-              }
-            }
-
-            if ($feOk -and $apiProxyOk) {
-              $healthy = $true
-              Write-Host "OpsPilot Frontend & Gateway responding properly!" -ForegroundColor Green
+            if [ "$FE_OK" = true ] && [ "$API_OK" = true ]; then
+              HEALTHY=true
+              echo "OpsPilot Frontend & API proxy responding properly! (FE=$FE_CODE API=$API_CODE)"
               break
-            }
+            fi
 
-            Write-Host "Attempt ${attempt}/${maxAttempts} - Waiting for services (Frontend: $(if ($feOk) {'Ready'} else {'Waiting'}), Gateway: $(if ($apiProxyOk) {'Ready'} else {'Waiting'}))..." -ForegroundColor DarkGray
-            Start-Sleep -Seconds 3
-          }
+            echo "Attempt ${ATTEMPT}/${MAX_ATTEMPTS} - Waiting (FE=$FE_CODE API=$API_CODE)..."
+            sleep 3
+          done
 
-          if (-not $healthy) {
-            Write-Warning "Frontend health probe timed out. Inspecting container logs..."
+          if [ "$HEALTHY" != true ]; then
+            echo "Health probe timed out. Inspecting container logs..."
             docker compose ps
-            Write-Host "--- API Gateway Logs ---" -ForegroundColor Yellow
-            docker compose logs --tail 30 api-gateway
-            Write-Host "--- Auth Service Logs ---" -ForegroundColor Yellow
-            docker compose logs --tail 30 auth-service
+            docker compose logs --tail 30 frontend core-service observability-service
             exit 1
-          }
+          fi
 
       - name: Prune Dangling Docker Images
-        shell: powershell
+        shell: bash
         if: success()
         run: |
-          try {
-            docker image prune -f
-          } catch {
-            Write-Warning "Docker image prune encountered a non-fatal warning: $_"
-          }
+          docker image prune -f || true
 
       - name: Post Deployment Summary
-        shell: powershell
+        shell: bash
         if: always()
         run: |
-          $statusEmoji = if ('${{ job.status }}' -eq 'success') { "Complete ✅" } else { "Failed ❌" }
-          $summary = @"
+          if [ "${{ job.status }}" = "success" ]; then
+            STATUS_EMOJI="Complete ✅"
+          else
+            STATUS_EMOJI="Failed ❌"
+          fi
+          cat <<EOF >> "$GITHUB_STEP_SUMMARY"
           ### 🚀 OpsPilot Deployment Status
-          - **Commit:** `${{ github.sha }}`
-          - **Branch:** `${{ github.ref_name }}`
-          - **Triggered By:** `${{ github.actor }}`
-          - **Target Environment:** Host Laptop (`self-hosted`)
+          - **Commit:** \`${{ github.sha }}\`
+          - **Branch:** \`${{ github.ref_name }}\`
+          - **Triggered By:** \`${{ github.actor }}\`
+          - **Target Environment:** Linux Host (\`self-hosted\`)
           - **Live URL:** [https://opspilot.jestin16.dev](https://opspilot.jestin16.dev)
-          - **Status:** $statusEmoji
-          "@
-          Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value $summary
+          - **Status:** $STATUS_EMOJI
+          EOF

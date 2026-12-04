@@ -4,6 +4,23 @@ Quick reference commands to turn OpsPilot hosting **on**, **off** (to free RAM/C
 
 ---
 
+## ⚡ 0. ONE-COMMAND START & STOP
+
+From `/home/jestin/Projects/OpsPilot`:
+
+```bash
+./start.sh              # Start full Docker stack & wait until ready
+./start.sh --all        # Start full stack + Grafana + cloudflared + GitHub runner
+./start.sh --dev        # Start backend containers + Vite dev server (:5173)
+
+./stop.sh               # Stop all OpsPilot containers (preserves DB/Loki volumes)
+./stop.sh --all         # Stop containers + cloudflared + GitHub runner + Vite
+```
+
+Run `./start.sh --help` or `./stop.sh --help` for all flags (`--build`, `--monitoring`, `--tunnel`, `--runner`, `--down`).
+
+---
+
 ## 🟢 1. TURN ON HOSTING (PRODUCTION)
 
 Run in `/home/jestin/Projects/OpsPilot`:

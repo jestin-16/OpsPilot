@@ -1,17 +1,18 @@
 ﻿import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { Activity, ArrowDown, ArrowRight, ArrowUpRight, Box, GitBranch, Menu, Server, Terminal, X } from 'lucide-react';
+import { Activity, ArrowDown, ArrowRight, ArrowUpRight, Box, GitBranch, Menu, Moon, Server, Sun, Terminal, X } from 'lucide-react';
 import { LandingHero } from '../components/LandingHero';
 import { LandingFooter } from '../components/LandingFooter';
 import { PlatformSection } from '../components/PlatformSection';
 import { ObservabilitySection } from '../components/ObservabilitySection';
-import { OpsPilotLogo, OpsPilotMark } from '../components/OpsPilotLogo';
+import { OpsPilotLogo } from '../components/OpsPilotLogo';
 import { useLandingMotion } from '../hooks/useLandingMotion';
 import '../styles/landing.css';
 import '../styles/landing-composition.css';
+import '../styles/landing-editorial.css';
 
 const NAV_ITEMS = [
-  { label: 'How it works', href: '#architecture' },
+  { label: 'Why OpsPilot', href: '#architecture' },
   { label: 'Platform', href: '#platform' },
   { label: 'Observability', href: '#observability' },
 ];
@@ -30,12 +31,27 @@ const WORKFLOW = [
 
 export function LandingPage() {
   const { hash } = useLocation();
+  const [theme, setTheme] = useState<'dark' | 'light'>(() => {
+    try {
+      return localStorage.getItem('opspilot-landing-theme') === 'light' ? 'light' : 'dark';
+    } catch {
+      return 'dark';
+    }
+  });
   const [menuOpen, setMenuOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const [activeSection, setActiveSection] = useState('#home');
   const rootRef = useRef<HTMLDivElement>(null);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   useLandingMotion(rootRef);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('opspilot-landing-theme', theme);
+    } catch {
+      // The page still works if browser storage is unavailable.
+    }
+  }, [theme]);
 
   useEffect(() => {
     if (!hash) return;
@@ -80,7 +96,7 @@ export function LandingPage() {
   }, [menuOpen]);
 
   return (
-    <div ref={rootRef} id="home" className="landing-root landing-composed">
+    <div ref={rootRef} id="home" className="landing-root landing-composed" data-theme={theme}>
       <a className="landing-skip-link" href="#landing-main">Skip to content</a>
       <header className={`landing-nav ${scrolled ? 'is-scrolled' : ''}`}>
         <div className="landing-nav-inner">
@@ -91,6 +107,16 @@ export function LandingPage() {
             {NAV_ITEMS.map(item => <a key={item.href} href={item.href} aria-current={activeSection === item.href ? 'location' : undefined}><span>{item.label}</span></a>)}
           </nav>
           <div className="landing-nav-actions">
+            <button
+              type="button"
+              className="landing-theme-toggle"
+              onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+              aria-pressed={theme === 'light'}
+              aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
+              title={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
+            >
+              {theme === 'dark' ? <Sun size={15} aria-hidden="true" /> : <Moon size={15} aria-hidden="true" />}
+            </button>
             <Link to="/login" className="landing-nav-signin">Sign in</Link>
             <Link to="/dashboard" className="landing-nav-launch">Launch console <ArrowUpRight size={14} aria-hidden="true" /></Link>
             <button ref={menuButtonRef} type="button" className="landing-nav-toggle" onClick={() => setMenuOpen(!menuOpen)} aria-label={menuOpen ? 'Close menu' : 'Open menu'} aria-expanded={menuOpen} aria-controls="landing-mobile-menu">
@@ -108,7 +134,7 @@ export function LandingPage() {
         <LandingHero />
         <div className="landing-container landing-hero-end" data-motion>
           <span>ONE WORKSPACE. YOUR ENTIRE WORKFLOW.</span>
-          <a href="#architecture">See how it connects <ArrowDown size={14} aria-hidden="true" /></a>
+          <a href="#architecture">A clearer way through <ArrowDown size={14} aria-hidden="true" /></a>
         </div>
 
         <section className="landing-stack" aria-label="Supported tools">
@@ -136,14 +162,49 @@ export function LandingPage() {
         </section>
 
         <PlatformSection />
+
+        <section className="landing-fieldnotes" aria-labelledby="fieldnotes-title">
+          <div className="landing-container landing-fieldnotes-inner">
+            <div className="landing-fieldnotes-heading" data-motion>
+              <div><p className="landing-section-index">03 / INSIDE YOUR STACK</p><h2 id="fieldnotes-title">Find the signal<br /><span>in every moving part.</span></h2></div>
+              <p>One connected view from source to runtime. Start with the part of your operation that needs attention.</p>
+            </div>
+            <div className="landing-fieldnotes-grid">
+              <a className="landing-fieldnote landing-fieldnote-wide" href="#platform" data-motion>
+                <img src="/opspilot-source-code.jpg" alt="Source code on a monitor in a dark development workspace" />
+                <span className="landing-fieldnote-index">01 / SERVICE SIGNALS</span>
+                <span className="landing-fieldnote-copy"><strong>Changes leave a trail.</strong><span>Follow a release through the services it touches.</span></span>
+                <ArrowUpRight size={18} aria-hidden="true" />
+              </a>
+              <a className="landing-fieldnote landing-fieldnote-runtime" href="#platform" data-motion data-motion-order="1">
+                <img src="/opspilot-runtime-rack.jpg" alt="Blue-lit network servers in a data center" />
+                <span className="landing-fieldnote-index">02 / INFRASTRUCTURE</span>
+                <span className="landing-fieldnote-copy"><strong>Know what is running.</strong><span>Bring clusters, workloads, and health into view.</span></span>
+                <ArrowUpRight size={18} aria-hidden="true" />
+              </a>
+              <a className="landing-fieldnote landing-fieldnote-core" href="#observability" data-motion data-motion-order="2">
+                <img src="/opspilot-signal-rack.jpg" alt="Close view of server hardware and indicator lights" />
+                <span className="landing-fieldnote-index">03 / OBSERVABILITY</span>
+                <span className="landing-fieldnote-copy"><strong>Make the noise useful.</strong><span>Put logs and events in the context of your system.</span></span>
+                <ArrowUpRight size={18} aria-hidden="true" />
+              </a>
+            </div>
+          </div>
+        </section>
+
         <ObservabilitySection />
 
         <section className="landing-closing" aria-labelledby="closing-title">
+          <div className="landing-closing-gallery" aria-hidden="true">
+            <img className="landing-closing-tile landing-closing-tile--code" src="/opspilot-source-code.jpg" alt="" />
+            <img className="landing-closing-tile landing-closing-tile--runtime" src="/opspilot-runtime-rack.jpg" alt="" />
+            <img className="landing-closing-tile landing-closing-tile--signals" src="/opspilot-signal-rack.jpg" alt="" />
+            <img className="landing-closing-tile landing-closing-tile--infra" src="/ops-infrastructure-conduits.jpg" alt="" />
+          </div>
           <div className="landing-container landing-closing-inner" data-motion>
-            <div className="landing-closing-mark" aria-hidden="true"><OpsPilotMark size={32} /></div>
-            <p className="landing-section-index">MAKE ROOM FOR WHAT'S NEXT</p>
-            <h2 id="closing-title">Your stack.<br /><span>Finally, together.</span></h2>
-            <p>Start with one project. Connect the tools behind it.<br />See what a little clarity can change.</p>
+            <p className="landing-section-index">ONE WORKSPACE. YOUR ENTIRE WORKFLOW.</p>
+            <h2 id="closing-title">Make your next move.<br /><span>With the whole picture.</span></h2>
+            <p>Bring your projects, releases, and service signals into one clear view.</p>
             <div className="landing-closing-actions">
               <Link to="/signup" className="op-hero-primary">Create your workspace <ArrowUpRight size={16} aria-hidden="true" /></Link>
               <Link to="/login" className="op-hero-secondary">Sign in <ArrowRight size={15} aria-hidden="true" /></Link>

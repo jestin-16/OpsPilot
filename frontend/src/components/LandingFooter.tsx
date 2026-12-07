@@ -12,28 +12,23 @@ export function LandingFooter() {
             <a href="#home" className="op-footer-logo" aria-label="OpsPilot home">
               <OpsPilotLogo size={30} showWordmark />
             </a>
-            <p className="op-footer-statement">A clearer view.<br />A calmer workflow.</p>
-            <p className="op-footer-description">Your deployments, infrastructure, and logs.<br />Connected in one place.</p>
+            <p className="op-footer-statement">One workspace.<br />Your entire workflow.</p>
+            <p className="op-footer-description">Projects, releases, and service health<br />connected in one operational view.</p>
           </div>
 
           <nav className="op-footer-links" aria-labelledby="footer-platform-heading">
-            <h2 id="footer-platform-heading">Explore</h2>
-            <a href="#architecture">How it connects <ArrowUpRight size={14} aria-hidden="true" /></a>
-            <a href="#platform">The platform <ArrowUpRight size={14} aria-hidden="true" /></a>
+            <h2 id="footer-platform-heading">Explore OpsPilot</h2>
+            <a href="#architecture">How it works <ArrowUpRight size={14} aria-hidden="true" /></a>
+            <a href="#platform">Platform <ArrowUpRight size={14} aria-hidden="true" /></a>
             <a href="#observability">Observability <ArrowUpRight size={14} aria-hidden="true" /></a>
           </nav>
 
           <nav className="op-footer-links" aria-labelledby="footer-workspace-heading">
             <h2 id="footer-workspace-heading">Your workspace</h2>
-            <Link to="/dashboard">Launch console <ArrowUpRight size={14} aria-hidden="true" /></Link>
+            <Link to="/signup">Create a workspace <ArrowUpRight size={14} aria-hidden="true" /></Link>
             <Link to="/login">Sign in <ArrowUpRight size={14} aria-hidden="true" /></Link>
-            <Link to="/signup" className="op-footer-start">Get started <ArrowRight size={14} aria-hidden="true" /></Link>
+            <Link to="/dashboard" className="op-footer-start">Launch console <ArrowRight size={14} aria-hidden="true" /></Link>
           </nav>
-        </div>
-
-        <div className="op-footer-signature" aria-hidden="true">
-          <span>OpsPilot</span>
-          <p>FROM COMMIT<br />TO RUNTIME.</p>
         </div>
 
         <div className="op-footer-bottom">

@@ -1,6 +1,5 @@
 ﻿import { Link } from 'react-router-dom';
-import { ArrowRight, ArrowUpRight, GitBranch, Layers, Activity } from 'lucide-react';
-import { HeroOrbit } from './HeroOrbit';
+import { Activity, ArrowRight, ArrowUpRight, GitBranch, Layers, Server } from 'lucide-react';
 import '../styles/hero.css';
 
 export function LandingHero() {
@@ -26,7 +25,21 @@ export function LandingHero() {
             <span><Activity size={14} aria-hidden="true" /> Observe</span>
           </div>
         </div>
-        <HeroOrbit />
+        <figure className="op-hero-visual" data-motion data-motion-order="1" aria-label="Illustrative view of connected infrastructure and operations signals">
+          <img src="/opspilot-hero-control-plane.jpg" alt="" />
+          <div className="op-hero-visual-label"><span>OPS / FIELD NOTES</span><span>01 — CONNECTED SYSTEMS</span></div>
+          <div className="op-hero-visual-card op-hero-visual-card-runtime">
+            <span className="op-hero-visual-icon"><Server size={16} aria-hidden="true" /></span>
+            <div><small>PRODUCTION CLUSTER</small><strong>Runtime, in view</strong></div>
+            <span className="op-hero-visual-status"><i /> Healthy</span>
+          </div>
+          <div className="op-hero-visual-card op-hero-visual-card-release">
+            <span className="op-hero-visual-icon"><GitBranch size={16} aria-hidden="true" /></span>
+            <div><small>LATEST RELEASE</small><strong>api-service · main</strong></div>
+            <Activity size={17} aria-hidden="true" />
+          </div>
+          <figcaption><span>From the change to the system it reaches.</span><ArrowUpRight size={14} aria-hidden="true" /></figcaption>
+        </figure>
       </div>
     </section>
   );

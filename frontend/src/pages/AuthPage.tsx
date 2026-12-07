@@ -22,6 +22,8 @@ import {
   GitBranch,
   Layers,
   Activity,
+  Sun,
+  Moon,
 } from 'lucide-react';
 import { GoogleLogin, type CredentialResponse } from '@react-oauth/google';
 import { OpsPilotLogo, OpsPilotMark } from '../components/OpsPilotLogo';
@@ -38,27 +40,18 @@ const fieldFromPath = (path: PropertyKey | undefined): FieldName | undefined => 
 
 const COPY: Record<Mode, {
   badge: string;
-  titleLines: [string, string, string];
+  titleLines: [string, string];
   blurb: string;
-  features: { tag: string; title: string; caption: string }[];
 }> = {
   login: {
     badge: 'Platform Access',
-    titleLines: ['Welcome back', 'to your', 'workspace.'],
-    blurb: 'Sign in to manage deployments, infrastructure, and service health in your workspace.',
-    features: [
-      { tag: '01', title: 'Deployment context', caption: 'Every release tied to its service' },
-      { tag: '02', title: 'Operational visibility', caption: 'Logs, metrics, and service health' },
-    ],
+    titleLines: ['Welcome back.', 'Ops, all in view.'],
+    blurb: 'Sign in to see your projects, deployments, and service health together.',
   },
   signup: {
     badge: 'Platform Registration',
-    titleLines: ['Bring your team', 'into one', 'workspace.'],
-    blurb: 'Create an OpsPilot workspace for deployments, infrastructure, and shared operational visibility.',
-    features: [
-      { tag: '01', title: 'One shared view', caption: 'Projects, releases, and runtime' },
-      { tag: '02', title: 'Clear access', caption: 'Choose a role for your workspace' },
-    ],
+    titleLines: ['Your team.', 'In sync.'],
+    blurb: 'Bring deployments, infrastructure, and service health into one shared view.',
   },
 };
 
@@ -79,9 +72,9 @@ const Field: React.FC<{ icon: React.ReactNode; index: number; children: React.Re
   inputId,
   label,
 }) => (
-  <div className="auth-field-group">
+  <div style={indexStyle(index)} className="auth-field-group">
     <label htmlFor={inputId} className="auth-field-label">{label}</label>
-    <div style={indexStyle(index)} className={`auth-field${error ? ' auth-field--invalid' : ''}`}>
+    <div className={`auth-field${error ? ' auth-field--invalid' : ''}`}>
       <div className="pl-2 text-gray-500">{icon}</div>
       {children}
     </div>
@@ -110,6 +103,21 @@ export const AuthPage: React.FC = () => {
   const { login } = useAuth();
   const mode: Mode = location.pathname.startsWith('/signup') ? 'signup' : 'login';
   const copy = COPY[mode];
+  const [theme, setTheme] = useState<'dark' | 'light'>(() => {
+    try {
+      return localStorage.getItem('opspilot-landing-theme') === 'light' ? 'light' : 'dark';
+    } catch {
+      return 'dark';
+    }
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('opspilot-landing-theme', theme);
+    } catch {
+      // The page still works if browser storage is unavailable.
+    }
+  }, [theme]);
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -375,7 +383,7 @@ export const AuthPage: React.FC = () => {
   }
 
   return (
-    <div className="auth-root selection:bg-black selection:text-white">
+    <div className="auth-root" data-theme={theme} data-mode={mode}>
       {/* Top Header Navigation matching LandingPage */}
       <header className="auth-top-nav">
         <div className="auth-nav-container">
@@ -390,6 +398,16 @@ export const AuthPage: React.FC = () => {
           </button>
 
           <div className="auth-nav-actions">
+            <button
+              type="button"
+              className="auth-theme-toggle"
+              onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+              aria-pressed={theme === 'light'}
+              aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
+              title={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
+            >
+              {theme === 'dark' ? <Sun size={15} aria-hidden="true" /> : <Moon size={15} aria-hidden="true" />}
+            </button>
             <Link to="/" className="auth-nav-link" aria-label="Back to platform">
               <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
               <span className="hidden sm:inline">Platform</span>
@@ -418,9 +436,7 @@ export const AuthPage: React.FC = () => {
 
             <h1 className="auth-brand-title">
               <span>{copy.titleLines[0]}</span>
-              <span className="auth-brand-title-muted">
-                {copy.titleLines[1]} {copy.titleLines[2]}
-              </span>
+              <span className="auth-brand-title-muted">{copy.titleLines[1]}</span>
             </h1>
 
             <p className="auth-brand-description">
@@ -434,20 +450,6 @@ export const AuthPage: React.FC = () => {
               <span><Layers size={14} aria-hidden="true" /> Deploy</span>
               <span className="auth-workflow-line" aria-hidden="true" />
               <span><Activity size={14} aria-hidden="true" /> Observe</span>
-            </div>
-
-            {/* Platform Feature Context */}
-            <div className="auth-features-grid">
-              {copy.features.map((f) => (
-                <div key={f.title} className="auth-feature-item">
-                  <div className="auth-feature-rail">
-                    <span>{f.tag}</span>
-                    <span className="auth-feature-line" aria-hidden="true" />
-                  </div>
-                  <span className="auth-feature-title">{f.title}</span>
-                  <span className="auth-feature-caption">{f.caption}</span>
-                </div>
-              ))}
             </div>
 
             {/* Quick Demo Credentials */}
@@ -762,7 +764,7 @@ export const AuthPage: React.FC = () => {
 
       {/* Role Selection Modal for Google Login */}
       {createPortal(
-        <dialog ref={roleDialogRef} className="auth-role-dialog" aria-labelledby="role-selection-title" onCancel={closeRoleSelection}>
+        <dialog ref={roleDialogRef} className={`auth-role-dialog${theme === 'dark' ? ' auth-role-dialog--dark' : ''}`} aria-labelledby="role-selection-title" onCancel={closeRoleSelection}>
           <h3 id="role-selection-title" className="text-base font-medium tracking-tight text-black">
             Select your role
           </h3>

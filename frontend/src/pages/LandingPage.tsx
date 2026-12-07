@@ -132,6 +132,7 @@ export function LandingPage() {
 
       <main id="landing-main" tabIndex={-1}>
         <LandingHero />
+
         <div className="landing-container landing-hero-end" data-motion>
           <span>ONE WORKSPACE. YOUR ENTIRE WORKFLOW.</span>
           <a href="#architecture">A clearer way through <ArrowDown size={14} aria-hidden="true" /></a>

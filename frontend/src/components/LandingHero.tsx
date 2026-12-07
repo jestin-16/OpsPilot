@@ -1,6 +1,5 @@
 import { Link } from 'react-router-dom';
 import { Activity, ArrowRight, ArrowUpRight, GitBranch, Layers } from 'lucide-react';
-import { HeroAurora } from './HeroAurora';
 import '../styles/hero.css';
 
 export function LandingHero() {
@@ -23,7 +22,9 @@ export function LandingHero() {
             <span><Activity size={14} aria-hidden="true" /> Observe</span>
           </div>
         </div>
-        <HeroAurora />
+        <figure className="op-hero-visual" aria-label="Server infrastructure connected in the OpsPilot control plane">
+          <img src="/opspilot-hero-servers.jpg" alt="Network servers connected in a data center rack" />
+        </figure>
       </div>
     </section>
   );

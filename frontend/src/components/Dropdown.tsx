@@ -41,7 +41,7 @@ export const Dropdown: React.FC<DropdownProps> = ({ items, trigger, align = 'rig
 
       {isOpen && (
         <div
-          className={`absolute z-50 mt-2 min-w-[220px] rounded-2xl bg-op-surface dark:bg-slate-900 border border-op-border dark:border-slate-800 shadow-lg overflow-hidden transition-all duration-150 animate-in fade-in zoom-in-95 ${align === 'right' ? 'right-0' : 'left-0'}`}
+          className={`absolute z-50 mt-2 min-w-[220px] rounded-xl bg-op-surface border border-op-border shadow-xl overflow-hidden transition-all duration-150 animate-in fade-in zoom-in-95 ${align === 'right' ? 'right-0' : 'left-0'}`}
           role="menu"
         >
           <div className="p-1.5 flex flex-col gap-0.5 max-h-80 overflow-y-auto">

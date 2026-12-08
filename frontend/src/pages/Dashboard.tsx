@@ -815,14 +815,7 @@ export const Dashboard: React.FC = () => {
           </Card>
         </div>
 
-        {/* 4. Interactive Infrastructure Conduit & Topology */}
-        <InfrastructureConduit
-          providerCounts={providerCounts}
-          selectedProvider={filterProvider}
-          onSelectProvider={setFilterProvider}
-        />
-
-        <div className="dashboard-detail-grid">
+        <section className="dashboard-primary-grid" aria-label="Recent releases and incidents">
           <Card className="dashboard-panel dashboard-releases">
               <div className="dashboard-panel-heading">
                 <div>
@@ -844,7 +837,7 @@ export const Dashboard: React.FC = () => {
                   keyExtractor={(d) => d.id} 
                 />
               ) : (
-                <EmptyState title="No Deployments Found" description="No deployments match your selected project filter." icon={<Rocket />} />
+                <EmptyState className="dashboard-empty-state" title="No Deployments Found" description="No deployments match your selected project filter." icon={<Rocket />} />
               )}
               {scopedDeployments.length > 5 && (
                 <button type="button" className="dashboard-expand" aria-expanded={showAllDeployments} onClick={() => setShowAllDeployments(value => !value)}>
@@ -912,7 +905,7 @@ export const Dashboard: React.FC = () => {
                   ))}
                 </div>
               ) : (
-                <EmptyState title="All Systems Clear" description="No operational incidents match your filters." icon={<ShieldCheck />} />
+                <EmptyState className="dashboard-empty-state" title="All Systems Clear" description="No operational incidents match your filters." icon={<ShieldCheck />} />
               )}
               {issueFeed.length > 5 && (
                 <button type="button" className="dashboard-expand" aria-expanded={showAllIssues} onClick={() => setShowAllIssues(value => !value)}>
@@ -921,6 +914,17 @@ export const Dashboard: React.FC = () => {
                 </button>
               )}
             </Card>
+        </section>
+
+        {/* Infrastructure topology follows the primary release and incident actions. */}
+        <InfrastructureConduit
+          providerCounts={providerCounts}
+          selectedProvider={filterProvider}
+          onSelectProvider={setFilterProvider}
+          className="dashboard-topology"
+        />
+
+        <section className="dashboard-secondary-grid" aria-label="Activity and system health">
           <Card className="dashboard-panel dashboard-activity">
               <div className="dashboard-panel-heading flex flex-wrap items-center justify-between gap-3">
                 <div>
@@ -952,7 +956,7 @@ export const Dashboard: React.FC = () => {
                   <Timeline events={showAllActivity ? filteredActivityFeed : filteredActivityFeed.slice(0, 5)} />
                 </div>
               ) : (
-                <EmptyState title="No Activity" description="No recent events match this filter tab." icon={<Activity />} />
+                <EmptyState className="dashboard-empty-state" title="No Activity" description="No recent events match this filter tab." icon={<Activity />} />
               )}
               {filteredActivityFeed.length > 5 && (
                 <button type="button" className="dashboard-expand" aria-expanded={showAllActivity} onClick={() => setShowAllActivity(value => !value)}>
@@ -1035,10 +1039,10 @@ export const Dashboard: React.FC = () => {
                   ))}
                 </div>
               ) : (
-                <EmptyState title="No Integrations" description="Health metrics are unavailable." icon={<Server />} />
+                <EmptyState className="dashboard-empty-state" title="No Integrations" description="Health metrics are unavailable." icon={<Server />} />
               )}
             </Card>
-        </div>
+        </section>
 
       </div>
     </SidebarLayout>

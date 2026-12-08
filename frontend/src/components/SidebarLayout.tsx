@@ -28,6 +28,10 @@ import {
   Eye,
   ChevronRight,
   Sparkles,
+  Moon,
+  Sun,
+  PanelLeftClose,
+  PanelLeftOpen,
 } from 'lucide-react';
 import { OpsPilotLogo } from './OpsPilotLogo';
 import { AiCopilotDrawer } from './AiCopilotDrawer';
@@ -74,9 +78,40 @@ export const SidebarLayout: React.FC<{ children: React.ReactNode }> = ({ childre
   const navigate = useNavigate();
   const [unreadCount, setUnreadCount] = useState(0);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
+    try {
+      const saved = localStorage.getItem('opspilot-sidebar-auto-hide');
+      return saved === null ? true : saved === 'true';
+    } catch {
+      return true;
+    }
+  });
+  const [theme, setTheme] = useState<'dark' | 'light'>(() => {
+    try {
+      return localStorage.getItem('opspilot-workspace-theme') === 'light' ? 'light' : 'dark';
+    } catch {
+      return 'dark';
+    }
+  });
   const { currentProject, currentProjectId, selectProject } = useProject();
   const { data: projectIntegrations = [] } = useProjectIntegrations(currentProjectId, false);
   const pid = currentProjectId;
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('opspilot-workspace-theme', theme);
+    } catch {
+      // Keep the in-memory theme available when storage is disabled.
+    }
+  }, [theme]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('opspilot-sidebar-auto-hide', String(sidebarCollapsed));
+    } catch {
+      // Keep the in-memory layout available when storage is disabled.
+    }
+  }, [sidebarCollapsed]);
 
   const fetchUnreadCount = useCallback(async () => {
     if (!user) return;
@@ -209,7 +244,7 @@ export const SidebarLayout: React.FC<{ children: React.ReactNode }> = ({ childre
     .sort((a, b) => b.path.length - a.path.length)[0]?.name ?? 'Workspace';
 
   return (
-    <div className="dashboard-shell flex h-dvh overflow-hidden bg-op-canvas text-op-fg font-sans">
+    <div className="dashboard-shell flex h-dvh overflow-hidden bg-op-canvas text-op-fg font-sans" data-theme={theme} data-sidebar-collapsed={sidebarCollapsed}>
       <a href="#dashboard-content" className="dashboard-skip-link">Skip to content</a>
       {mobileNavOpen && (
         <button 
@@ -220,14 +255,14 @@ export const SidebarLayout: React.FC<{ children: React.ReactNode }> = ({ childre
         />
       )}
       
-      <aside id="dashboard-navigation" aria-label="Workspace navigation" className={`dashboard-sidebar fixed inset-y-3 left-3 z-40 flex w-[min(86vw,260px)] shrink-0 flex-col justify-between rounded-3xl border border-op-border bg-op-surface transition-transform duration-200 md:relative md:inset-auto md:z-20 md:m-4 md:mr-0 md:w-[248px] md:translate-x-0 ${mobileNavOpen ? 'translate-x-0' : '-translate-x-[calc(100%+1rem)] md:translate-x-0'}`}>
+      <aside id="dashboard-navigation" aria-label="Workspace navigation" className={`dashboard-sidebar fixed inset-y-3 left-3 z-40 flex w-[min(86vw,260px)] shrink-0 flex-col justify-between rounded-3xl border border-op-border bg-op-surface transition-[width,flex-basis,transform] duration-200 md:inset-y-3 md:left-3 md:z-40 md:m-0 md:w-[248px] ${mobileNavOpen ? 'translate-x-0' : '-translate-x-[calc(100%+1rem)] md:translate-x-0'}`}>
         
         {/* Top Header Deck (Logo & Switcher) */}
         <div className="shrink-0 z-20 border-b border-op-border">
           {/* Logo Brand Header */}
-          <div className="flex items-center px-5 py-6 gap-3">
-            <Link to="/dashboard" aria-label="OpsPilot dashboard" className="flex-1 min-w-0">
-              <OpsPilotLogo size={34} showWordmark />
+          <div className="dashboard-brand-header flex items-center px-5 py-6 gap-3">
+            <Link to="/dashboard" aria-label="OpsPilot dashboard" title="OpsPilot dashboard" className="flex-1 min-w-0">
+              <OpsPilotLogo size={34} showWordmark variant={theme === 'dark' ? 'inverted' : 'monochrome'} />
             </Link>
             <button 
               type="button" 
@@ -240,7 +275,7 @@ export const SidebarLayout: React.FC<{ children: React.ReactNode }> = ({ childre
           </div>
 
           {/* Interactive Project Switcher */}
-          <ProjectSwitcher />
+          <div className="dashboard-project-switcher"><ProjectSwitcher /></div>
         </div>
 
         {/* Scrollable Navigation Items */}
@@ -252,8 +287,8 @@ export const SidebarLayout: React.FC<{ children: React.ReactNode }> = ({ childre
               if (groupItems.length === 0) return null;
 
               return (
-                <div key={group.title} className="space-y-1">
-                  <div className="flex items-center justify-between px-2 mb-1.5">
+                <div key={group.title} className="dashboard-nav-group space-y-1">
+                  <div className="dashboard-nav-group-heading flex items-center justify-between px-2 mb-1.5">
                     <span className="text-[10px] font-medium text-op-muted uppercase tracking-[0.12em] truncate">
                       {group.title}
                     </span>
@@ -273,6 +308,7 @@ export const SidebarLayout: React.FC<{ children: React.ReactNode }> = ({ childre
                           key={item.name}
                           to={item.path}
                           aria-current={isActive ? 'page' : undefined}
+                          title={item.name}
                           className={`dashboard-nav-link group flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-medium transition-colors duration-150 ${
                             isActive
                               ? 'bg-op-sage-soft text-op-sage'
@@ -284,21 +320,23 @@ export const SidebarLayout: React.FC<{ children: React.ReactNode }> = ({ childre
                               ? 'text-op-sage'
                               : 'text-op-muted group-hover:text-op-fg group-hover:scale-105'
                           }`} />
-                          <span className="truncate flex-1">{item.name}</span>
+                          <span className="dashboard-nav-link-copy">
+                            <span className="truncate">{item.name}</span>
 
-                          {item.badge && (
-                            <span className={`shrink-0 flex items-center justify-center px-1.5 py-0.5 text-[10px] font-bold rounded-full shadow-xs ${
-                              item.badgeColor === 'rose'
-                                ? 'bg-rose-500 text-white animate-pulse'
-                                : 'bg-op-raised text-op-fg border border-op-border'
-                            }`}>
-                              {item.badge}
-                            </span>
-                          )}
+                            {item.badge && (
+                              <span className={`shrink-0 flex items-center justify-center px-1.5 py-0.5 text-[10px] font-bold rounded-full shadow-xs ${
+                                item.badgeColor === 'rose'
+                                  ? 'bg-rose-500 text-white animate-pulse'
+                                  : 'bg-op-raised text-op-fg border border-op-border'
+                              }`}>
+                                {item.badge}
+                              </span>
+                            )}
 
-                          {isActive && !item.badge && (
-                            <div className="shrink-0 w-1.5 h-1.5 rounded-full bg-op-sage" />
-                          )}
+                            {isActive && !item.badge && (
+                              <span aria-hidden="true" className="shrink-0 w-1.5 h-1.5 rounded-full bg-op-sage" />
+                            )}
+                          </span>
                         </Link>
                       );
                     })}
@@ -311,12 +349,12 @@ export const SidebarLayout: React.FC<{ children: React.ReactNode }> = ({ childre
 
         {/* User Profile Footer */}
         <div className="p-3 border-t border-op-border shrink-0">
-          <div className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-op-raised/60 border border-op-border hover:bg-op-raised transition-colors">
-            <div className="flex items-center gap-2.5 overflow-hidden min-w-0 flex-1">
+          <div className="dashboard-user-card flex items-center justify-between gap-2 p-2.5 rounded-xl bg-op-raised/60 border border-op-border hover:bg-op-raised transition-colors">
+            <div className="dashboard-user-identity flex items-center gap-2.5 overflow-hidden min-w-0 flex-1">
               <div className="w-8 h-8 rounded-full bg-op-accent text-op-accent-fg flex items-center justify-center shrink-0 text-xs font-semibold shadow-xs">
                 {(user?.name || user?.email || 'U').charAt(0).toUpperCase()}
               </div>
-              <div className="min-w-0 flex-1">
+              <div className="dashboard-profile-copy min-w-0 flex-1">
                 <div className="text-xs font-semibold text-op-fg truncate leading-tight">
                   {user?.name || 'User'}
                 </div>
@@ -350,6 +388,17 @@ export const SidebarLayout: React.FC<{ children: React.ReactNode }> = ({ childre
               <button type="button" aria-label="Open navigation" aria-expanded={mobileNavOpen} aria-controls="dashboard-navigation" onClick={() => setMobileNavOpen(true)} className="rounded-full p-2 text-op-muted hover:bg-op-raised md:hidden">
                 <Menu className="h-4 w-4" />
               </button>
+              <button
+                type="button"
+                aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+                aria-controls="dashboard-navigation"
+                aria-expanded={!sidebarCollapsed}
+                onClick={() => setSidebarCollapsed((collapsed) => !collapsed)}
+                className="dashboard-sidebar-toggle hidden rounded-full p-2 text-op-muted hover:bg-op-raised hover:text-op-fg md:inline-flex"
+                title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+              >
+                {sidebarCollapsed ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
+              </button>
               <span className="hidden text-xs text-op-muted sm:inline">Workspace</span>
               <ChevronRight className="hidden h-3 w-3 text-op-subtle sm:block" />
               <span className="truncate text-xs font-medium">{activePage}</span>
@@ -371,6 +420,17 @@ export const SidebarLayout: React.FC<{ children: React.ReactNode }> = ({ childre
                 </span>
               </button>
               <Link to="/guide" className="hidden items-center gap-1.5 text-xs text-op-muted hover:text-op-fg sm:flex px-1"><BookOpen className="h-3.5 w-3.5" /> Guide</Link>
+              <button
+                type="button"
+                className="dashboard-theme-toggle"
+                onClick={() => setTheme((current) => current === 'dark' ? 'light' : 'dark')}
+                aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}
+                aria-pressed={theme === 'light'}
+                title={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}
+              >
+                {theme === 'dark' ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
+                <span>{theme === 'dark' ? 'Light' : 'Dark'}</span>
+              </button>
               <Link to="/notifications" aria-label={`Notifications${unreadCount ? `, ${unreadCount} unread` : ''}`} className="relative rounded-full p-2 text-op-muted hover:bg-op-raised">
                 <Bell className="h-4 w-4" />
                 {unreadCount > 0 && <span className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-rose-500" />}

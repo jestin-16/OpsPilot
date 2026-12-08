@@ -4,7 +4,7 @@ import { SidebarLayout } from '../components/SidebarLayout';
 import { api, type Project, type CommitLog, type PipelineRun, type Deployment } from '../services/api';
 import { 
   GitCommit, RefreshCw, AlertCircle, X, CheckCircle, 
-  GitBranch, Clock, User, ArrowRight, PlayCircle, Rocket 
+  GitBranch, Clock, User, ArrowRight, PlayCircle, Rocket
 } from 'lucide-react';
 import { errorMessage } from '../services/projectApi';
 import { isSuccessfulDeployment } from '../lib/deployments';
@@ -87,74 +87,96 @@ export const GithubActivity: React.FC = () => {
 
   return (
     <SidebarLayout>
-      <div className="flex h-[calc(100vh-theme(spacing.16))] w-full bg-op-surface">
+      <div className="github-activity-page dashboard-page">
         
         {/* Main Content */}
-        <div className={`flex flex-col flex-1 overflow-hidden transition-all duration-300 ${selectedCommit ? 'pr-[400px]' : ''}`}>
-          <div className="p-8 border-b border-op-border">
-            <div className="flex justify-between items-center mb-6">
+        <div className={`github-activity-main ${selectedCommit ? 'has-selected-commit' : ''}`}>
+          <header className="github-activity-header">
+            <div className="github-activity-heading">
+              <div className="github-activity-mark"><GitBranch className="h-5 w-5" /></div>
               <div>
-                <h1 className="text-2xl font-bold tracking-tight text-op-fg flex items-center gap-3">
-                  <GitCommit className="w-6 h-6 text-op-accent" /> GitHub Activity
-                </h1>
-                <p className="text-sm font-medium text-op-muted mt-1">
-                  Commit synchronization and end-to-end trace.
-                </p>
+                <div className="github-activity-eyebrow"><span /> Source control · Activity stream</div>
+                <h1>GitHub Activity</h1>
+                <p>Commit synchronization and end-to-end trace.</p>
               </div>
-              
-              <div className="flex items-center gap-4">
+
+            </div>
+            <div className="github-activity-actions">
+              <label className="github-project-filter">
+                <span>Project scope</span>
                 <select 
                   value={projectId} 
                   onChange={(e) => setProjectId(Number(e.target.value))}
-                  className="bg-op-raised border border-op-border text-op-fg text-sm rounded-lg px-4 py-2 outline-none focus:border-op-accent"
+                  className="bg-op-raised border border-op-border text-op-fg text-sm rounded-xl px-3.5 py-2.5 outline-none focus:border-op-accent"
                 >
                   <option value={-1}>All Projects</option>
                   {projects.map(p => (
                     <option key={p.id} value={p.id}>{p.projectName}</option>
                   ))}
                 </select>
+              </label>
 
-                <button
-                  onClick={handleSync}
-                  disabled={syncing}
-                  className="px-4 py-2 bg-op-accent hover:bg-op-accent-hover text-op-accent-fg text-sm font-bold rounded-lg transition-colors flex items-center gap-2 disabled:opacity-50"
-                >
-                  <RefreshCw className={`w-4 h-4 ${syncing ? 'animate-spin' : ''}`} /> 
-                  {syncing ? 'Syncing...' : 'Sync History'}
-                </button>
-              </div>
+              <button
+                onClick={handleSync}
+                disabled={syncing}
+                className="github-sync-button px-4 py-2.5 bg-op-accent hover:bg-op-accent-hover text-op-accent-fg text-sm font-semibold rounded-xl transition-colors flex items-center gap-2 disabled:opacity-50"
+              >
+                <RefreshCw className={`w-4 h-4 ${syncing ? 'animate-spin' : ''}`} />
+                {syncing ? 'Syncing...' : 'Sync history'}
+              </button>
             </div>
+          </header>
 
+          <div className="github-activity-content">
             {/* Alerts */}
             {error && (
-              <div className="mb-4 p-4 bg-rose-500/10 border border-rose-500/20 rounded-lg flex items-center gap-3 text-rose-500 text-sm">
+              <div className="github-activity-alert mb-4 p-4 bg-rose-500/10 border border-rose-500/20 rounded-xl flex items-center gap-3 text-rose-500 text-sm">
                 <AlertCircle className="w-5 h-5 shrink-0" />
                 <span>{error}</span>
               </div>
             )}
             {warning && (
-              <div className="mb-4 p-4 bg-amber-500/10 border border-amber-500/20 rounded-lg flex items-center gap-3 text-amber-500 text-sm">
+              <div className="github-activity-alert mb-4 p-4 bg-amber-500/10 border border-amber-500/20 rounded-xl flex items-center gap-3 text-amber-500 text-sm">
                 <AlertCircle className="w-5 h-5 shrink-0" />
                 <span>{warning}</span>
               </div>
             )}
             {successMsg && (
-              <div className="mb-4 p-4 bg-emerald-500/10 border border-emerald-500/20 rounded-lg flex items-center gap-3 text-emerald-500 text-sm">
+              <div className="github-activity-alert mb-4 p-4 bg-emerald-500/10 border border-emerald-500/20 rounded-xl flex items-center gap-3 text-emerald-500 text-sm">
                 <CheckCircle className="w-5 h-5 shrink-0" />
                 <span>{successMsg}</span>
               </div>
             )}
-          </div>
 
-          <div className="flex-1 overflow-auto p-8">
+          <section className="github-history-panel">
+            <div className="github-history-heading">
+              <div>
+                <span className="github-history-eyebrow">Repository signal</span>
+                <h2>Commit history</h2>
+                <p>Recent changes connected to their delivery lifecycle.</p>
+              </div>
+              <span className="github-commit-count"><GitCommit className="h-3.5 w-3.5" /> {commits.length} commits</span>
+            </div>
             {loading ? (
-              <div className="flex justify-center py-20 text-op-muted">Loading commits...</div>
+              <div className="github-activity-loading"><span /><span>Loading commit history</span></div>
             ) : commits.length === 0 ? (
-              <div className="flex justify-center py-20 text-op-muted bg-op-raised/30 rounded-xl border border-op-border border-dashed">
-                No commits found. Try syncing history.
+              <div className="github-empty-state">
+                <div className="github-empty-art" aria-hidden="true">
+                  <span className="github-empty-line" />
+                  <span className="github-empty-node github-empty-node-start" />
+                  <span className="github-empty-node github-empty-node-end" />
+                  <GitCommit className="h-6 w-6" />
+                </div>
+                <span className="github-empty-kicker">Nothing in the stream yet</span>
+                <h3>No commits found</h3>
+                <p>Sync your repository history to see commits, pipeline runs, and deployments together.</p>
+                <button type="button" onClick={handleSync} disabled={syncing} className="github-empty-action">
+                  <RefreshCw className={`h-4 w-4 ${syncing ? 'animate-spin' : ''}`} />
+                  {syncing ? 'Syncing history...' : 'Sync repository history'}
+                </button>
               </div>
             ) : (
-              <div className="space-y-4">
+              <div className="github-commit-list">
                 {commits.map((commit, idx) => {
                   const pipeline = getPipelineForCommit(commit.commitSha, commit.projectId);
                   const isSelected = selectedCommit?.commitLogId === commit.commitLogId;
@@ -163,7 +185,7 @@ export const GithubActivity: React.FC = () => {
                     <div 
                       key={commit.commitLogId || idx} 
                       onClick={() => setSelectedCommit(commit)}
-                      className={`p-4 rounded-xl border transition-all cursor-pointer ${
+                      className={`github-commit-card p-4 rounded-xl border transition-all cursor-pointer ${
                         isSelected 
                           ? 'bg-op-raised border-op-accent' 
                           : 'bg-op-surface border-op-border hover:border-op-accent/50 hover:bg-op-raised/50'
@@ -209,11 +231,12 @@ export const GithubActivity: React.FC = () => {
                 })}
               </div>
             )}
+          </section>
           </div>
         </div>
 
         {/* Detail Sidebar */}
-        <div className={`fixed right-0 top-16 bottom-0 w-full max-w-[400px] bg-op-surface border-l border-op-border shadow-2xl transition-transform duration-300 transform ${selectedCommit ? 'translate-x-0' : 'translate-x-full'} overflow-y-auto z-20 flex flex-col text-op-fg`}>
+        <div className={`github-detail-panel fixed right-4 top-20 bottom-4 w-full max-w-[420px] bg-op-surface border border-op-border shadow-2xl transition-transform duration-300 transform ${selectedCommit ? 'translate-x-0' : 'translate-x-full'} overflow-y-auto z-20 flex flex-col text-op-fg`}>
           {selectedCommit && (() => {
             const pipeline = getPipelineForCommit(selectedCommit.commitSha, selectedCommit.projectId);
             const deployment = getDeploymentForCommit(selectedCommit.commitSha, selectedCommit.projectId);

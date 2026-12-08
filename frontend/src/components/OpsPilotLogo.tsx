@@ -20,11 +20,11 @@ interface OpsPilotLogoProps {
   size?: number;
   className?: string;
   showWordmark?: boolean;
-  variant?: 'default' | 'forest' | 'monochrome';
+  variant?: 'default' | 'forest' | 'monochrome' | 'inverted';
 }
 
 export function OpsPilotLogo({ size = 36, className = '', showWordmark = false, variant = 'monochrome' }: OpsPilotLogoProps) {
-  const style: CSSProperties = { color: variant === 'forest' ? '#183b32' : '#111111' };
+  const style: CSSProperties = { color: variant === 'forest' ? '#183b32' : variant === 'inverted' ? '#f1f1ed' : '#111111' };
   return (
     <span className={`inline-flex items-center gap-2.5 shrink-0 ${className}`} style={style} role={showWordmark ? undefined : 'img'} aria-label={showWordmark ? undefined : 'OpsPilot'}>
       <OpsPilotMark size={size} />

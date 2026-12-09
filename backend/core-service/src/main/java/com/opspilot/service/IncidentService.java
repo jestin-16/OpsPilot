@@ -43,6 +43,9 @@ public class IncidentService {
     private NotificationRepository notificationRepository;
 
     @Autowired(required = false)
+    private ErrorNotificationAiService errorNotificationAiService;
+
+    @Autowired(required = false)
     private com.opspilot.messaging.EventPublisher eventPublisher;
 
     public List<Incident> getAllIncidents() {
@@ -98,9 +101,16 @@ public class IncidentService {
             com.opspilot.entity.NotificationEntity notif = new com.opspilot.entity.NotificationEntity();
             notif.setUser(project.getOwner());
             notif.setDeployment(deployment);
+            notif.setProjectId(project.getId());
+            notif.setPipelineRunId(pipelineRunId);
+            notif.setTitle("Incident: " + title + " (" + severity + ")");
             notif.setMessage("Incident Reported: " + title + " (" + severity + ")");
             notif.setType("INCIDENT_OPENED");
-            notificationRepository.save(notif);
+            if (errorNotificationAiService != null) {
+                errorNotificationAiService.enrichAndSaveNotification(notif, project.getProjectName(), affectedService, description);
+            } else {
+                notificationRepository.save(notif);
+            }
         } catch(Exception e) {
             System.err.println("Failed to emit notification: " + e.getMessage());
         }
@@ -139,9 +149,20 @@ public class IncidentService {
         try {
             com.opspilot.entity.NotificationEntity notif = new com.opspilot.entity.NotificationEntity();
             notif.setUser(project != null ? project.getOwner() : null);
+            notif.setProjectId(project != null ? project.getId() : null);
+            notif.setPipelineRunId(pipelineRunId);
+            notif.setTitle("Incident: " + title + " (" + severity + ")");
             notif.setMessage("Incident Reported: " + title + " (" + severity + ")");
             notif.setType("INCIDENT_OPENED");
-            notificationRepository.save(notif);
+            if (errorNotificationAiService != null) {
+                errorNotificationAiService.enrichAndSaveNotification(
+                        notif,
+                        project != null ? project.getProjectName() : null,
+                        affectedService,
+                        description);
+            } else {
+                notificationRepository.save(notif);
+            }
         } catch (Exception e) {
             System.err.println("Failed to emit notification: " + e.getMessage());
         }

@@ -27,6 +27,7 @@ import {
 } from 'lucide-react';
 import { GoogleLogin, type CredentialResponse } from '@react-oauth/google';
 import { OpsPilotLogo, OpsPilotMark } from '../components/OpsPilotLogo';
+import { useOpsPilotTheme } from '../lib/theme';
 import '../styles/auth.css';
 
 type Mode = 'login' | 'signup';
@@ -103,21 +104,7 @@ export const AuthPage: React.FC = () => {
   const { login } = useAuth();
   const mode: Mode = location.pathname.startsWith('/signup') ? 'signup' : 'login';
   const copy = COPY[mode];
-  const [theme, setTheme] = useState<'dark' | 'light'>(() => {
-    try {
-      return localStorage.getItem('opspilot-landing-theme') === 'light' ? 'light' : 'dark';
-    } catch {
-      return 'dark';
-    }
-  });
-
-  useEffect(() => {
-    try {
-      localStorage.setItem('opspilot-landing-theme', theme);
-    } catch {
-      // The page still works if browser storage is unavailable.
-    }
-  }, [theme]);
+  const [theme, setTheme] = useOpsPilotTheme();
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');

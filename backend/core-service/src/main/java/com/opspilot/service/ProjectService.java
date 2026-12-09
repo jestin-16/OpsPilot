@@ -53,6 +53,9 @@ public class ProjectService {
     @Autowired
     private CommitLogRepository commitLogRepository;
 
+    @Autowired(required = false)
+    private com.opspilot.repository.PullRequestLogRepository pullRequestLogRepository;
+
     @Autowired
     private io.micrometer.core.instrument.MeterRegistry meterRegistry;
 
@@ -224,6 +227,9 @@ public class ProjectService {
         deploymentRepository.deleteByProjectId(id);
         incidentRepository.deleteByProject_Id(id);
         commitLogRepository.deleteByProject_Id(id);
+        if (pullRequestLogRepository != null) {
+            pullRequestLogRepository.deleteByProject_Id(id);
+        }
         pipelineRunRepository.deleteByProject_Id(id);
         logSourceRepository.deleteByProject_Id(id);
 

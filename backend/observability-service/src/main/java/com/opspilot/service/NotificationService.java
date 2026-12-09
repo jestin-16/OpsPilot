@@ -17,6 +17,9 @@ public class NotificationService {
     @Autowired
     private NotificationRepository notificationRepository;
 
+    @Autowired(required = false)
+    private ErrorNotificationAiService errorNotificationAiService;
+
     public List<NotificationEntity> getUserNotifications(User user) {
         if (user == null) {
             return List.of(); // never fall back to everyone's notifications
@@ -32,6 +35,18 @@ public class NotificationService {
             throw new ForbiddenException("This notification belongs to another user");
         }
         notification.setRead(true);
+        return notificationRepository.save(notification);
+    }
+
+    public NotificationEntity analyzeNotification(Long notificationId, User user) {
+        NotificationEntity notification = notificationRepository.findById(notificationId)
+                .orElseThrow(() -> new ResourceNotFoundException("Notification not found with id: " + notificationId));
+        if (user == null || (notification.getUser() != null && !notification.getUser().getId().equals(user.getId()))) {
+            throw new ForbiddenException("This notification belongs to another user");
+        }
+        if (errorNotificationAiService != null) {
+            return errorNotificationAiService.analyzeExisting(notification);
+        }
         return notificationRepository.save(notification);
     }
 

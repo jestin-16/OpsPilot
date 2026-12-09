@@ -16,6 +16,13 @@ set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$REPO_ROOT"
 
+# Ensure mise / user Node shims are on PATH for non-interactive shells (--dev mode)
+for p in "$HOME/.local/share/mise/shims" "$HOME/.local/bin"; do
+  if [ -d "$p" ] && [[ ":$PATH:" != *":$p:"* ]]; then
+    export PATH="$p:$PATH"
+  fi
+done
+
 TUNNEL_SERVICE="${OPSPILOT_TUNNEL_SERVICE:-cloudflared}"
 RUNNER_SERVICE="${OPSPILOT_RUNNER_SERVICE:-actions.runner.jestin-16-OpsPilot.jestin.service}"
 
@@ -151,8 +158,16 @@ if [ "$DEV_MODE" = true ]; then
   fi
 
   echo "[3/3] Starting Vite dev server on http://localhost:5173..."
+  if ! command -v npm >/dev/null 2>&1; then
+    echo "Error: npm not found on PATH. Install Node.js or activate mise/nvm first." >&2
+    exit 1
+  fi
+  if docker ps --format '{{.Names}}' 2>/dev/null | grep -qx 'opspilot-frontend'; then
+    echo "      Stopping Docker frontend container so local Vite dev server owns the UI..."
+    docker compose stop frontend >/dev/null 2>&1 || true
+  fi
   cd "$REPO_ROOT/frontend"
-  exec npm run dev
+  exec npm run dev -- --host 0.0.0.0
 fi
 
 echo "[2/3] Starting OpsPilot Docker Compose stack..."

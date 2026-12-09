@@ -10,7 +10,10 @@ import com.opspilot.repository.NotificationRepository;
 import com.opspilot.repository.PipelineRunRepository;
 import com.opspilot.repository.ProjectRepository;
 import com.opspilot.entity.CommitLogEntity;
+import com.opspilot.entity.PullRequestLogEntity;
 import com.opspilot.repository.CommitLogRepository;
+import com.opspilot.repository.PullRequestLogRepository;
+import com.opspilot.service.PipelineAiAnalysisService;
 import com.opspilot.event.InfrastructureEvent;
 import com.opspilot.event.EventType;
 import com.opspilot.enums.ProviderType;
@@ -47,6 +50,12 @@ public class WebhookController {
     @Autowired
     private CommitLogRepository commitLogRepository;
 
+    @Autowired(required = false)
+    private PullRequestLogRepository pullRequestLogRepository;
+
+    @Autowired(required = false)
+    private PipelineAiAnalysisService pipelineAiAnalysisService;
+
     @Autowired
     private EventPublisher eventPublisher;
 
@@ -74,13 +83,27 @@ public class WebhookController {
             return ResponseEntity.status(401).body(Map.of("message", "Missing or invalid X-Hub-Signature-256"));
         }
         WebhookPayload payload;
+        com.fasterxml.jackson.databind.JsonNode rootNode;
         try {
             payload = objectMapper.readValue(rawBody, WebhookPayload.class);
+            rootNode = objectMapper.readTree(rawBody);
         } catch (IOException e) {
             return ResponseEntity.badRequest().body(Map.of("message", "Invalid JSON payload"));
         }
 
         String repoName = payload.getRepository() != null ? payload.getRepository().getName() : "unknown-repo";
+        Project matchedProject = projectRepository.findByRepositoryName(repoName.toLowerCase()).stream()
+                .findFirst()
+                .orElse(null);
+
+        if ("pull_request".equalsIgnoreCase(eventType) && rootNode.has("pull_request")) {
+            return handlePullRequestWebhook(matchedProject, repoName, rootNode);
+        }
+
+        if ("workflow_run".equalsIgnoreCase(eventType) && rootNode.has("workflow_run")) {
+            return handleWorkflowRunWebhook(matchedProject, repoName, rootNode);
+        }
+
         // Events without a head commit (ping, tag, branch delete) are recorded as such, not with invented values.
         String branch = payload.getRef() != null ? payload.getRef().replace("refs/heads/", "") : "unknown";
         String headId = payload.getHeadCommit() != null ? payload.getHeadCommit().getId() : null;
@@ -90,12 +113,6 @@ public class WebhookController {
         String author = (payload.getHeadCommit() != null && payload.getHeadCommit().getAuthor() != null)
                 ? payload.getHeadCommit().getAuthor().getName()
                 : "unknown";
-
-        // Exact repository match in the database; substring matching filed "api" under "payment-api-gateway".
-        // No match means no project: never attach another repository's events to an unrelated project.
-        Project matchedProject = projectRepository.findByRepositoryName(repoName.toLowerCase()).stream()
-                .findFirst()
-                .orElse(null);
 
         PipelineRunEntity run = new PipelineRunEntity(
                 matchedProject,
@@ -162,6 +179,115 @@ public class WebhookController {
         response.put("runId", savedRun.getRunId());
         response.put("eventType", eventType);
         response.put("commitSha", commitSha);
+        return ResponseEntity.ok(response);
+    }
+
+    private ResponseEntity<Map<String, Object>> handlePullRequestWebhook(
+            Project matchedProject,
+            String repoName,
+            com.fasterxml.jackson.databind.JsonNode rootNode) {
+        com.fasterxml.jackson.databind.JsonNode prNode = rootNode.path("pull_request");
+        int prNumber = prNode.path("number").asInt(0);
+        String title = prNode.path("title").asText("Pull Request #" + prNumber);
+        String action = rootNode.path("action").asText("updated");
+        boolean merged = prNode.path("merged").asBoolean(false);
+        String state = merged ? "MERGED" : prNode.path("state").asText("open").toUpperCase();
+        String author = prNode.path("user").path("login").asText(rootNode.path("sender").path("login").asText("github"));
+        String sourceBranch = prNode.path("head").path("ref").asText("feature");
+        String targetBranch = prNode.path("base").path("ref").asText("main");
+        String headSha = prNode.path("head").path("sha").asText("");
+        String htmlUrl = prNode.path("html_url").asText(null);
+
+        if (pullRequestLogRepository != null && prNumber > 0) {
+            PullRequestLogEntity pr = (matchedProject != null
+                    ? pullRequestLogRepository.findByProject_IdAndPrNumber(matchedProject.getId(), prNumber)
+                    : java.util.Optional.<PullRequestLogEntity>empty())
+                    .orElseGet(PullRequestLogEntity::new);
+            pr.setProject(matchedProject);
+            pr.setPrNumber(prNumber);
+            pr.setTitle(title);
+            pr.setState(state);
+            pr.setAuthor(author);
+            pr.setSourceBranch(sourceBranch);
+            pr.setTargetBranch(targetBranch);
+            pr.setHeadSha(headSha);
+            pr.setHtmlUrl(htmlUrl);
+            if (prNode.has("additions")) pr.setAdditions(prNode.path("additions").asInt());
+            if (prNode.has("deletions")) pr.setDeletions(prNode.path("deletions").asInt());
+            if (prNode.has("changed_files")) pr.setChangedFiles(prNode.path("changed_files").asInt());
+            if (merged) pr.setMergedAt(LocalDateTime.now());
+            pr.setUpdatedAt(LocalDateTime.now());
+            pullRequestLogRepository.save(pr);
+        }
+
+        logRepository.save(new LogEntity(
+                null,
+                "github-pull-request",
+                "INFO",
+                "PR #" + prNumber + " (" + action + " -> " + state + "): " + title + " [" + sourceBranch + " -> " + targetBranch + "] by " + author
+        ));
+
+        NotificationEntity notif = new NotificationEntity(
+                matchedProject != null ? matchedProject.getOwner() : null,
+                null,
+                "Pull Request #" + prNumber + " " + (merged ? "merged" : action) + " in " + repoName + ": " + title,
+                "PULL_REQUEST"
+        );
+        notif.setTitle("PR #" + prNumber + " · " + state);
+        notif.setProjectId(matchedProject != null ? matchedProject.getId() : null);
+        notif.setSourceType("PULL_REQUEST");
+        notificationRepository.save(notif);
+
+        Map<String, Object> response = new HashMap<>();
+        response.put("status", "processed");
+        response.put("eventType", "pull_request");
+        response.put("prNumber", prNumber);
+        response.put("state", state);
+        return ResponseEntity.ok(response);
+    }
+
+    private ResponseEntity<Map<String, Object>> handleWorkflowRunWebhook(
+            Project matchedProject,
+            String repoName,
+            com.fasterxml.jackson.databind.JsonNode rootNode) {
+        com.fasterxml.jackson.databind.JsonNode wr = rootNode.path("workflow_run");
+        String externalId = wr.path("id").asText(null);
+        String branch = wr.path("head_branch").asText("main");
+        String sha = wr.path("head_sha").asText("");
+        String workflowName = wr.path("name").asText("GitHub Actions");
+        String commitMsg = wr.path("head_commit").path("message").asText(wr.path("display_title").asText("Workflow run"));
+        String author = wr.path("actor").path("login").asText("GitHub Actions");
+        String ghStatus = wr.path("status").asText("queued");
+        String conclusion = wr.path("conclusion").asText("");
+        final String finalStatus = "completed".equalsIgnoreCase(ghStatus)
+                ? ("success".equalsIgnoreCase(conclusion) ? "SUCCESS" : "FAILED")
+                : "IN_PROGRESS";
+        String htmlUrl = wr.path("html_url").asText(null);
+
+        PipelineRunEntity run = (externalId != null ? pipelineRunRepository.findByExternalRunId(externalId) : java.util.Optional.<PipelineRunEntity>empty())
+                .orElseGet(() -> new PipelineRunEntity(matchedProject, "workflow_run", branch, sha, commitMsg, author, finalStatus));
+        if (run.getProject() == null) run.setProject(matchedProject);
+        run.setStatus(finalStatus);
+        run.setExternalRunId(externalId);
+        run.setWorkflowName(workflowName);
+        run.setHtmlUrl(htmlUrl);
+        run.setExitCode("SUCCESS".equals(finalStatus) ? 0 : ("FAILED".equals(finalStatus) ? 1 : null));
+        if (run.getBuildLogs() == null && htmlUrl != null) {
+            run.setBuildLogs("Logs available at: " + htmlUrl);
+        }
+        run = pipelineRunRepository.save(run);
+
+        if ("FAILED".equals(finalStatus) && pipelineAiAnalysisService != null) {
+            try {
+                run = pipelineAiAnalysisService.analyzeAndNotify(run);
+            } catch (Exception ignored) {}
+        }
+
+        Map<String, Object> response = new HashMap<>();
+        response.put("status", "processed");
+        response.put("eventType", "workflow_run");
+        response.put("runId", run.getRunId());
+        response.put("runStatus", run.getStatus());
         return ResponseEntity.ok(response);
     }
 

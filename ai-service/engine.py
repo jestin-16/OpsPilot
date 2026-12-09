@@ -52,6 +52,165 @@ class DiagnosisResponse(BaseModel):
     engineModel: str
     inferenceLatencyMs: int
 
+class PipelineAnalysisRequest(BaseModel):
+    runId: Optional[int] = None
+    projectName: Optional[str] = "repository"
+    workflowName: Optional[str] = "CI/CD Workflow"
+    provider: Optional[str] = "GITHUB_ACTIONS"
+    branch: Optional[str] = "main"
+    commitSha: Optional[str] = ""
+    commitMessage: Optional[str] = ""
+    author: Optional[str] = ""
+    status: Optional[str] = "FAILED"
+    exitCode: Optional[int] = None
+    logs: Optional[str] = ""
+
+class PipelineAnalysisResponse(BaseModel):
+    runId: Optional[int] = None
+    errorCategory: str
+    failedStep: str
+    errorSnippet: str
+    howItOccurred: str
+    howToRectify: str
+    summary: str
+    confidence: str
+    engineModel: str
+    inferenceLatencyMs: int
+
+class ErrorAnalysisRequest(BaseModel):
+    tool: Optional[str] = "SYSTEM"
+    title: Optional[str] = ""
+    message: Optional[str] = ""
+    projectName: Optional[str] = "workspace"
+    resourceName: Optional[str] = ""
+    logs: Optional[str] = ""
+
+class ErrorAnalysisResponse(BaseModel):
+    tool: str
+    errorCategory: str
+    howItOccurred: str
+    howToRectify: str
+    summary: str
+    confidence: str
+    engineModel: str
+    inferenceLatencyMs: int
+
+# Domain Diagnostic Knowledge for CI/CD & GitHub Actions Failures
+CICD_FAILURE_TAXONOMY = [
+    {
+        "category": "CI_PERMISSION_AUTH_ERROR",
+        "patterns": [
+            r"401\s*unauthorized", r"403\s*forbidden", r"permission denied",
+            r"resource not accessible by integration", r"authentication failed",
+            r"bad credentials", r"invalid token", r"token expired", r"denied to .+\.git",
+            r"could not read username for"
+        ],
+        "how": "The workflow on branch `{branch}` failed in step **{step}** due to missing or insufficient credentials/permissions (`{snippet}`). Either a GitHub token/secret is missing, expired, or the workflow's `GITHUB_TOKEN` lacks the required `permissions:` scope.",
+        "rectify": [
+            "Check repository/environment secrets in GitHub Settings → Secrets and variables → Actions (`GITHUB_TOKEN`, deploy keys, or registry tokens).",
+            "Add explicit minimal `permissions:` (e.g., `contents: read`, `packages: write`, `pull-requests: write`) to the workflow YAML.",
+            "If pushing to a registry or cloning a private repo, rotate the expired PAT/API key and update the OpsPilot integration credentials."
+        ]
+    },
+    {
+        "category": "DOCKER_BUILD_FAILURE",
+        "patterns": [
+            r"failed to solve", r"executor failed running", r"dockerfile",
+            r"docker build", r"manifest unknown", r"no space left on device",
+            r"pull access denied", r"buildx failed", r"copy failed: file not found"
+        ],
+        "how": "The container build stage (**{step}**) on `{branch}` failed while assembling the Docker image (`{snippet}`). Common triggers include missing `COPY` source paths, base-image pull restrictions, or broken `RUN` commands inside the `Dockerfile`.",
+        "rectify": [
+            "Verify every `COPY` / `ADD` path in the `Dockerfile` matches the build context and `.dockerignore` does not exclude required artifacts.",
+            "Reproduce locally with `docker build --no-cache .` to isolate the failing `RUN` layer.",
+            "Ensure registry login (`docker/login-action`) runs before pushing or pulling private base images."
+        ]
+    },
+    {
+        "category": "DEPENDENCY_RESOLUTION_ERROR",
+        "patterns": [
+            r"npm err! code eresolve", r"could not resolve dependency", r"could not resolve dependencies",
+            r"non-resolvable parent pom", r"could not find artifact", r"failed to collect dependencies",
+            r"modulenotfounderror", r"no matching distribution found", r"econnreset.*registry",
+            r"unable to resolve dependency tree", r"pip.*resolutionimpossible"
+        ],
+        "how": "Package/dependency resolution failed in **{step}** on branch `{branch}` (`{snippet}`). A declared package version is unavailable, incompatible with peer dependencies, or unreachable from the build runner.",
+        "rectify": [
+            "Verify lockfiles (`package-lock.json`, `pom.xml`, `requirements.txt`) are committed and up to date with recent changes in `{sha}`.",
+            "Check peer-dependency conflicts or pinned versions locally (`npm ci` / `./mvnw dependency:resolve` / `pip check`).",
+            "Clear stale runner dependency caches or verify private registry credentials if fetching internal artifacts."
+        ]
+    },
+    {
+        "category": "LINT_TYPECHECK_ERROR",
+        "patterns": [
+            r"error ts\d+:", r"typescript.*error", r"eslint", r"oxlint",
+            r"prettier", r"flake8", r"ruff", r"mypy", r"typecheck failed",
+            r"unused variable", r"is assigned a value but never used"
+        ],
+        "how": "Static analysis / TypeScript type-checking failed in **{step}** for commit `{sha}` on `{branch}` (`{snippet}`). Type mismatches or lint rule violations halted the CI gate before packaging.",
+        "rectify": [
+            "Run the type-checker/linter locally (`npx tsc --noEmit` / `npm run lint`) to view exact file and line diagnostics.",
+            "Fix the reported type signature, missing import, or lint rule violation and commit the fix to `{branch}`.",
+            "Verify strict compiler settings match between local development and CI."
+        ]
+    },
+    {
+        "category": "TEST_FAILURE",
+        "patterns": [
+            r"tests? failed", r"assertionerror", r"expected:.*but was:",
+            r"surefire", r"there are test failures", r"failed tests:",
+            r"pytest.*failed", r"vitest.*fail", r"jest.*fail", r"failures:\s*[1-9]"
+        ],
+        "how": "Automated test execution failed in **{step}** after commit `{sha}` on `{branch}` (`{snippet}`). One or more unit/integration assertions diverged from expected behavior.",
+        "rectify": [
+            "Inspect the failing test case reported in `{step}` and reproduce it locally (`./mvnw test -Dtest=...` / `npx vitest run` / `pytest`).",
+            "Compare changes introduced in `{sha}` (`{commit_msg}`) against the failing assertion to see whether code logic or test fixtures need updating.",
+            "If the failure is due to an environment dependency (DB/port/env var), verify test containers and CI service health checks."
+        ]
+    },
+    {
+        "category": "BUILD_COMPILE_ERROR",
+        "patterns": [
+            r"compilation failure", r"compilation error", r"cannot find symbol",
+            r"syntaxerror", r"build failed", r"failed to execute goal",
+            r"vite.*error", r"rollup.*error", r"gradle.*failed", r"javac"
+        ],
+        "how": "Compilation/bundling failed during **{step}** on branch `{branch}` (`{snippet}`). Source code syntax errors, missing symbols, or build-plugin errors prevented producing the runnable artifact.",
+        "rectify": [
+            "Open the first compiler error in `{step}` (`{snippet}`) — later errors are often cascading side effects.",
+            "Run the full build locally (`./mvnw clean compile` or `npm run build`) to confirm all imports, types, and generated sources compile.",
+            "Push the verified build fix to `{branch}` and re-trigger the workflow."
+        ]
+    },
+    {
+        "category": "GIT_MERGE_CONFLICT",
+        "patterns": [
+            r"merge conflict", r"conflict \(content\)", r"automatic merge failed",
+            r"<<<<<<<", r"needs merge", r"failed to merge"
+        ],
+        "how": "Git integration on `{branch}` encountered an unresolved merge conflict in **{step}** (`{snippet}`), preventing the pull request or workflow checkout from completing.",
+        "rectify": [
+            "Pull the latest target branch (`git fetch origin && git merge origin/main`) locally.",
+            "Resolve the conflicted files, remove conflict markers, and run tests locally.",
+            "Push the resolved merge commit to update the pull request and re-run CI checks."
+        ]
+    },
+    {
+        "category": "INFRASTRUCTURE_TIMEOUT",
+        "patterns": [
+            r"timed out", r"timeout exceeded", r"the job running on runner .* has exceeded",
+            r"connection timed out", r"etimedout", r"econnrefused", r"runner lost communication"
+        ],
+        "how": "Workflow execution in **{step}** timed out or lost connectivity to a required runner/service on `{branch}` (`{snippet}`).",
+        "rectify": [
+            "Check whether an external service, database, or network endpoint was unreachable during `{step}`.",
+            "Add explicit command timeouts or health-wait loops for background services in the workflow.",
+            "Re-run the failed job if it was a transient GitHub-hosted runner network blip."
+        ]
+    }
+]
+
 # Domain Diagnostic Knowledge for Neural Categories
 CATEGORY_TAXONOMY = {
     "SPRING_BOOT_HIKARICP": {
@@ -321,9 +480,288 @@ class OpsPilotAiEngine:
             inferenceLatencyMs=elapsed_ms
         )
 
+    @staticmethod
+    def _strip_gh_timestamp(line: str) -> str:
+        return re.sub(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z\s*", "", line).strip()
+
+    def _extract_pipeline_error_context(self, raw_logs: str) -> Tuple[str, List[str]]:
+        """Extracts the most likely failing step/log section and high-signal error lines."""
+        current_step = "Workflow Execution"
+        failed_step = current_step
+        error_lines: List[str] = []
+
+        error_pattern = re.compile(
+            r"(##\[error\]|fatal:|error[:\s]|exception|failed|npm err!|traceback|assertionerror|"
+            r"exit code [1-9]|process completed with exit code [1-9]|cannot find symbol|error ts\d+|"
+            r"conflict \(content\)|permission denied|401 unauthorized|403 forbidden|timed out)",
+            re.IGNORECASE,
+        )
+
+        for raw in (raw_logs or "").splitlines():
+            clean = self._strip_gh_timestamp(raw)
+            if not clean:
+                continue
+
+            if clean.startswith("--- Log File:") and clean.endswith("---"):
+                section = clean.replace("--- Log File:", "").replace("---", "").strip()
+                if section:
+                    current_step = section.rsplit("/", 1)[-1].replace(".txt", "")
+                continue
+            if clean.startswith("##[group]"):
+                grp = clean[len("##[group]"):].strip()
+                if grp:
+                    current_step = grp
+                continue
+
+            step_fail_match = re.search(r"(?:##\[error\]\s*)?Step failed:\s*(.+?)(?:\s*\(conclusion=.*\))?$", clean, re.IGNORECASE)
+            if step_fail_match:
+                extracted_step = step_fail_match.group(1).strip()
+                if extracted_step:
+                    current_step = extracted_step
+                    failed_step = extracted_step
+
+            if error_pattern.search(clean):
+                if failed_step == "Workflow Execution" or current_step != "Workflow Execution":
+                    failed_step = current_step
+                normalized = re.sub(r"^##\[error\]\s*", "", clean).strip()
+                if normalized and normalized not in error_lines:
+                    error_lines.append(normalized)
+                if len(error_lines) >= 12:
+                    break
+
+        if not error_lines and raw_logs:
+            # Take last non-empty lines if no explicit error token matched
+            tail = [self._strip_gh_timestamp(l) for l in raw_logs.splitlines() if l.strip()]
+            error_lines = tail[-3:]
+
+        return failed_step, error_lines
+
+    def analyze_pipeline(self, req: PipelineAnalysisRequest) -> PipelineAnalysisResponse:
+        """Analyzes CI/CD / GitHub Actions / Git failure logs and explains how it occurred and how to rectify it."""
+        start_time = time.time()
+        project = req.projectName or "repository"
+        workflow = req.workflowName or "CI/CD Workflow"
+        branch = req.branch or "main"
+        sha = (req.commitSha or "")[:7] or "HEAD"
+        commit_msg = (req.commitMessage or "").splitlines()[0][:120] if req.commitMessage else "recent commit"
+        logs = req.logs or ""
+
+        failed_step, error_lines = self._extract_pipeline_error_context(logs)
+        snippet = error_lines[0][:220] if error_lines else (
+            f"Exit code {req.exitCode}" if req.exitCode and req.exitCode != 0 else f"Status {req.status}"
+        )
+        combined_error_text = "\n".join(error_lines) if error_lines else logs[-1000:]
+
+        # 1. Check domain CI/CD failure patterns first (against extracted error lines + failing step name)
+        match_corpus = f"{failed_step}\n{combined_error_text}"
+        matched_rule = None
+        for rule in CICD_FAILURE_TAXONOMY:
+            if any(re.search(pat, match_corpus, re.IGNORECASE) for pat in rule["patterns"]):
+                matched_rule = rule
+                break
+
+        # Infer category from failing step title when only step-level summary logs are available
+        if matched_rule is None and failed_step:
+            step_lower = failed_step.lower()
+            step_inferred_cat = None
+            if any(k in step_lower for k in ["test", "vitest", "pytest", "jest", "junit", "surefire"]):
+                step_inferred_cat = "TEST_FAILURE"
+            elif any(k in step_lower for k in ["docker", "container", "buildx"]):
+                step_inferred_cat = "DOCKER_BUILD_FAILURE"
+            elif any(k in step_lower for k in ["lint", "typecheck", "tsc", "eslint", "oxlint"]):
+                step_inferred_cat = "LINT_TYPECHECK_ERROR"
+            elif any(k in step_lower for k in ["install", "dependencies", "npm ci", "pip", "restore"]):
+                step_inferred_cat = "DEPENDENCY_RESOLUTION_ERROR"
+            elif any(k in step_lower for k in ["build", "compile", "package", "maven", "gradle"]):
+                step_inferred_cat = "BUILD_COMPILE_ERROR"
+            if step_inferred_cat:
+                matched_rule = next((r for r in CICD_FAILURE_TAXONOMY if r["category"] == step_inferred_cat), None)
+
+        # 2. Also run sovereign neural log classification on extracted error lines
+        neural_cat, neural_conf = ("NORMAL_TELEMETRY", 0.5)
+        for line in (error_lines[:5] or [combined_error_text[:240]]):
+            if not line:
+                continue
+            c, p = self.classify_log_neural(line)
+            if c != "NORMAL_TELEMETRY" and p > neural_conf:
+                neural_cat, neural_conf = c, p
+
+        # Prefer neural runtime taxonomy if high-confidence infrastructure anomaly was detected inside CI
+        if neural_cat in CATEGORY_TAXONOMY and neural_conf >= 0.72 and matched_rule is None:
+            info = CATEGORY_TAXONOMY[neural_cat]
+            ctx = {"service": project, "version": sha, "deployment_id": req.runId or 0}
+            how = f"During **{workflow}** (`{branch}` @ `{sha}`), step **{failed_step}** hit `{info['title']}`: " + info["root_cause"].format(**ctx)
+            rectify = "\n".join([f"{i+1}. {r.format(**ctx)}" for i, r in enumerate(info["remediation"])])
+            error_category = neural_cat
+            conf_label = f"High ({int(neural_conf * 100)}%) — Neural Transformer + CI/CD Log Parser"
+        elif matched_rule is not None:
+            fmt = {"branch": branch, "step": failed_step, "snippet": snippet, "sha": sha, "commit_msg": commit_msg}
+            how = matched_rule["how"].format(**fmt)
+            rectify = "\n".join([f"{i+1}. {step.format(**fmt)}" for i, step in enumerate(matched_rule["rectify"])])
+            error_category = matched_rule["category"]
+            conf_pct = max(86, int(neural_conf * 100)) if neural_cat != "NORMAL_TELEMETRY" else 91
+            conf_label = f"High ({conf_pct}%) — CI/CD Log Pattern + Neural Context"
+        else:
+            error_category = neural_cat if neural_cat != "NORMAL_TELEMETRY" else "PIPELINE_EXECUTION_FAILURE"
+            exit_note = f" with exit code `{req.exitCode}`" if req.exitCode not in (None, 0) else ""
+            how = (
+                f"Workflow **{workflow}** for **{project}** failed on branch `{branch}` (commit `{sha}`: \"{commit_msg}\") "
+                f"during **{failed_step}**{exit_note}. Captured error output: `{snippet}`."
+            )
+            rectify = (
+                f"1. Inspect the failing step **{failed_step}** in the execution logs around `{snippet[:80]}`.\n"
+                f"2. Reproduce the step locally against commit `{sha}` on branch `{branch}`.\n"
+                f"3. Verify environment secrets, runner dependencies, and push a fix commit to re-trigger `{workflow}`."
+            )
+            conf_label = "Medium (82%) — Structured Log Signal Analysis"
+
+        summary = f"[{error_category}] {workflow} failed in {failed_step} on {branch} ({sha}): {snippet[:140]}"
+        elapsed_ms = max(int((time.time() - start_time) * 1000), 1)
+
+        return PipelineAnalysisResponse(
+            runId=req.runId,
+            errorCategory=error_category,
+            failedStep=failed_step,
+            errorSnippet=snippet,
+            howItOccurred=how,
+            howToRectify=rectify,
+            summary=summary,
+            confidence=conf_label,
+            engineModel=f"OpsPilot-NeuralTransformer-v2 ({self.engine_mode})",
+            inferenceLatencyMs=elapsed_ms,
+        )
+
+    def analyze_error(self, req: ErrorAnalysisRequest) -> ErrorAnalysisResponse:
+        """Unified cross-tool error root-cause & rescue analysis for notifications."""
+        start_time = time.time()
+        raw_tool = (req.tool or "SYSTEM").strip().upper()
+        service = (req.projectName or req.resourceName or "service").strip()
+        summary_input = " | ".join(p for p in [req.title, req.message, req.logs] if p and p.strip())
+
+        if raw_tool in {"GITHUB_ACTIONS", "JENKINS", "GITLAB_CI", "CI_CD", "PIPELINE", "PULL_REQUEST"}:
+            pipe_res = self.analyze_pipeline(PipelineAnalysisRequest(
+                projectName=service,
+                workflowName=req.resourceName or req.title or "CI/CD Workflow",
+                provider=raw_tool,
+                logs=summary_input,
+            ))
+            return ErrorAnalysisResponse(
+                tool=raw_tool,
+                errorCategory=pipe_res.errorCategory,
+                howItOccurred=pipe_res.howItOccurred,
+                howToRectify=pipe_res.howToRectify,
+                summary=pipe_res.summary,
+                confidence=pipe_res.confidence,
+                engineModel=pipe_res.engineModel,
+                inferenceLatencyMs=pipe_res.inferenceLatencyMs,
+            )
+
+        lines = [l.strip() for l in summary_input.splitlines() if l.strip()]
+        lower = summary_input.lower()
+        best_cat, best_conf = "NORMAL_TELEMETRY", 0.0
+
+        # Check explicit domain signatures first so exact Kubernetes/DB/Network errors map cleanly
+        if any(k in lower for k in ["crashloop", "crashloopbackoff", "beancreationexception", "back-off restarting"]):
+            best_cat, best_conf = "KUBERNETES_CRASHLOOP_BACKOFF", 0.93
+        elif any(k in lower for k in ["oomkilled", "out of memory", "exit code 137", "heap space"]):
+            best_cat, best_conf = "KUBERNETES_OOM_KILLED", 0.93
+        elif any(k in lower for k in ["hikari", "connection pool", "pool exhausted", "sqltransient"]):
+            best_cat, best_conf = "SPRING_BOOT_HIKARICP", 0.91
+        elif any(k in lower for k in ["flyway", "checksum mismatch"]):
+            best_cat, best_conf = "SPRING_BOOT_FLYWAY_MISMATCH", 0.92
+        elif any(k in lower for k in ["deadlock", "exclusivelock"]):
+            best_cat, best_conf = "POSTGRESQL_DEADLOCK", 0.91
+        elif any(k in lower for k in ["connection refused", "502", "504", "upstream", "unreachable", "ssl", "tls", "timeout"]):
+            best_cat, best_conf = "NGINX_UPSTREAM_REFUSED", 0.87
+        elif any(k in lower for k in ["401", "403", "unauthorized", "forbidden", "expired token"]):
+            best_cat, best_conf = "AUTHENTICATION_FAILURE", 0.88
+        else:
+            for line in (lines[:8] or [summary_input[:300]]):
+                if not line:
+                    continue
+                cat, conf = self.classify_log_neural(line)
+                if cat != "NORMAL_TELEMETRY" and conf > best_conf:
+                    best_cat, best_conf = cat, conf
+
+        if best_cat in CATEGORY_TAXONOMY and best_conf >= 0.55:
+            info = CATEGORY_TAXONOMY[best_cat]
+            ctx = {"service": service, "version": req.resourceName or "active", "deployment_id": 0}
+            how = info["root_cause"].format(**ctx)
+            if req.message:
+                how = f"{how} Reported signal: `{req.message[:180]}`."
+            rectify = "\n".join(f"{i + 1}. {step.format(**ctx)}" for i, step in enumerate(info["remediation"]))
+            category = best_cat
+            conf_label = f"High ({int(best_conf * 100)}%) — Neural + {raw_tool} Diagnostics"
+        else:
+            category = f"{raw_tool}_ERROR"
+            detail = (req.message or req.title or "Unexpected operational error").strip()[:220]
+            if "KUBE" in raw_tool or "POD" in raw_tool:
+                how = f"Kubernetes workload in **{service}** emitted an operational error: `{detail}`."
+                rectify = (
+                    "1. Inspect pod events & restart reason with `kubectl describe pod <pod>`.\n"
+                    "2. Stream container stderr logs (`kubectl logs <pod> --previous`).\n"
+                    "3. Verify ConfigMaps, Secrets, and resource limits before rolling out again."
+                )
+            elif "DOCKER" in raw_tool:
+                how = f"Docker container runtime alert for **{service}**: `{detail}`."
+                rectify = (
+                    "1. Check exited/unhealthy containers with `docker ps -a` and `docker logs --tail 100 <container>`.\n"
+                    "2. Verify port bindings, mounted volumes, and environment variables.\n"
+                    "3. Recreate the container cleanly after fixing the startup fault."
+                )
+            elif "BLACKBOX" in raw_tool or "PROBE" in raw_tool:
+                how = f"External endpoint probe failed for **{service}**: `{detail}`."
+                rectify = (
+                    "1. Verify upstream application health and open listener port on the target host.\n"
+                    "2. Check DNS resolution, TLS certificate expiry, and firewall/ingress rules.\n"
+                    "3. Re-run Blackbox probe once upstream responds with HTTP 2xx."
+                )
+            elif "DEPLOY" in raw_tool:
+                how = f"Deployment failure detected for **{service}**: `{detail}`."
+                rectify = (
+                    "1. Compare deployment logs and recent commits around this release window.\n"
+                    "2. Check container startup readiness and database schema compatibility.\n"
+                    "3. Roll back to the last healthy version if error rate remains elevated."
+                )
+            else:
+                how = f"Operational alert triggered in **{raw_tool}** for **{service}**: `{detail}`."
+                rectify = (
+                    "1. Inspect correlated logs around the timestamp of this alert.\n"
+                    "2. Check downstream service health (PostgreSQL, Redis, upstream APIs).\n"
+                    "3. Open AI Copilot from this alert to run guided root-cause verification."
+                )
+            conf_label = f"Medium (82%) — {raw_tool} Signal Analysis"
+
+        elapsed_ms = max(int((time.time() - start_time) * 1000), 1)
+        return ErrorAnalysisResponse(
+            tool=raw_tool,
+            errorCategory=category,
+            howItOccurred=how,
+            howToRectify=rectify,
+            summary=f"[{category}] {(req.title or req.message or service)[:140]}",
+            confidence=conf_label,
+            engineModel=f"OpsPilot-NeuralTransformer-v2 ({self.engine_mode})",
+            inferenceLatencyMs=elapsed_ms,
+        )
+
     def chat_query(self, prompt: str, recent_logs: List[LogItem]) -> str:
         """Interactive conversational copilot response powered by sovereign neural classification."""
         p_lower = prompt.lower()
+
+        # If prompt references GitHub Actions / CI/CD / PR / commit failure, run pipeline analyzer directly
+        if any(k in p_lower for k in ["github action", "workflow", "ci/cd", "pipeline failed", "pull request", "npm err", "exit code", "compilation", "test failed"]):
+            analysis = self.analyze_pipeline(PipelineAnalysisRequest(
+                logs=prompt + "\n" + "\n".join(l.message for l in (recent_logs or [])),
+            ))
+            return (
+                f"### 🔍 GitHub Actions & CI/CD AI Diagnosis\n\n"
+                f"**Error Category**: `{analysis.errorCategory}` · **Failing Step**: `{analysis.failedStep}`\n"
+                f"**Confidence**: {analysis.confidence}\n\n"
+                f"**How the Error Occurred**:\n{analysis.howItOccurred}\n\n"
+                f"**How to Rectify It**:\n{analysis.howToRectify}\n\n"
+                f"---\n"
+                f"*Inference Engine: {self.engine_mode} | Zero Cloud Telemetry Egress*"
+            )
         
         # Check if prompt or any recent log contains an active error signature
         target_message = prompt

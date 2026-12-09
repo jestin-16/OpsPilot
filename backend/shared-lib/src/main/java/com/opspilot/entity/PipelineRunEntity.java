@@ -57,6 +57,27 @@ public class PipelineRunEntity {
     @Column(name = "external_run_id", length = 255)
     private String externalRunId;
 
+    @Column(name = "workflow_name", length = 255)
+    private String workflowName;
+
+    @Column(name = "html_url", length = 512)
+    private String htmlUrl;
+
+    @Column(name = "jobs_summary_json", columnDefinition = "TEXT")
+    private String jobsSummaryJson;
+
+    @Column(name = "ai_error_category", length = 255)
+    private String aiErrorCategory;
+
+    @Column(name = "ai_root_cause", columnDefinition = "TEXT")
+    private String aiRootCause;
+
+    @Column(name = "ai_remediation", columnDefinition = "TEXT")
+    private String aiRemediation;
+
+    @Column(name = "ai_analyzed_at")
+    private LocalDateTime aiAnalyzedAt;
+
     @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt;
 
@@ -193,5 +214,61 @@ public class PipelineRunEntity {
 
     public void setExternalRunId(String externalRunId) {
         this.externalRunId = externalRunId;
+    }
+
+    public String getWorkflowName() {
+        return workflowName;
+    }
+
+    public void setWorkflowName(String workflowName) {
+        this.workflowName = workflowName;
+    }
+
+    public String getHtmlUrl() {
+        return htmlUrl;
+    }
+
+    public void setHtmlUrl(String htmlUrl) {
+        this.htmlUrl = htmlUrl;
+    }
+
+    public String getJobsSummaryJson() {
+        return jobsSummaryJson;
+    }
+
+    public void setJobsSummaryJson(String jobsSummaryJson) {
+        this.jobsSummaryJson = jobsSummaryJson;
+    }
+
+    public String getAiErrorCategory() {
+        return aiErrorCategory;
+    }
+
+    public void setAiErrorCategory(String aiErrorCategory) {
+        this.aiErrorCategory = aiErrorCategory;
+    }
+
+    public String getAiRootCause() {
+        return aiRootCause;
+    }
+
+    public void setAiRootCause(String aiRootCause) {
+        this.aiRootCause = aiRootCause;
+    }
+
+    public String getAiRemediation() {
+        return aiRemediation;
+    }
+
+    public void setAiRemediation(String aiRemediation) {
+        this.aiRemediation = aiRemediation;
+    }
+
+    public LocalDateTime getAiAnalyzedAt() {
+        return aiAnalyzedAt;
+    }
+
+    public void setAiAnalyzedAt(LocalDateTime aiAnalyzedAt) {
+        this.aiAnalyzedAt = aiAnalyzedAt;
     }
 }

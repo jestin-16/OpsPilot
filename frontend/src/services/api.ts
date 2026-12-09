@@ -218,6 +218,12 @@ export interface LogEntry {
 export interface NotificationItem {
   notificationId: number;
   message: string;
+  title?: string;
+  aiExplanation?: string;
+  aiRemediation?: string;
+  pipelineRunId?: number;
+  projectId?: number;
+  sourceType?: string;
   type: string;
   read: boolean;
   createdAt: string;
@@ -507,6 +513,35 @@ export interface PipelineRun {
   durationMs?: number;
   repoUrl?: string;
   buildLogs?: string;
+  workflowName?: string;
+  htmlUrl?: string;
+  jobsSummaryJson?: string;
+  aiErrorCategory?: string;
+  aiRootCause?: string;
+  aiRemediation?: string;
+  aiAnalyzedAt?: string;
+  createdAt: string;
+}
+
+export interface PullRequestLog {
+  id: number;
+  projectId?: number;
+  projectName?: string;
+  prNumber: number;
+  title: string;
+  state: string;
+  author: string;
+  sourceBranch: string;
+  targetBranch: string;
+  headSha?: string;
+  htmlUrl?: string;
+  bodySummary?: string;
+  checksStatus?: string;
+  additions?: number;
+  deletions?: number;
+  changedFiles?: number;
+  mergedAt?: string;
+  updatedAt: string;
   createdAt: string;
 }
 
@@ -955,6 +990,31 @@ export const api = {
     return res.data;
   },
 
+  getPullRequests: async (projectId?: number | 'ALL'): Promise<PullRequestLog[]> => {
+    if (!projectId || projectId === 'ALL' || projectId === -1 || (typeof projectId === 'number' && projectId <= 0)) {
+      const res = await axiosInstance.get<PullRequestLog[]>('/commits/pulls');
+      return res.data;
+    }
+    const res = await axiosInstance.get<PullRequestLog[]>(`/commits/project/${projectId}/pulls`);
+    return res.data;
+  },
+
+  syncAllGitHub: async (projectId?: number | 'ALL'): Promise<{
+    synced_count: number;
+    synced_commits: number;
+    synced_pulls: number;
+    synced_runs: number;
+    analyzed_failures: number;
+    warning?: string;
+  }> => {
+    if (!projectId || projectId === 'ALL' || projectId === -1 || (typeof projectId === 'number' && projectId <= 0)) {
+      const res = await axiosInstance.post('/commits/sync-all');
+      return res.data;
+    }
+    const res = await axiosInstance.post(`/commits/project/${projectId}/sync-all`);
+    return res.data;
+  },
+
   // Notifications
   getNotifications: async (): Promise<NotificationItem[]> => {
     const res = await axiosInstance.get<NotificationItem[]>('/notifications');
@@ -963,6 +1023,11 @@ export const api = {
 
   markNotificationRead: async (id: number): Promise<NotificationItem> => {
     const res = await axiosInstance.put<NotificationItem>(`/notifications/${id}/read`);
+    return res.data;
+  },
+
+  analyzeNotification: async (id: number): Promise<NotificationItem> => {
+    const res = await axiosInstance.post<NotificationItem>(`/notifications/${id}/analyze`);
     return res.data;
   },
 
@@ -1076,8 +1141,26 @@ export const api = {
     return res.data;
   },
 
-  getPipelineRunLogs: async (runId: number): Promise<{ runId: number; status: string; exitCode: number; logs: string; durationMs: number }> => {
+  getPipelineRunLogs: async (runId: number): Promise<{
+    runId: number;
+    status: string;
+    exitCode: number;
+    logs: string;
+    durationMs: number;
+    workflowName?: string;
+    htmlUrl?: string;
+    jobsSummaryJson?: string;
+    aiErrorCategory?: string;
+    aiRootCause?: string;
+    aiRemediation?: string;
+    aiAnalyzedAt?: string;
+  }> => {
     const res = await axiosInstance.get(`/cicd/runs/${runId}/logs`);
+    return res.data;
+  },
+
+  analyzePipelineRun: async (runId: number): Promise<PipelineRun> => {
+    const res = await axiosInstance.post<PipelineRun>(`/cicd/runs/${runId}/analyze`);
     return res.data;
   },
 

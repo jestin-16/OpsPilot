@@ -7,6 +7,7 @@ import { PlatformSection } from '../components/PlatformSection';
 import { ObservabilitySection } from '../components/ObservabilitySection';
 import { OpsPilotLogo } from '../components/OpsPilotLogo';
 import { useLandingMotion } from '../hooks/useLandingMotion';
+import { useOpsPilotTheme } from '../lib/theme';
 import '../styles/landing.css';
 import '../styles/landing-composition.css';
 import '../styles/landing-editorial.css';
@@ -31,27 +32,13 @@ const WORKFLOW = [
 
 export function LandingPage() {
   const { hash } = useLocation();
-  const [theme, setTheme] = useState<'dark' | 'light'>(() => {
-    try {
-      return localStorage.getItem('opspilot-landing-theme') === 'light' ? 'light' : 'dark';
-    } catch {
-      return 'dark';
-    }
-  });
+  const [theme, setTheme] = useOpsPilotTheme();
   const [menuOpen, setMenuOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const [activeSection, setActiveSection] = useState('#home');
   const rootRef = useRef<HTMLDivElement>(null);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   useLandingMotion(rootRef);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem('opspilot-landing-theme', theme);
-    } catch {
-      // The page still works if browser storage is unavailable.
-    }
-  }, [theme]);
 
   useEffect(() => {
     if (!hash) return;

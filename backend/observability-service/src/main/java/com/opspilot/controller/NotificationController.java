@@ -47,6 +47,12 @@ public class NotificationController {
         return ResponseEntity.ok(notificationService.markAsRead(id, currentUser));
     }
 
+    @PostMapping("/{id}/analyze")
+    public ResponseEntity<NotificationEntity> analyzeNotification(@PathVariable Long id, Authentication authentication) {
+        User currentUser = resolveUser(authentication);
+        return ResponseEntity.ok(notificationService.analyzeNotification(id, currentUser));
+    }
+
     @PutMapping("/read-all")
     public ResponseEntity<Void> markAllAsRead(Authentication authentication) {
         User currentUser = resolveUser(authentication);

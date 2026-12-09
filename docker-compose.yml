@@ -65,6 +65,7 @@ services:
       - LOKI_URL=${LOKI_URL:-http://loki:3100}
       - LOKI_USERNAME=${LOKI_USERNAME:-}
       - LOKI_PASSWORD=${LOKI_PASSWORD:-}
+      - OPSPILOT_AI_SERVICE_URL=${OPSPILOT_AI_SERVICE_URL:-http://ai-service:8086}
 
   observability-service:
     image: opspilot-observability-service:latest
@@ -102,6 +103,7 @@ services:
       - LOKI_URL=${LOKI_URL:-http://loki:3100}
       - LOKI_USERNAME=${LOKI_USERNAME:-}
       - LOKI_PASSWORD=${LOKI_PASSWORD:-}
+      - OPSPILOT_AI_SERVICE_URL=${OPSPILOT_AI_SERVICE_URL:-http://ai-service:8086}
       - OPSPILOT_INGEST_RATE_LIMIT_CAPACITY=2
       - OPSPILOT_INGEST_RATE_LIMIT_REFILL_TOKENS=2
       - OPSPILOT_PUBLIC_URL=${OPSPILOT_PUBLIC_URL:-https://opspilot.jestin16.dev}

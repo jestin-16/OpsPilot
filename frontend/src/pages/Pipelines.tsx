@@ -7,8 +7,8 @@ import { Badge } from '../components/Badge';
 import { Button } from '../components/Button';
 import { Card } from '../components/Card';
 import { PipelineSources } from '../components/PipelineSources';
-import { RefreshCw, PlayCircle, Plus, GitCommit, GitBranch, GitPullRequest, Clock, Search, Filter } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { RefreshCw, PlayCircle, Plus, GitCommit, GitBranch, GitPullRequest, Clock, Search, Filter, Sparkles } from 'lucide-react';
+import { Link, useNavigate } from 'react-router-dom';
 
 export const Pipelines: React.FC = () => {
   const [runs, setRuns] = useState<PipelineRun[]>([]);
@@ -54,7 +54,12 @@ export const Pipelines: React.FC = () => {
   }, [runs, search, statusFilter, currentProjectId]);
 
   const columns: Column<PipelineRun>[] = [
-    { key: 'runId', header: 'Run ID', render: (r) => <span className="font-mono font-medium text-op-fg">#{r.runId}</span> },
+    { key: 'runId', header: 'Run ID', render: (r) => (
+      <div className="flex flex-col">
+        <span className="font-mono font-medium text-op-fg">#{r.runId}</span>
+        {r.workflowName && <span className="text-[11px] text-op-muted truncate max-w-[140px]">{r.workflowName}</span>}
+      </div>
+    )},
     { key: 'project', header: 'Repository', render: (r) => (
       <div className="flex items-center gap-2">
         <GitPullRequest className="w-4 h-4 text-op-muted" />
@@ -87,7 +92,16 @@ export const Pipelines: React.FC = () => {
     { key: 'status', header: 'Status', render: (r) => {
       const s = r.status.toLowerCase();
       const v = s === 'success' || s === 'completed' ? 'success' : s === 'failed' ? 'error' : s === 'received' ? 'neutral' : 'warning';
-      return <Badge variant={v}>{r.status}</Badge>;
+      return (
+        <div className="flex flex-col gap-1 items-start">
+          <Badge variant={v}>{r.status}</Badge>
+          {r.aiErrorCategory && (
+            <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-rose-500">
+              <Sparkles className="w-3 h-3" /> {r.aiErrorCategory}
+            </span>
+          )}
+        </div>
+      );
     }},
     { key: 'duration', header: 'Duration', render: (r) => (
       <div className="flex items-center gap-1.5 text-op-muted text-sm">
@@ -116,6 +130,11 @@ export const Pipelines: React.FC = () => {
             </p>
           </div>
           <div className="flex items-center gap-3">
+            <Link to="/github?tab=actions">
+              <Button variant="secondary">
+                <GitBranch className="w-4 h-4 mr-2" /> GitHub Activity
+              </Button>
+            </Link>
             <Button variant="secondary" onClick={() => fetchRuns(true)} isLoading={refreshing}>
               <RefreshCw className={`w-4 h-4 mr-2 ${refreshing ? 'animate-spin' : ''}`} /> Refresh
             </Button>

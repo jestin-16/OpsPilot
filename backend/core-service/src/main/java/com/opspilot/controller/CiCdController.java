@@ -61,7 +61,20 @@ public class CiCdController {
         response.put("exitCode", run.getExitCode());
         response.put("logs", run.getBuildLogs() != null ? run.getBuildLogs() : "");
         response.put("durationMs", run.getDurationMs());
+        response.put("workflowName", run.getWorkflowName());
+        response.put("htmlUrl", run.getHtmlUrl());
+        response.put("jobsSummaryJson", run.getJobsSummaryJson());
+        response.put("aiErrorCategory", run.getAiErrorCategory());
+        response.put("aiRootCause", run.getAiRootCause());
+        response.put("aiRemediation", run.getAiRemediation());
+        response.put("aiAnalyzedAt", run.getAiAnalyzedAt());
         return ResponseEntity.ok(response);
+    }
+
+    @PostMapping("/runs/{runId}/analyze")
+    public ResponseEntity<PipelineRunEntity> analyzePipelineRun(@PathVariable Long runId, @AuthenticationPrincipal User currentUser) {
+        findVisibleRun(runId, currentUser);
+        return ResponseEntity.ok(ciCdService.analyzeRun(runId));
     }
 
     private PipelineRunEntity findVisibleRun(Long runId, User currentUser) {
@@ -144,11 +157,12 @@ public class CiCdController {
             String logsUrl = workflowRun.get("html_url") != null ? workflowRun.get("html_url").toString() : null;
             String logs = logsUrl != null ? "Logs available at: " + logsUrl : "No logs URL provided";
             String externalRunId = workflowRun.get("id") != null ? workflowRun.get("id").toString() : null;
-            
+            String workflowName = workflowRun.get("name") != null ? workflowRun.get("name").toString() : null;
+
             PipelineRunEntity run;
             try {
                 run = ciCdService.trackExternalPipelineRun(
-                        repoUrl, "workflow_run", branch, commitSha, commitMessage, author, finalStatus, logs, null, externalRunId
+                        repoUrl, "workflow_run", branch, commitSha, commitMessage, author, finalStatus, logs, null, externalRunId, workflowName, logsUrl
                 );
             } catch (IllegalArgumentException e) {
                 Map<String, Object> response = new HashMap<>();

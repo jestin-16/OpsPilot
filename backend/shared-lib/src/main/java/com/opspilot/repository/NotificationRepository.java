@@ -11,4 +11,5 @@ public interface NotificationRepository extends JpaRepository<NotificationEntity
     List<NotificationEntity> findByUserIdOrderByCreatedAtDesc(Long userId);
     List<NotificationEntity> findByUserIdOrUserIsNullOrderByCreatedAtDesc(Long userId);
     List<NotificationEntity> findAllByOrderByCreatedAtDesc();
+    boolean existsByPipelineRunIdAndType(Long pipelineRunId, String type);
 }

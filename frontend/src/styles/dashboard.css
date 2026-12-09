@@ -88,6 +88,14 @@ body:has(.dashboard-shell) {
   outline: 2px solid #d9e7ad;
   outline-offset: 3px;
 }
+.dashboard-shell .project-switcher-shell :is(input, button):focus-visible,
+.copilot-drawer :is(textarea, input, button):focus-visible {
+  outline: none;
+}
+.dashboard-shell .project-switcher-shell button:focus-visible,
+.copilot-drawer button:focus-visible {
+  box-shadow: inset 0 0 0 1px var(--color-op-border-strong);
+}
 .dashboard-shell :is(h1, h2, h3, h4) {
   font-weight: 600;
   letter-spacing: -0.035em;
@@ -391,8 +399,37 @@ a.dashboard-telemetry:hover {
   .dashboard-secondary-grid .dashboard-integrations { grid-column: span 1; }
 }
 @media (max-width: 639px) {
+  /* Keep the dashboard canvas and every section on the same mobile gutter. */
+  .dashboard-main > div { padding-inline: 12px; }
+  .dashboard-topbar {
+    top: 8px;
+    min-height: 52px;
+    margin-bottom: 1.25rem;
+    padding-inline: 10px;
+    border-radius: 16px;
+  }
+  .dashboard-topbar > div:first-child { flex: 1 1 auto; gap: 8px; }
+  .dashboard-topbar > div:last-child { gap: 4px; }
+  .dashboard-topbar .dashboard-theme-toggle { width: 34px; min-width: 34px; padding: 0; }
+  .dashboard-topbar .dashboard-theme-toggle span { display: none; }
+  .dashboard-overview,
+  .dashboard-overview > *,
+  .dashboard-primary-grid > *,
+  .dashboard-secondary-grid > * { width: 100%; min-width: 0; }
   .dashboard-overview { gap: 16px; padding-bottom: 2rem; }
-  .dashboard-intro { padding: 1.25rem; border-radius: 16px; }
+  .dashboard-intro { padding: 1.125rem; border-radius: 16px; }
+  .dashboard-overview .dashboard-intro > .relative.z-10 { gap: 18px; }
+  .dashboard-overview .dashboard-intro h1 { font-size: clamp(1.55rem, 7vw, 1.9rem); overflow-wrap: anywhere; }
+  .dashboard-overview .dashboard-intro .dashboard-eyebrow { align-items: flex-start; font-size: 9px; letter-spacing: .1em; }
+  .dashboard-overview .dashboard-intro .dashboard-telemetry { max-width: 100%; }
+  .dashboard-overview .dashboard-intro .dashboard-telemetry span { overflow-wrap: anywhere; }
+  .dashboard-overview .dashboard-intro > .relative.z-10 > div:last-child { width: 100%; align-items: stretch; }
+  .dashboard-overview .dashboard-intro > .relative.z-10 > div:last-child > div:last-child { width: 100%; }
+  .dashboard-overview .dashboard-intro > .relative.z-10 > div:last-child > div:last-child > button { flex: 1 1 auto; justify-content: center; }
+  .dashboard-overview .dashboard-filterbar { align-items: stretch; padding: 10px; }
+  .dashboard-overview .dashboard-filterbar > div:first-child { align-items: stretch; }
+  .dashboard-overview .dashboard-filterbar > div:first-child > div:first-child { width: 100%; }
+  .dashboard-overview .dashboard-filterbar > div:last-child { width: 100%; padding-inline: 2px; }
   .dashboard-overview .dashboard-metrics .op-card { padding: 16px; min-height: 140px; }
   .dashboard-overview .dashboard-metrics .op-card .text-3xl { font-size: 26px; }
   .dashboard-overview .dashboard-metrics .op-card .flex.items-baseline { flex-wrap: wrap; gap: 4px 8px; }
@@ -402,10 +439,12 @@ a.dashboard-telemetry:hover {
   .dashboard-overview .dashboard-providers { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .dashboard-overview .dashboard-provider { padding: 12px; gap: 8px; }
   .dashboard-overview .dashboard-panel { padding: 16px; }
+  .dashboard-overview .dashboard-panel .overflow-x-auto { max-width: 100%; }
   .dashboard-panel-heading { flex-wrap: wrap; gap: 10px; margin-bottom: 16px; }
   .dashboard-overview .dashboard-filterbar .relative.inline-block { flex: 1 1 100%; }
   .dashboard-overview .dashboard-filterbar .relative.inline-block > [role="menu"] { width: 100%; }
   .dashboard-cluster-stats > div { padding-left: 12px; }
+  .dashboard-topology { min-width: 0; }
 }
 
 @media (max-width: 767px) {
@@ -554,11 +593,13 @@ body:has(.dashboard-shell[data-theme='light']) { background: #f8faf8; }
 .github-activity-page {
   display: flex;
   width: 100%;
+  max-width: 1600px;
+  margin-inline: auto;
   min-height: calc(100dvh - 7rem);
   flex-direction: column;
-  padding-bottom: 1.5rem;
+  padding-bottom: 2rem;
   color: var(--color-op-fg);
-  background: var(--color-op-canvas);
+  background: transparent;
 }
 .github-activity-main {
   display: flex;
@@ -568,34 +609,34 @@ body:has(.dashboard-shell[data-theme='light']) { background: #f8faf8; }
   gap: 18px;
   transition: padding 260ms cubic-bezier(.2, .8, .2, 1);
 }
+/* Editorial flat header aligned cleanly with the workspace topbar */
 .github-activity-header {
   position: relative;
   display: flex;
-  min-height: 136px;
+  min-height: 0;
   align-items: center;
   justify-content: space-between;
-  gap: 28px;
-  overflow: hidden;
-  padding: 24px 28px;
-  border: 1px solid var(--color-op-border);
-  border-radius: 20px;
-  background: radial-gradient(60% 180% at 90% 0%, color-mix(in srgb, var(--color-op-sage) 7%, transparent), transparent 72%), var(--color-op-surface);
-  box-shadow: 0 8px 26px -20px rgb(0 0 0 / .28);
+  gap: 24px;
+  padding: 4px 0 18px;
+  border-bottom: 1px solid var(--color-op-border);
+  background: transparent;
 }
 .dashboard-shell .github-activity-page .github-activity-header:has(h1) {
   border-color: var(--color-op-border);
-  background: radial-gradient(60% 180% at 90% 0%, color-mix(in srgb, var(--color-op-sage) 7%, transparent), transparent 72%), var(--color-op-surface);
-  box-shadow: 0 8px 26px -20px rgb(0 0 0 / .28);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
 }
-.github-activity-heading { display: flex; min-width: 0; align-items: center; gap: 16px; }
+.github-activity-heading { display: flex; min-width: 0; align-items: flex-start; gap: 14px; }
 .github-activity-mark {
   display: grid;
-  width: 48px;
-  height: 48px;
-  flex: 0 0 48px;
+  width: 40px;
+  height: 40px;
+  flex: 0 0 40px;
+  margin-top: 2px;
   place-items: center;
-  border: 1px solid color-mix(in srgb, var(--color-op-sage) 22%, var(--color-op-border));
-  border-radius: 15px;
+  border: 1px solid color-mix(in srgb, var(--color-op-sage) 25%, var(--color-op-border));
+  border-radius: 12px;
   background: var(--color-op-sage-soft);
   color: var(--color-op-sage);
 }
@@ -633,13 +674,90 @@ body:has(.dashboard-shell[data-theme='light']) { background: #f8faf8; }
   min-height: 0;
   flex: 1 1 auto;
   flex-direction: column;
-  padding: 22px;
-  border: 1px solid var(--color-op-border);
-  border-radius: 20px;
-  background: var(--color-op-surface);
-  box-shadow: 0 8px 26px -22px rgb(0 0 0 / .28);
+  background: transparent;
 }
-.github-history-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-bottom: 17px; border-bottom: 1px solid var(--color-op-border); }
+.github-history-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 0 0 0;
+  border-bottom: 1px solid var(--color-op-border);
+  background: transparent;
+}
+.git-underline-tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 4px 12px;
+  margin-right: 18px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--color-op-muted);
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  transition: color 150ms ease, border-color 150ms ease;
+}
+.git-underline-tab:hover { color: var(--color-op-fg); }
+.git-underline-tab[data-active='true'] {
+  color: var(--color-op-fg);
+  font-weight: 600;
+  border-bottom-color: var(--color-op-sage);
+}
+.git-tab-count {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--color-op-raised);
+  color: var(--color-op-muted);
+  border: 1px solid var(--color-op-border);
+}
+.git-underline-tab[data-active='true'] .git-tab-count {
+  background: var(--color-op-sage-soft);
+  color: var(--color-op-sage);
+  border-color: color-mix(in srgb, var(--color-op-sage) 30%, var(--color-op-border));
+}
+.git-inline-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.git-metric-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--color-op-border);
+  background: var(--color-op-surface);
+  font-size: 11px;
+  color: var(--color-op-muted);
+  transition: border-color 150ms ease, background-color 150ms ease, color 150ms ease;
+}
+.git-metric-chip:hover {
+  border-color: var(--color-op-border-strong);
+  color: var(--color-op-fg);
+}
+.git-metric-chip[data-active='true'] {
+  background: var(--color-op-sage-soft);
+  border-color: color-mix(in srgb, var(--color-op-sage) 35%, var(--color-op-border));
+  color: var(--color-op-sage);
+}
+.git-signal-rail {
+  border-left: 1px solid var(--color-op-border);
+  padding-left: 20px;
+}
+@media (max-width: 1279px) {
+  .git-signal-rail {
+    border-left: 0;
+    border-top: 1px solid var(--color-op-border);
+    padding-left: 0;
+    padding-top: 18px;
+  }
+}
 .github-history-heading h2 { margin: 5px 0 2px; color: var(--color-op-fg); font-size: 16px; font-weight: 600; letter-spacing: -.025em; }
 .github-history-heading p { margin: 0; color: var(--color-op-muted); font-size: 11px; }
 .github-commit-count { display: inline-flex; align-items: center; gap: 7px; flex: 0 0 auto; padding: 6px 10px; border: 1px solid var(--color-op-border); border-radius: 999px; background: var(--color-op-raised); color: var(--color-op-muted); font-size: 10px; font-variant-numeric: tabular-nums; }
@@ -647,17 +765,13 @@ body:has(.dashboard-shell[data-theme='light']) { background: #f8faf8; }
 .github-empty-state {
   position: relative;
   display: flex;
-  min-height: 340px;
+  min-height: 240px;
   flex: 1 1 auto;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   overflow: hidden;
-  margin-top: 18px;
   padding: 36px 20px;
-  border: 1px dashed var(--color-op-border-strong);
-  border-radius: 16px;
-  background: radial-gradient(42% 70% at 50% 40%, color-mix(in srgb, var(--color-op-sage) 6%, transparent), transparent 100%), color-mix(in srgb, var(--color-op-raised) 32%, transparent);
   text-align: center;
 }
 .github-empty-state::after {
@@ -690,6 +804,118 @@ body:has(.dashboard-shell[data-theme='light']) { background: #f8faf8; }
 .github-detail-panel { border-radius: 20px; box-shadow: 0 18px 55px -25px rgb(0 0 0 / .4); }
 .github-detail-panel.translate-x-full { transform: translateX(calc(100% + 2rem)); }
 .github-activity-page .github-detail-panel > div:first-child { border-radius: 20px 20px 0 0; }
+
+/* Theme-aware workbench, telemetry strip, badges, and terminal console (light & dark). */
+.git-telemetry-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border: 1px solid var(--color-op-border);
+  border-radius: 16px;
+  background: var(--color-op-surface);
+  overflow: hidden;
+}
+.git-telemetry-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px 18px;
+  text-align: left;
+  border-right: 1px solid var(--color-op-border);
+  transition: background-color 150ms ease, box-shadow 150ms ease;
+}
+.git-telemetry-cell:last-child { border-right: 0; }
+.git-telemetry-cell:hover { background: var(--color-op-raised); }
+.git-telemetry-cell[data-active='true'] {
+  background: color-mix(in srgb, var(--color-op-sage) 9%, var(--color-op-surface));
+  box-shadow: inset 0 -2px 0 var(--color-op-sage);
+}
+
+.git-workbench-shell {
+  display: grid;
+  grid-template-columns: minmax(260px, 340px) minmax(0, 1fr);
+  border: 1px solid var(--color-op-border);
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--color-op-surface);
+}
+.git-workbench-list {
+  border-right: 1px solid var(--color-op-border);
+  max-height: 760px;
+  overflow-y: auto;
+}
+.git-workbench-row {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 13px 16px;
+  text-align: left;
+  border-bottom: 1px solid var(--color-op-border);
+  border-left: 3px solid transparent;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+.git-workbench-row:last-child { border-bottom: 0; }
+.git-workbench-row:hover { background: var(--color-op-raised); }
+.git-workbench-row[data-selected='true'] {
+  background: var(--color-op-raised);
+  border-left-color: var(--color-op-sage);
+}
+
+.git-console {
+  background: #0c0d0c;
+  color: #e6e6e1;
+  font-family: var(--font-mono);
+}
+.git-console-muted { color: #7e827d; }
+.git-console-err { background: rgba(244, 63, 94, 0.16); color: #fda4af; }
+.git-console-warn { background: rgba(245, 158, 11, 0.14); color: #fcd34d; }
+.git-console-group { color: #93c5fd; font-weight: 600; }
+.git-console-row:hover { background: rgba(255, 255, 255, 0.04); }
+
+.dashboard-shell[data-theme='light'] .git-console {
+  background: #f5f7f4;
+  color: #1f2421;
+}
+.dashboard-shell[data-theme='light'] .git-console-muted { color: #7a837c; }
+.dashboard-shell[data-theme='light'] .git-console-err { background: rgba(225, 29, 72, 0.10); color: #9f1239; }
+.dashboard-shell[data-theme='light'] .git-console-warn { background: rgba(217, 119, 6, 0.10); color: #92400e; }
+.dashboard-shell[data-theme='light'] .git-console-group { color: #1d4ed8; font-weight: 600; }
+.dashboard-shell[data-theme='light'] .git-console-row:hover { background: rgba(36, 37, 40, 0.04); }
+
+.git-badge-pass { background: rgba(16, 185, 129, 0.14); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.28); }
+.git-badge-fail { background: rgba(244, 63, 94, 0.14); color: #fb7185; border: 1px solid rgba(244, 63, 94, 0.28); }
+.git-badge-warn { background: rgba(245, 158, 11, 0.14); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.28); }
+.git-badge-merged { background: rgba(168, 85, 247, 0.15); color: #c084fc; border: 1px solid rgba(168, 85, 247, 0.28); }
+.git-badge-open { background: rgba(16, 185, 129, 0.14); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.28); }
+.git-badge-closed { background: var(--color-op-raised); color: var(--color-op-muted); border: 1px solid var(--color-op-border); }
+
+.dashboard-shell[data-theme='light'] .git-badge-pass,
+.dashboard-shell[data-theme='light'] .git-badge-open { background: #ecfdf5; color: #047857; border-color: #a7f3d0; }
+.dashboard-shell[data-theme='light'] .git-badge-fail { background: #fff1f2; color: #be123c; border-color: #fecdd3; }
+.dashboard-shell[data-theme='light'] .git-badge-warn { background: #fffbeb; color: #b45309; border-color: #fde68a; }
+.dashboard-shell[data-theme='light'] .git-badge-merged { background: #faf5ff; color: #7e22ce; border-color: #e9d5ff; }
+
+.git-ai-callout {
+  border-left: 3px solid #f43f5e;
+  background: color-mix(in srgb, #f43f5e 6%, var(--color-op-surface));
+}
+.git-inline-code {
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--color-op-raised);
+  border: 1px solid var(--color-op-border);
+  color: var(--color-op-fg);
+}
+
+@media (max-width: 1023px) {
+  .git-telemetry-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .git-telemetry-cell:nth-child(2n) { border-right: 0; }
+  .git-telemetry-cell:nth-child(-n+2) { border-bottom: 1px solid var(--color-op-border); }
+  .git-workbench-shell { grid-template-columns: minmax(0, 1fr); }
+  .git-workbench-list { border-right: 0; border-bottom: 1px solid var(--color-op-border); max-height: 300px; }
+}
 @media (max-width: 767px) {
   .github-activity-page { min-height: calc(100dvh - 6rem); gap: 14px; }
   .github-activity-main { gap: 14px; }
@@ -768,62 +994,6 @@ body:has(.dashboard-shell[data-theme='light']) { background: #f8faf8; }
     visibility: hidden;
     white-space: nowrap;
     transition: max-width 220ms ease, opacity 160ms ease, visibility 0s linear 160ms;
-  }
-  .dashboard-shell[data-sidebar-collapsed='true'] .dashboard-project-switcher {
-    height: 68px;
-    max-height: 68px;
-    flex: 0 0 68px;
-    overflow: hidden;
-    opacity: 1;
-    visibility: visible;
-  }
-  .dashboard-shell[data-sidebar-collapsed='true'] .dashboard-project-switcher > div {
-    display: flex;
-    height: 68px;
-    flex-direction: column;
-    justify-content: center;
-    padding: 0 8px 4px;
-  }
-  .dashboard-shell[data-sidebar-collapsed='true'] .dashboard-project-switcher > div > div:first-child {
-    display: flex;
-    min-height: 14px;
-    align-items: center;
-    justify-content: space-between;
-    margin: 0 0 4px;
-    padding: 0 4px;
-    opacity: 0;
-    transition: opacity 140ms ease;
-  }
-  .dashboard-shell[data-sidebar-collapsed='true'] .dashboard-project-switcher > div > div:first-child > span {
-    overflow: hidden;
-    white-space: nowrap;
-  }
-  .dashboard-shell[data-sidebar-collapsed='true'] .dashboard-project-switcher > div > div:first-child > button { flex-shrink: 0; }
-  .dashboard-shell[data-sidebar-collapsed='true'] .dashboard-project-switcher > div > button {
-    width: 44px;
-    height: 44px;
-    flex: 0 0 44px;
-    justify-content: center;
-    align-self: center;
-    gap: 0;
-    overflow: hidden;
-    padding: 0 8px;
-    white-space: nowrap;
-    transition: width 320ms cubic-bezier(.4, 0, .2, 1), height 220ms ease, gap 220ms ease, background-color 160ms ease, border-color 160ms ease;
-  }
-  .dashboard-shell[data-sidebar-collapsed='true'] .dashboard-project-switcher > div > button > div:nth-child(2) {
-    max-width: 0;
-    overflow: hidden;
-    opacity: 0;
-    visibility: hidden;
-    transition: max-width 220ms ease, opacity 140ms ease, visibility 0s linear 140ms;
-  }
-  .dashboard-shell[data-sidebar-collapsed='true'] .dashboard-project-switcher > div > button > svg {
-    width: 0;
-    overflow: hidden;
-    opacity: 0;
-    visibility: hidden;
-    transition: width 180ms ease, opacity 140ms ease, visibility 0s linear 140ms;
   }
   .dashboard-shell[data-sidebar-collapsed='true'] .dashboard-nav-group { position: relative; }
   .dashboard-shell[data-sidebar-collapsed='true'] .dashboard-nav > div:not(:first-child) {
@@ -916,32 +1086,6 @@ body:has(.dashboard-shell[data-theme='light']) { background: #f8faf8; }
     opacity: 1;
     visibility: visible;
     transition-delay: 45ms, 55ms, 0s;
-  }
-  .dashboard-shell[data-sidebar-collapsed='true'] .dashboard-sidebar:is(:hover, :focus-within) .dashboard-project-switcher {
-    max-height: 68px;
-    overflow: visible;
-  }
-  .dashboard-shell[data-sidebar-collapsed='true'] .dashboard-sidebar:is(:hover, :focus-within) .dashboard-project-switcher > div > div:first-child {
-    opacity: 1;
-    transition-delay: 70ms;
-  }
-  .dashboard-shell[data-sidebar-collapsed='true'] .dashboard-sidebar:is(:hover, :focus-within) .dashboard-project-switcher > div > button {
-    width: 100%;
-    height: 38px;
-    flex-basis: 38px;
-    gap: 8px;
-  }
-  .dashboard-shell[data-sidebar-collapsed='true'] .dashboard-sidebar:is(:hover, :focus-within) .dashboard-project-switcher > div > button > div:nth-child(2) {
-    max-width: 160px;
-    opacity: 1;
-    visibility: visible;
-    transition-delay: 55ms, 80ms, 0s;
-  }
-  .dashboard-shell[data-sidebar-collapsed='true'] .dashboard-sidebar:is(:hover, :focus-within) .dashboard-project-switcher > div > button > svg {
-    width: 14px;
-    opacity: 1;
-    visibility: visible;
-    transition-delay: 65ms, 80ms, 0s;
   }
   .dashboard-shell[data-sidebar-collapsed='true'] .dashboard-sidebar:is(:hover, :focus-within) .dashboard-nav-group-heading {
     opacity: 1;

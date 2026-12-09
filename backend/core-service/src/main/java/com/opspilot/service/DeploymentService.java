@@ -37,6 +37,9 @@ public class DeploymentService {
     @Autowired
     private NotificationRepository notificationRepository;
 
+    @Autowired(required = false)
+    private ErrorNotificationAiService errorNotificationAiService;
+
     @Autowired
     private ProjectScope projectScope;
 
@@ -57,9 +60,17 @@ public class DeploymentService {
                         + " to " + saved.getEnvironment() + " recorded as " + status + " by " + currentUser.getName()));
 
         if (Deployment.FAILED.equals(status) && project.getOwner() != null) {
-            notificationRepository.save(new NotificationEntity(project.getOwner(), saved,
+            NotificationEntity notif = new NotificationEntity(project.getOwner(), saved,
                     "Deployment #" + saved.getId() + " (" + project.getProjectName() + " " + saved.getVersion() + ") failed on "
-                            + saved.getEnvironment(), "DEPLOYMENT_FAILED"));
+                            + saved.getEnvironment(), "DEPLOYMENT_FAILED");
+            notif.setProjectId(project.getId());
+            notif.setSourceType("DEPLOYMENT");
+            notif.setTitle("Deployment Failed · " + project.getProjectName() + " (" + saved.getVersion() + ")");
+            if (errorNotificationAiService != null) {
+                errorNotificationAiService.enrichAndSaveNotification(notif, project.getProjectName(), saved.getEnvironment(), notif.getMessage());
+            } else {
+                notificationRepository.save(notif);
+            }
         }
         return mapToResponse(saved);
     }

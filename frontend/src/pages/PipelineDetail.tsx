@@ -5,9 +5,10 @@ import { api, type PipelineRun } from '../services/api';
 import { Badge } from '../components/Badge';
 import { Button } from '../components/Button';
 import { Card } from '../components/Card';
+import { PipelineLogInspector } from '../components/git/PipelineLogInspector';
 import { 
   ArrowLeft, RefreshCw, Terminal, GitPullRequest, GitBranch, GitCommit,
-  CheckCircle2, XCircle, Clock, AlertCircle, PlayCircle, ExternalLink, RefreshCcw, Activity
+  CheckCircle2, XCircle, Clock, AlertCircle, PlayCircle, ExternalLink, RefreshCcw, Activity, Sparkles
 } from 'lucide-react';
 
 export const PipelineDetail: React.FC = () => {
@@ -17,6 +18,7 @@ export const PipelineDetail: React.FC = () => {
   const [logs, setLogs] = useState<{ logs: string; exitCode: number } | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [analyzing, setAnalyzing] = useState(false);
 
   const fetchDetail = useCallback(async (isRefresh = false) => {
     if (!id) return;
@@ -36,6 +38,18 @@ export const PipelineDetail: React.FC = () => {
       setRefreshing(false);
     }
   }, [id]);
+
+  const handleAnalyze = useCallback(async (runId: number) => {
+    setAnalyzing(true);
+    try {
+      const updated = await api.analyzePipelineRun(runId);
+      setRun(updated);
+    } catch (err) {
+      console.error('Failed to analyze pipeline run', err);
+    } finally {
+      setAnalyzing(false);
+    }
+  }, []);
 
   useEffect(() => {
     fetchDetail();
@@ -85,8 +99,13 @@ export const PipelineDetail: React.FC = () => {
             </button>
             <div>
               <div className="flex items-center gap-3">
-                <h1 className="text-2xl font-bold text-op-fg">Pipeline #{run.runId}</h1>
+                <h1 className="text-2xl font-bold text-op-fg">
+                  {run.workflowName ? `${run.workflowName} ` : 'Pipeline '}#{run.runId}
+                </h1>
                 <Badge variant={isSuccess ? 'success' : isFailed ? 'error' : 'warning'}>{run.status}</Badge>
+                {run.aiErrorCategory && (
+                  <Badge variant="error">{run.aiErrorCategory}</Badge>
+                )}
               </div>
               <p className="text-sm font-medium text-op-subtle mt-1 flex items-center gap-2">
                 Triggered by <span className="text-op-fg">{run.author}</span> on {new Date(run.createdAt).toLocaleString()}
@@ -94,6 +113,12 @@ export const PipelineDetail: React.FC = () => {
             </div>
           </div>
           <div className="flex items-center gap-3">
+            {isFailed && (
+              <Button variant="secondary" onClick={() => handleAnalyze(run.runId)} isLoading={analyzing}>
+                <Sparkles className="w-4 h-4 mr-2 text-rose-500" />
+                {run.aiRootCause ? 'Re-analyze Error' : 'Analyze Error with AI'}
+              </Button>
+            )}
             <Button variant="secondary" onClick={() => fetchDetail(true)} isLoading={refreshing}>
               <RefreshCw className={`w-4 h-4 mr-2 ${refreshing ? 'animate-spin' : ''}`} /> Refresh
             </Button>
@@ -170,8 +195,8 @@ export const PipelineDetail: React.FC = () => {
           </div>
         </div>
 
-        {/* Links to Projects / Deployments */}
-        <div className="flex gap-4">
+        {/* Links to Projects / Deployments / GitHub Activity */}
+        <div className="flex flex-wrap gap-3">
           {run.project?.id && (
             <Link to={`/projects/${run.project.id}`}>
               <Button variant="secondary">
@@ -179,6 +204,11 @@ export const PipelineDetail: React.FC = () => {
               </Button>
             </Link>
           )}
+          <Link to={`/github?tab=actions&runId=${run.runId}`}>
+            <Button variant="secondary">
+              <GitBranch className="w-4 h-4 mr-2" /> Open in GitHub Activity
+            </Button>
+          </Link>
           <Link to="/deployments">
             <Button variant="secondary">
               <ExternalLink className="w-4 h-4 mr-2" /> Open Deployments
@@ -186,23 +216,13 @@ export const PipelineDetail: React.FC = () => {
           </Link>
         </div>
 
-        {/* Logs Console */}
-        <Card className="p-0 overflow-hidden bg-op-surface border-none shadow-xl">
-          <div className="bg-op-raised px-4 py-3 flex items-center justify-between border-b border-op-border">
-            <div className="flex items-center gap-2">
-              <Terminal className="w-4 h-4 text-op-muted" />
-              <span className="text-sm font-semibold text-op-fg">Execution Logs</span>
-            </div>
-            {logs?.exitCode !== undefined && (
-              <Badge variant={logs.exitCode === 0 ? 'success' : 'error'} className="bg-opacity-20 border-opacity-20">
-                Exit Code: {logs.exitCode}
-              </Badge>
-            )}
-          </div>
-          <div className="p-6 text-sm font-mono text-op-muted overflow-x-auto whitespace-pre-wrap max-h-[500px] overflow-y-auto leading-relaxed">
-            {logs?.logs ? logs.logs : <span className="text-op-subtle italic">No logs available for this pipeline run.</span>}
-          </div>
-        </Card>
+        {/* AI Error Diagnosis, Jobs/Steps & Execution Logs */}
+        <PipelineLogInspector
+          run={run}
+          logsText={logs?.logs}
+          onAnalyze={handleAnalyze}
+          analyzing={analyzing}
+        />
 
       </div>
     </SidebarLayout>

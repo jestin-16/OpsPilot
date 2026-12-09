@@ -142,3 +142,91 @@ class TestFastApiEndpoints:
         assert res.status_code == 200
         data = res.json()
         assert "Database" in data["reply"] or "Hikari" in data["reply"]
+
+    def test_analyze_pipeline_github_actions_compile_and_test(self, client):
+        res = client.post("/api/v1/ai/analyze-pipeline", json={
+            "runId": 42,
+            "projectName": "opspilot-api",
+            "workflowName": "CI Build & Test",
+            "provider": "GITHUB_ACTIONS",
+            "branch": "feature/auth-fix",
+            "commitSha": "abc1234def5678",
+            "commitMessage": "fix: tighten jwt validation",
+            "author": "jestin",
+            "status": "FAILED",
+            "exitCode": 1,
+            "logs": (
+                "--- Log File: build/1_Run Maven Tests.txt ---\n"
+                "2026-12-09T09:00:00Z [INFO] Running com.opspilot.AuthTest\n"
+                "2026-12-09T09:00:02Z ##[error]Tests failed: expected: <200> but was: <401>\n"
+                "2026-12-09T09:00:03Z Error: Process completed with exit code 1."
+            )
+        })
+        assert res.status_code == 200
+        data = res.json()
+        assert data["runId"] == 42
+        assert data["errorCategory"] == "TEST_FAILURE"
+        assert "Run Maven Tests" in data["failedStep"]
+        assert "feature/auth-fix" in data["howItOccurred"]
+        assert "1." in data["howToRectify"]
+        assert len(data["summary"]) > 10
+
+    def test_analyze_pipeline_docker_failure(self, client):
+        res = client.post("/api/v1/ai/analyze-pipeline", json={
+            "runId": 77,
+            "projectName": "web-edge",
+            "workflowName": "Docker Release",
+            "branch": "main",
+            "commitSha": "99887766",
+            "status": "FAILED",
+            "logs": (
+                "##[group]Build and push Docker image\n"
+                "##[error]failed to solve: COPY failed: file not found in build context: dist/index.html"
+            )
+        })
+        assert res.status_code == 200
+        data = res.json()
+        assert data["errorCategory"] == "DOCKER_BUILD_FAILURE"
+        assert "Build and push Docker image" in data["failedStep"]
+        assert "Dockerfile" in data["howToRectify"]
+
+    def test_analyze_pipeline_step_summary_fallback(self, client):
+        res = client.post("/api/v1/ai/analyze-pipeline", json={
+            "runId": 88,
+            "projectName": "OpsPilot",
+            "workflowName": "CI",
+            "branch": "main",
+            "commitSha": "abc1234",
+            "status": "FAILED",
+            "exitCode": 1,
+            "logs": "--- Log File: build.txt ---\nStep 1: Checkout -> success\n##[error]Step failed: Run Maven Tests (conclusion=failure)"
+        })
+        assert res.status_code == 200
+        data = res.json()
+        assert data["errorCategory"] == "TEST_FAILURE"
+        assert data["failedStep"] == "Run Maven Tests"
+
+    def test_analyze_error_kubernetes_and_blackbox(self, client):
+        k8s_res = client.post("/api/v1/ai/analyze-error", json={
+            "tool": "KUBERNETES",
+            "title": "billing-api Pod CrashLoopBackOff",
+            "message": "Container exited with CrashLoopBackOff (BeanCreationException)",
+            "projectName": "billing-api",
+        })
+        assert k8s_res.status_code == 200
+        k8s_data = k8s_res.json()
+        assert k8s_data["tool"] == "KUBERNETES"
+        assert "KUBERNETES_CRASHLOOP_BACKOFF" == k8s_data["errorCategory"]
+        assert "kubectl logs" in k8s_data["howToRectify"]
+
+        bb_res = client.post("/api/v1/ai/analyze-error", json={
+            "tool": "BLACKBOX",
+            "title": "Health probe timeout",
+            "message": "Probe HTTP GET returned 504 upstream gateway timeout",
+            "projectName": "edge-gateway",
+        })
+        assert bb_res.status_code == 200
+        bb_data = bb_res.json()
+        assert bb_data["tool"] == "BLACKBOX"
+        assert len(bb_data["howItOccurred"]) > 15
+        assert "1." in bb_data["howToRectify"]

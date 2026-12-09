@@ -10,7 +10,16 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
-from engine import OpsPilotAiEngine, DiagnosisRequest, DiagnosisResponse, LogItem
+from engine import (
+    OpsPilotAiEngine,
+    DiagnosisRequest,
+    DiagnosisResponse,
+    PipelineAnalysisRequest,
+    PipelineAnalysisResponse,
+    ErrorAnalysisRequest,
+    ErrorAnalysisResponse,
+    LogItem,
+)
 
 app = FastAPI(
     title="OpsPilot Sovereign AIOps Engine",
@@ -74,6 +83,20 @@ def diagnose(request: DiagnosisRequest):
         return engine.diagnose(request)
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Diagnostic inference error: {str(e)}")
+
+@app.post("/api/v1/ai/analyze-pipeline", response_model=PipelineAnalysisResponse)
+def analyze_pipeline(request: PipelineAnalysisRequest):
+    try:
+        return engine.analyze_pipeline(request)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Pipeline analysis error: {str(e)}")
+
+@app.post("/api/v1/ai/analyze-error", response_model=ErrorAnalysisResponse)
+def analyze_error(request: ErrorAnalysisRequest):
+    try:
+        return engine.analyze_error(request)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Error analysis failure: {str(e)}")
 
 @app.post("/api/v1/ai/chat", response_model=ChatResponse)
 def chat(request: ChatRequest):

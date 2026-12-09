@@ -30,6 +30,10 @@ kubernetes:
   master-url: ${KUBERNETES_MASTER:}
   loopback-host: ${KUBERNETES_LOOPBACK_HOST:}
 
+opspilot:
+  ai:
+    service-url: ${OPSPILOT_AI_SERVICE_URL:http://localhost:8086}
+
 app:
   auth:
     cookie-secure: ${AUTH_COOKIE_SECURE:true}

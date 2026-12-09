@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { api } from '../services/api';
+import { api, type NotificationItem } from '../services/api';
 import {
   LayoutDashboard,
   Rocket,
@@ -36,6 +36,7 @@ import {
 import { OpsPilotLogo } from './OpsPilotLogo';
 import { AiCopilotDrawer } from './AiCopilotDrawer';
 import { toggleAiCopilot } from '../lib/copilotEvents';
+import { useOpsPilotTheme } from '../lib/theme';
 import '../styles/dashboard.css';
 import { canAccessRole } from '../utils/roles';
 import { useProject } from '../context/ProjectContext';
@@ -77,6 +78,8 @@ export const SidebarLayout: React.FC<{ children: React.ReactNode }> = ({ childre
   const location = useLocation();
   const navigate = useNavigate();
   const [unreadCount, setUnreadCount] = useState(0);
+  const [latestAiAlert, setLatestAiAlert] = useState<NotificationItem | null>(null);
+  const [dismissedAlertId, setDismissedAlertId] = useState<number | null>(null);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
     try {
@@ -86,24 +89,10 @@ export const SidebarLayout: React.FC<{ children: React.ReactNode }> = ({ childre
       return true;
     }
   });
-  const [theme, setTheme] = useState<'dark' | 'light'>(() => {
-    try {
-      return localStorage.getItem('opspilot-workspace-theme') === 'light' ? 'light' : 'dark';
-    } catch {
-      return 'dark';
-    }
-  });
+  const [theme, setTheme] = useOpsPilotTheme();
   const { currentProject, currentProjectId, selectProject } = useProject();
   const { data: projectIntegrations = [] } = useProjectIntegrations(currentProjectId, false);
   const pid = currentProjectId;
-
-  useEffect(() => {
-    try {
-      localStorage.setItem('opspilot-workspace-theme', theme);
-    } catch {
-      // Keep the in-memory theme available when storage is disabled.
-    }
-  }, [theme]);
 
   useEffect(() => {
     try {
@@ -118,10 +107,14 @@ export const SidebarLayout: React.FC<{ children: React.ReactNode }> = ({ childre
     try {
       const data = await api.getNotifications();
       if (Array.isArray(data)) {
-        const unread = data.filter(
+        const unreadItems = data.filter(
           (n) => !n.read && !(n as unknown as { isRead?: boolean }).isRead
-        ).length;
-        setUnreadCount(unread);
+        );
+        setUnreadCount(unreadItems.length);
+        const aiAlert = unreadItems.find(
+          (n) => n.type === 'PIPELINE_AI_DIAGNOSIS' || Boolean(n.aiExplanation || n.aiRemediation)
+        );
+        setLatestAiAlert(aiAlert ?? null);
       }
     } catch {
       // The badge is best-effort
@@ -257,12 +250,11 @@ export const SidebarLayout: React.FC<{ children: React.ReactNode }> = ({ childre
       
       <aside id="dashboard-navigation" aria-label="Workspace navigation" className={`dashboard-sidebar fixed inset-y-3 left-3 z-40 flex w-[min(86vw,260px)] shrink-0 flex-col justify-between rounded-3xl border border-op-border bg-op-surface transition-[width,flex-basis,transform] duration-200 md:inset-y-3 md:left-3 md:z-40 md:m-0 md:w-[248px] ${mobileNavOpen ? 'translate-x-0' : '-translate-x-[calc(100%+1rem)] md:translate-x-0'}`}>
         
-        {/* Top Header Deck (Logo & Switcher) */}
-        <div className="shrink-0 z-20 border-b border-op-border">
-          {/* Logo Brand Header */}
-          <div className="dashboard-brand-header flex items-center px-5 py-6 gap-3">
+        {/* Top Brand Header */}
+        <div className="shrink-0 z-20 border-b border-op-border/80">
+          <div className="dashboard-brand-header flex items-center px-4 py-4 gap-2.5">
             <Link to="/dashboard" aria-label="OpsPilot dashboard" title="OpsPilot dashboard" className="flex-1 min-w-0">
-              <OpsPilotLogo size={34} showWordmark variant={theme === 'dark' ? 'inverted' : 'monochrome'} />
+              <OpsPilotLogo size={30} showWordmark variant={theme === 'dark' ? 'inverted' : 'monochrome'} />
             </Link>
             <button 
               type="button" 
@@ -273,9 +265,6 @@ export const SidebarLayout: React.FC<{ children: React.ReactNode }> = ({ childre
               <X className="h-4 w-4" />
             </button>
           </div>
-
-          {/* Interactive Project Switcher */}
-          <div className="dashboard-project-switcher"><ProjectSwitcher /></div>
         </div>
 
         {/* Scrollable Navigation Items */}
@@ -399,7 +388,8 @@ export const SidebarLayout: React.FC<{ children: React.ReactNode }> = ({ childre
               >
                 {sidebarCollapsed ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
               </button>
-              <span className="hidden text-xs text-op-muted sm:inline">Workspace</span>
+              <div className="hidden h-4 w-px bg-op-border sm:block" aria-hidden="true" />
+              <ProjectSwitcher />
               <ChevronRight className="hidden h-3 w-3 text-op-subtle sm:block" />
               <span className="truncate text-xs font-medium">{activePage}</span>
             </div>
@@ -412,10 +402,10 @@ export const SidebarLayout: React.FC<{ children: React.ReactNode }> = ({ childre
                 title="Open Sovereign AIOps Copilot"
               >
                 <span className="relative flex items-center justify-center">
-                  <Sparkles className="h-3.5 w-3.5 text-emerald-300" />
+                  <Sparkles className="h-3.5 w-3.5 text-op-accent-fg" />
                 </span>
                 <span className="hidden sm:inline">AIOps Copilot</span>
-                <span className="hidden md:inline-flex text-[10px] font-mono px-1.5 py-0.5 rounded-full bg-white/12 text-emerald-200 leading-none">
+                <span className="hidden md:inline-flex text-[10px] font-mono px-1.5 py-0.5 rounded-full border border-op-accent-fg/20 bg-op-accent-fg/10 text-op-accent-fg leading-none">
                   1ms SLM
                 </span>
               </button>
@@ -438,6 +428,59 @@ export const SidebarLayout: React.FC<{ children: React.ReactNode }> = ({ childre
               <Link to="/profile" aria-label="Your profile" className="flex h-8 w-8 items-center justify-center rounded-full bg-op-sage-soft text-xs font-semibold text-op-sage">{(user?.name || user?.email || 'U').charAt(0).toUpperCase()}</Link>
             </div>
           </header>
+
+          {/* Live AI Pipeline Failure Notification Banner */}
+          {latestAiAlert && latestAiAlert.notificationId !== dismissedAlertId && location.pathname !== '/notifications' && (
+            <div
+              role="alert"
+              className="mb-5 rounded-2xl border border-rose-500/35 bg-gradient-to-r from-rose-500/10 via-op-surface to-op-raised p-3.5 text-xs shadow-xs"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <Sparkles className="h-4 w-4 shrink-0 text-rose-500" />
+                  <span className="font-bold text-rose-500 uppercase tracking-wider text-[10px]">
+                    AI Error Alert
+                  </span>
+                  <span className="font-semibold text-op-fg truncate">
+                    {latestAiAlert.title || latestAiAlert.message}
+                  </span>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <Link
+                    to={
+                      latestAiAlert.pipelineRunId
+                        ? `/github?tab=actions&runId=${latestAiAlert.pipelineRunId}`
+                        : '/notifications'
+                    }
+                    className="rounded-lg border border-rose-500/30 bg-rose-500/15 px-2.5 py-1 font-semibold text-rose-500 hover:bg-rose-500/25 transition-colors"
+                  >
+                    Inspect &amp; Rectify
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      setDismissedAlertId(latestAiAlert.notificationId);
+                      try {
+                        await api.markNotificationRead(latestAiAlert.notificationId);
+                        setUnreadCount((c) => Math.max(0, c - 1));
+                      } catch {
+                        // Best-effort
+                      }
+                    }}
+                    className="rounded-lg border border-op-border bg-op-surface px-2 py-1 text-op-muted hover:text-op-fg"
+                  >
+                    Dismiss
+                  </button>
+                </div>
+              </div>
+              {latestAiAlert.aiExplanation && (
+                <p className="mt-1.5 text-[11px] text-op-muted line-clamp-2">
+                  <strong className="text-op-fg">Cause:</strong> {latestAiAlert.aiExplanation.replace(/\*\*|`/g, '')}
+                  {latestAiAlert.aiRemediation ? ` · Fix: ${latestAiAlert.aiRemediation.split('\n')[0].replace(/\*\*|`/g, '')}` : ''}
+                </p>
+              )}
+            </div>
+          )}
 
           {/* Active Scoped Project Notice */}
           {pid != null && SCOPED_PATHS.some((p) => location.pathname === p || location.pathname.startsWith(`${p}/`)) && (

@@ -2,12 +2,11 @@ import React, { useState, useRef, useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
   ChevronsUpDown,
-  FolderGit2,
   Plus,
   Check,
   Search,
   Layers,
-  ArrowUpRight
+  ArrowUpRight,
 } from 'lucide-react';
 import { useProject } from '../../context/ProjectContext';
 import { CreateProjectModal } from './CreateProjectModal';
@@ -23,7 +22,6 @@ export const ProjectSwitcher: React.FC = () => {
   const dropdownRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
 
-  // Close dropdown on click outside
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
       if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
@@ -33,13 +31,13 @@ export const ProjectSwitcher: React.FC = () => {
 
     if (isOpen) {
       document.addEventListener('mousedown', handleClickOutside);
-      // Auto-focus search input
-      setTimeout(() => searchInputRef.current?.focus(), 50);
+      if (projects.length > 0) {
+        setTimeout(() => searchInputRef.current?.focus(), 40);
+      }
     }
     return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, [isOpen]);
+  }, [isOpen, projects.length]);
 
-  // Handle escape key
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && isOpen) {
@@ -60,7 +58,6 @@ export const ProjectSwitcher: React.FC = () => {
       return;
     }
 
-    // Keep the user on the same sub-page (logs, integrations ...) if applicable
     const subMatch = location.pathname.match(/^\/projects\/\d+(\/(?:integrations|logs|details))/);
     navigate(`/projects/${projectId}${subMatch ? subMatch[1] : ''}`);
   };
@@ -72,194 +69,179 @@ export const ProjectSwitcher: React.FC = () => {
     return name.includes(q) || env.includes(q);
   });
 
-  const getEnvBadge = (env?: string) => {
+  const getEnvLabel = (env?: string) => {
     if (!env) return null;
     const lower = env.toLowerCase();
-    if (lower === 'prod' || lower === 'production') {
-      return <span className="text-[10px] font-medium px-1.5 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200/80 uppercase">PROD</span>;
-    }
-    if (lower === 'staging') {
-      return <span className="text-[10px] font-medium px-1.5 py-0.5 rounded-md bg-amber-50 text-amber-700 border border-amber-200/80 uppercase">STG</span>;
-    }
-    return <span className="text-[10px] font-medium px-1.5 py-0.5 rounded-md bg-sky-50 text-sky-700 border border-sky-200/80 uppercase">DEV</span>;
+    const code = lower === 'prod' || lower === 'production' ? 'PROD' : lower === 'staging' ? 'STG' : 'DEV';
+    return (
+      <span className="shrink-0 rounded px-1.5 py-0.5 text-[9.5px] font-mono font-semibold uppercase tracking-wide bg-op-raised text-op-muted border border-op-border">
+        {code}
+      </span>
+    );
   };
 
-  return (
-    <div className="px-3 pb-3 relative" ref={dropdownRef}>
-      {/* Header Label + Quick Add Button */}
-      <div className="flex items-center justify-between px-1 mb-1.5">
-        <span className="text-[10px] font-semibold text-op-subtle uppercase tracking-widest flex items-center gap-1.5">
-          <span>Project Scope</span>
-          {currentProject && (
-            <span className="inline-block w-1.5 h-1.5 rounded-full bg-op-sage animate-pulse" title="Scoped to active project" />
-          )}
-        </span>
-        <button
-          onClick={() => setCreating(true)}
-          className="text-[10px] font-semibold text-op-muted hover:text-op-fg flex items-center gap-0.5 px-1.5 py-0.5 rounded-md hover:bg-op-raised transition-colors"
-          title="Create New Project"
-        >
-          <Plus className="w-3 h-3" />
-          <span>New</span>
-        </button>
-      </div>
+  const activeName = currentProject ? (currentProject.name ?? currentProject.projectName) : null;
 
-      {/* Main Switcher Button */}
+  return (
+    <div className="project-switcher-shell relative inline-flex items-center" ref={dropdownRef}>
       <button
         type="button"
         onClick={() => setIsOpen(!isOpen)}
         disabled={projectsLoading}
-        className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-left transition-all duration-200 border ${
+        aria-expanded={isOpen}
+        aria-haspopup="listbox"
+        aria-label={activeName ? `Project scope: ${activeName}` : 'Project scope: All Projects'}
+        title={activeName ? `Scoped to ${activeName} — click to switch` : 'Switch project scope'}
+        className={`inline-flex items-center gap-2 rounded-full px-2.5 py-1 text-xs transition-colors ${
           isOpen
-            ? 'bg-op-surface border-op-accent ring-2 ring-op-accent/20'
-            : 'bg-op-surface hover:bg-op-raised border-op-border'
+            ? 'bg-op-raised text-op-fg'
+            : 'text-op-muted hover:bg-op-raised hover:text-op-fg'
         }`}
       >
-        <div className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 shadow-xs transition-transform ${
-          currentProject
-            ? 'bg-op-accent text-op-accent-fg'
-            : 'bg-op-raised text-op-muted border border-op-border'
-        }`}>
-          {currentProject ? <FolderGit2 className="w-3.5 h-3.5" /> : <Layers className="w-3.5 h-3.5" />}
-        </div>
+        {activeName ? (
+          <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400" aria-hidden="true" />
+        ) : (
+          <Layers className="h-3.5 w-3.5 shrink-0 text-op-muted" />
+        )}
 
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-1.5">
-            <span className="text-xs font-medium text-op-fg truncate block">
-              {projectsLoading
-                ? 'Loading projects...'
-                : projectsError
-                ? 'Error loading'
-                : currentProject
-                ? (currentProject.name ?? currentProject.projectName)
-                : 'All Projects'}
-            </span>
-            {currentProject && getEnvBadge(currentProject.environment)}
-          </div>
-          <span className="text-[10px] font-medium text-op-muted block truncate">
-            {currentProject ? 'Active workspace' : 'Global system scope'}
+        <span className={`max-w-[140px] sm:max-w-[190px] truncate font-medium ${activeName ? 'text-op-fg' : ''}`}>
+          {projectsLoading
+            ? 'Loading...'
+            : projectsError
+            ? 'Projects unavailable'
+            : activeName ?? 'All Projects'}
+        </span>
+
+        {currentProject && getEnvLabel(currentProject.environment)}
+        {!currentProject && projects.length > 0 && (
+          <span className="hidden sm:inline-flex text-[10px] font-mono text-op-subtle tabular-nums">
+            ({projects.length})
           </span>
-        </div>
+        )}
 
-        <ChevronsUpDown className={`w-3.5 h-3.5 text-op-muted shrink-0 transition-transform duration-200 ${isOpen ? 'rotate-180 text-op-accent' : ''}`} />
+        <ChevronsUpDown className={`h-3 w-3 shrink-0 text-op-subtle transition-transform duration-150 ${isOpen ? 'text-op-fg' : ''}`} />
       </button>
 
-      {/* Dropdown Popover */}
       {isOpen && (
-        <div className="absolute left-3 right-3 top-[calc(100%-4px)] z-50 bg-op-surface/95 backdrop-blur-2xl border border-op-border rounded-2xl shadow-op-lg p-2 animate-in fade-in zoom-in-95 duration-150">
-          {/* Search Bar */}
-          <div className="relative mb-2">
-            <Search className="w-3.5 h-3.5 text-op-muted absolute left-2.5 top-1/2 -translate-y-1/2" />
-            <input
-              ref={searchInputRef}
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search projects..."
-              className="w-full bg-op-raised border border-op-border rounded-xl pl-8 pr-3 py-1.5 text-xs font-medium text-op-fg placeholder:text-op-muted outline-none focus:border-op-accent focus:bg-op-surface focus:ring-2 focus:ring-op-accent/20 transition-all"
-            />
-          </div>
+        <div
+          role="listbox"
+          aria-label="Project scope options"
+          className="absolute left-0 top-[calc(100%+10px)] z-50 w-72 max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl border border-op-border bg-op-surface shadow-[0_18px_42px_-12px_rgba(0,0,0,0.28)]"
+        >
+          {/* Header / Search */}
+          {projects.length > 0 ? (
+            <div className="flex items-center gap-2 border-b border-op-border px-3.5 py-2.5">
+              <Search className="h-3.5 w-3.5 shrink-0 text-op-subtle" />
+              <input
+                ref={searchInputRef}
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Find project..."
+                className="w-full border-0 bg-transparent p-0 text-xs font-medium text-op-fg placeholder:text-op-subtle outline-none"
+              />
+              <span className="text-[10px] font-mono text-op-subtle">ESC</span>
+            </div>
+          ) : (
+            <div className="flex items-center justify-between border-b border-op-border px-3.5 py-2.5">
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-op-subtle">
+                Project Scope
+              </span>
+              <span className="text-[10px] font-mono text-op-subtle">ESC</span>
+            </div>
+          )}
 
-          {/* Project List */}
-          <div className="max-h-52 overflow-y-auto space-y-0.5 scrollbar-thin pr-0.5">
-            {/* "All Projects" Option */}
+          {/* Scope list */}
+          <div className="max-h-60 overflow-y-auto p-1.5 space-y-0.5">
             <button
               type="button"
               onClick={() => handleSelectProject(null)}
-              className={`w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-xs font-semibold transition-colors ${
+              className={`flex w-full items-center justify-between rounded-xl px-2.5 py-2 text-left text-xs transition-colors ${
                 currentProject === null
-                  ? 'bg-op-accent/10 text-op-accent border border-op-accent/20'
-                  : 'text-op-fg hover:bg-op-raised'
+                  ? 'bg-op-raised font-semibold text-op-fg'
+                  : 'text-op-muted hover:bg-op-raised/60 hover:text-op-fg'
               }`}
             >
-              <div className="flex items-center gap-2 truncate">
-                <div className="w-5 h-5 rounded-md bg-op-raised border border-op-border flex items-center justify-center text-op-muted shrink-0">
-                  <Layers className="w-3 h-3" />
-                </div>
-                <div className="text-left">
-                  <span className="block text-xs font-medium">All Projects</span>
-                  <span className="block text-[9.5px] font-normal text-op-muted">View across all systems</span>
-                </div>
-              </div>
-              {currentProject === null && <Check className="w-3.5 h-3.5 text-op-accent shrink-0" />}
+              <span className="flex items-center gap-2.5 truncate">
+                <Layers className="h-3.5 w-3.5 shrink-0 text-op-muted" />
+                <span>
+                  <span className="block leading-tight">All Projects</span>
+                  <span className="block text-[10.5px] font-normal text-op-subtle">
+                    Global telemetry &amp; pipelines
+                  </span>
+                </span>
+              </span>
+              {currentProject === null && <Check className="h-3.5 w-3.5 shrink-0 text-op-sage" />}
             </button>
 
-            <div className="h-px bg-op-border dark:bg-slate-800 my-1" />
-
-            {/* Individual Projects */}
-            {filteredProjects.length === 0 ? (
-              <div className="py-4 text-center text-xs text-op-muted">
-                {search ? `No project matching "${search}"` : 'No projects found'}
-              </div>
-            ) : (
-              filteredProjects.map((p) => {
-                const isSelected = currentProject?.id === p.id;
-                const pName = p.name ?? p.projectName;
-                return (
-                  <button
-                    key={p.id}
-                    type="button"
-                    onClick={() => handleSelectProject(p.id)}
-                    className={`w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-xs font-semibold transition-colors ${
-                      isSelected
-                        ? 'bg-op-accent/10 text-op-accent border border-op-accent/20'
-                        : 'text-op-fg hover:bg-op-raised'
-                    }`}
-                  >
-                    <div className="flex items-center gap-2 truncate min-w-0">
-                      <div className={`w-5 h-5 rounded-md flex items-center justify-center text-white shrink-0 text-[10px] font-medium ${
-                        isSelected ? 'bg-op-accent' : 'bg-op-muted'
-                      }`}>
-                        {pName.charAt(0).toUpperCase()}
-                      </div>
-                      <div className="text-left truncate">
-                        <span className="block text-xs font-medium truncate">{pName}</span>
-                        {p.environment && (
-                          <span className="block text-[9.5px] font-normal text-op-muted uppercase tracking-tight">
-                            {p.environment}
+            {projects.length > 0 && (
+              <div className="pt-1 mt-1 border-t border-op-border/70 space-y-0.5">
+                {filteredProjects.length === 0 ? (
+                  <div className="px-2.5 py-3 text-center text-xs text-op-subtle">
+                    No project matching &ldquo;{search}&rdquo;
+                  </div>
+                ) : (
+                  filteredProjects.map((p) => {
+                    const isSelected = currentProject?.id === p.id;
+                    const pName = p.name ?? p.projectName;
+                    return (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={() => handleSelectProject(p.id)}
+                        className={`flex w-full items-center justify-between rounded-xl px-2.5 py-2 text-left text-xs transition-colors ${
+                          isSelected
+                            ? 'bg-op-raised font-semibold text-op-fg'
+                            : 'text-op-fg hover:bg-op-raised/60'
+                        }`}
+                      >
+                        <span className="flex min-w-0 items-center gap-2.5 truncate">
+                          <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-op-sage-soft text-[10px] font-bold text-op-sage">
+                            {pName.charAt(0).toUpperCase()}
                           </span>
-                        )}
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-1.5 shrink-0 ml-2">
-                      {getEnvBadge(p.environment)}
-                      {isSelected && <Check className="w-3.5 h-3.5 text-op-accent" />}
-                    </div>
-                  </button>
-                );
-              })
+                          <span className="truncate">{pName}</span>
+                        </span>
+                        <span className="ml-2 flex shrink-0 items-center gap-1.5">
+                          {getEnvLabel(p.environment)}
+                          {isSelected && <Check className="h-3.5 w-3.5 text-op-sage" />}
+                        </span>
+                      </button>
+                    );
+                  })
+                )}
+              </div>
             )}
           </div>
 
-          {/* Action Footer */}
-          <div className="pt-2 mt-1 border-t border-op-border dark:border-slate-800 flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => {
-                setIsOpen(false);
-                navigate('/projects');
-              }}
-              className="flex-1 flex items-center justify-center gap-1 py-1.5 px-2 rounded-lg text-[11px] font-semibold text-op-muted hover:text-op-fg hover:bg-op-raised transition-colors"
-            >
-              <ArrowUpRight className="w-3 h-3" />
-              <span>All Projects</span>
-            </button>
+          {/* Footer Actions */}
+          <div className="flex items-center justify-between border-t border-op-border bg-op-raised/40 px-2 py-1.5">
             <button
               type="button"
               onClick={() => {
                 setIsOpen(false);
                 setCreating(true);
               }}
-              className="flex-1 flex items-center justify-center gap-1 py-1.5 px-2 rounded-lg text-[11px] font-semibold text-white bg-op-accent hover:opacity-90 transition-opacity shadow-xs"
+              aria-label="Create new project"
+              className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-op-fg transition-colors hover:bg-op-surface"
             >
-              <Plus className="w-3 h-3" />
-              <span>New</span>
+              <Plus className="h-3.5 w-3.5 text-op-sage" />
+              <span>New project</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setIsOpen(false);
+                navigate('/projects');
+              }}
+              className="inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-[11px] font-medium text-op-muted transition-colors hover:bg-op-surface hover:text-op-fg"
+            >
+              <span>All projects</span>
+              <ArrowUpRight className="h-3 w-3" />
             </button>
           </div>
         </div>
       )}
 
-      {/* Create Project Modal */}
       <CreateProjectModal isOpen={creating} onClose={() => setCreating(false)} />
     </div>
   );

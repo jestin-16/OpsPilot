@@ -1,7 +1,8 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
-import { Bot, Sparkles, X, Send, Copy, Check, Terminal, Shield, RefreshCw } from 'lucide-react';
+import { Sparkles, X, Send, Copy, Check, Terminal, Shield, RotateCcw } from 'lucide-react';
 import { api, type AiDiagnosisResponse } from '../services/api';
 import { OPEN_COPILOT_EVENT, TOGGLE_COPILOT_EVENT, type OpenCopilotDetail } from '../lib/copilotEvents';
+import { RichInlineText } from './git/PipelineLogInspector';
 
 interface AiCopilotDrawerProps {
   hideFloatingTrigger?: boolean;
@@ -25,21 +26,69 @@ const QUICK_PROMPTS = [
   'Remediate PostgreSQL transaction deadlocks',
 ];
 
+function CopilotMarkdown({ content }: { content: string }) {
+  const lines = content.split('\n');
+  return (
+    <div className="space-y-1.5 text-xs leading-relaxed">
+      {lines.map((line, idx) => {
+        const trimmed = line.trim();
+        if (!trimmed) return <div key={idx} className="h-1" />;
+        if (trimmed === '---') return <hr key={idx} className="my-2 border-op-border" />;
+        if (trimmed.startsWith('### ')) {
+          return (
+            <h4 key={idx} className="pt-1 text-[12.5px] font-semibold text-op-fg">
+              <RichInlineText text={trimmed.slice(4)} />
+            </h4>
+          );
+        }
+        if (trimmed.startsWith('- ')) {
+          return (
+            <div key={idx} className="flex items-start gap-2 pl-1">
+              <span className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-op-sage" />
+              <div className="min-w-0 flex-1">
+                <RichInlineText text={trimmed.slice(2)} />
+              </div>
+            </div>
+          );
+        }
+        const numbered = trimmed.match(/^(\d+\.)\s+(.+)$/);
+        if (numbered) {
+          return (
+            <div key={idx} className="flex items-start gap-2 pl-1">
+              <span className="shrink-0 font-mono text-[11px] font-semibold text-op-sage">
+                {numbered[1]}
+              </span>
+              <div className="min-w-0 flex-1">
+                <RichInlineText text={numbered[2]} />
+              </div>
+            </div>
+          );
+        }
+        return (
+          <p key={idx} className="leading-relaxed">
+            <RichInlineText text={line} />
+          </p>
+        );
+      })}
+    </div>
+  );
+}
+
+const INITIAL_WELCOME: Message = {
+  id: 'welcome-1',
+  sender: 'assistant',
+  text: 'Welcome to **OpsPilot Sovereign AIOps Copilot**.\n\nPowered by **Dual-Pooling Neural Transformer** running locally on-premise with sub-millisecond ONNX INT8 latency and zero cloud data egress.\n\nAsk me to diagnose deployment failures, inspect pipeline/pod errors, or generate step-by-step rescue commands.',
+  engineModel: 'OpsPilot-NeuralTransformer-v2 (ONNX-INT8)',
+  latencyMs: 1,
+  timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+};
+
 export const AiCopilotDrawer: React.FC<AiCopilotDrawerProps> = ({ hideFloatingTrigger = false }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
-  const [messages, setMessages] = useState<Message[]>([
-    {
-      id: 'welcome-1',
-      sender: 'assistant',
-      text: 'Welcome to **OpsPilot Sovereign AIOps Copilot**.\n\nI am powered by our proprietary **Dual-Pooling Neural Transformer** (99.57% test accuracy on 32k+ production telemetry records) running locally on-premise with **sub-millisecond ONNX INT8 latency** and **zero cloud data egress**.\n\nAsk me to diagnose deployment failures, evaluate system logs, or suggest prescriptive remediations.',
-      engineModel: 'OpsPilot-NeuralTransformer-v2 (ONNX-INT8)',
-      latencyMs: 1,
-      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-    },
-  ]);
+  const [messages, setMessages] = useState<Message[]>([INITIAL_WELCOME]);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -65,7 +114,10 @@ export const AiCopilotDrawer: React.FC<AiCopilotDrawerProps> = ({ hideFloatingTr
       });
 
       let responseText = response.summary || response.rootCause || 'Analysis complete.';
-      if (response.suggestedRemediation && response.suggestedRemediation !== 'No remediation required. Container metrics and pod status are healthy.') {
+      if (
+        response.suggestedRemediation &&
+        response.suggestedRemediation !== 'No remediation required. Container metrics and pod status are healthy.'
+      ) {
         responseText += `\n\n**Prescriptive Remediation**:\n${response.suggestedRemediation}`;
       }
 
@@ -85,7 +137,7 @@ export const AiCopilotDrawer: React.FC<AiCopilotDrawerProps> = ({ hideFloatingTr
       const errorMessage: Message = {
         id: `err-${Date.now()}`,
         sender: 'assistant',
-        text: '⚠️ Unable to query local neural engine. Verify `ai-service` is online on `http://localhost:8086`.',
+        text: 'Unable to query local neural engine. Verify `ai-service` is online on `http://localhost:8086`.',
         engineModel: 'Fallback Engine',
         latencyMs: 0,
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
@@ -102,6 +154,16 @@ export const AiCopilotDrawer: React.FC<AiCopilotDrawerProps> = ({ hideFloatingTr
       messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
     }
   }, [isOpen, messages]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && isOpen) {
+        setIsOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen]);
 
   useEffect(() => {
     const onOpenCopilot = (e: Event) => {
@@ -130,31 +192,28 @@ export const AiCopilotDrawer: React.FC<AiCopilotDrawerProps> = ({ hideFloatingTr
 
   return (
     <>
-      {/* Floating Action Button (hidden when integrated into SidebarLayout topbar) */}
       {!hideFloatingTrigger && (
         <div className="fixed bottom-5 right-5 z-50">
           <button
+            type="button"
             onClick={() => setIsOpen((prev) => !prev)}
-            className={`flex items-center gap-2 px-3.5 py-2.5 rounded-full font-medium text-xs shadow-lg transition-all duration-200 ${
+            className={`flex items-center gap-2 rounded-full px-3.5 py-2.5 text-xs font-medium shadow-lg transition-all duration-200 ${
               isOpen
-                ? 'bg-rose-600 hover:bg-rose-700 text-white'
-                : 'bg-op-accent hover:bg-op-accent-hover text-op-accent-fg border border-white/15'
+                ? 'bg-rose-600 text-white hover:bg-rose-700'
+                : 'border border-op-border bg-op-accent text-op-accent-fg hover:bg-op-accent-hover'
             }`}
             aria-label={isOpen ? 'Close AI Copilot' : 'Open AI Copilot'}
           >
             {isOpen ? (
               <>
-                <X className="w-4 h-4" />
+                <X className="h-4 w-4" />
                 <span>Close Copilot</span>
               </>
             ) : (
               <>
-                <span className="relative flex items-center justify-center">
-                  <Sparkles className="w-4 h-4 text-emerald-300" />
-                  <span className="absolute -top-0.5 -right-0.5 w-2 h-2 bg-emerald-400 rounded-full ring-2 ring-op-accent" />
-                </span>
+                <Sparkles className="h-3.5 w-3.5 text-op-accent-fg" />
                 <span className="font-semibold tracking-tight">AIOps Copilot</span>
-                <span className="text-[10px] uppercase font-mono px-1.5 py-0.5 rounded-full bg-white/10 border border-white/15 text-emerald-200">
+                <span className="rounded-full border border-op-accent-fg/20 bg-op-accent-fg/10 px-1.5 py-0.5 font-mono text-[10px] uppercase">
                   1ms SLM
                 </span>
               </>
@@ -163,171 +222,195 @@ export const AiCopilotDrawer: React.FC<AiCopilotDrawerProps> = ({ hideFloatingTr
         </div>
       )}
 
-      {/* Slide-out Drawer */}
       {isOpen && (
-        <aside
-          role="complementary"
-          aria-label="OpsPilot Sovereign AI Copilot"
-          className="fixed inset-y-0 right-0 z-50 w-full max-w-lg bg-slate-950/95 backdrop-blur-xl border-l border-slate-800 shadow-2xl flex flex-col transition-all duration-300 ease-out"
-        >
-          {/* Header */}
-          <div className="px-5 py-4 border-b border-slate-800 flex items-center justify-between bg-slate-900/60">
-            <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-cyan-500 to-indigo-600 flex items-center justify-center text-white shadow-md">
-                <Bot className="w-5 h-5" />
-              </div>
-              <div>
-                <div className="flex items-center gap-2">
-                  <h2 className="font-bold text-sm text-slate-100">OpsPilot Sovereign Copilot</h2>
-                  <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 font-semibold">
-                    ACTIVE
-                  </span>
+        <>
+          <div
+            onClick={() => setIsOpen(false)}
+            aria-hidden="true"
+            className="fixed inset-0 z-40 bg-black/20 backdrop-blur-[1px] transition-opacity"
+          />
+
+          <aside
+            role="complementary"
+            aria-label="OpsPilot Sovereign AI Copilot"
+            className="copilot-drawer fixed inset-y-0 right-0 z-50 flex w-full max-w-[460px] flex-col border-l border-op-border bg-op-surface text-op-fg shadow-[0_24px_64px_-16px_rgba(0,0,0,0.32)] sm:inset-y-3 sm:right-3 sm:rounded-2xl sm:border"
+          >
+            {/* Clean Editorial Header */}
+            <header className="flex items-center justify-between gap-3 border-b border-op-border px-5 py-4">
+              <div className="flex min-w-0 items-center gap-3">
+                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-op-border bg-op-sage-soft text-op-sage">
+                  <Sparkles className="h-4 w-4" />
                 </div>
-                <p className="text-xs text-slate-400 flex items-center gap-1.5">
-                  <Shield className="w-3 h-3 text-cyan-400" />
-                  <span>On-Premise SLM • Zero Cloud Egress</span>
-                </p>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <h2 className="truncate text-sm font-semibold text-op-fg">
+                      OpsPilot Sovereign Copilot
+                    </h2>
+                    <span className="git-badge-pass shrink-0 rounded-full px-1.5 py-0.5 font-mono text-[9.5px] font-semibold uppercase">
+                      LIVE
+                    </span>
+                  </div>
+                  <p className="mt-0.5 flex items-center gap-1.5 text-[11px] text-op-muted">
+                    <Shield className="h-3 w-3 shrink-0 text-op-sage" />
+                    <span className="truncate">On-Premise SLM · Zero Cloud Egress</span>
+                  </p>
+                </div>
               </div>
-            </div>
-            <div className="flex items-center gap-2">
-              <button
-                onClick={() =>
-                  setMessages([
-                    {
-                      id: 'welcome-reset',
-                      sender: 'assistant',
-                      text: 'Chat history cleared. How can I assist with your infrastructure telemetry today?',
-                      engineModel: 'OpsPilot-NeuralTransformer-v2 (ONNX-INT8)',
-                      latencyMs: 1,
-                      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-                    },
-                  ])
-                }
-                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-200 hover:bg-slate-800 transition-colors"
-                title="Clear Chat History"
-                aria-label="Clear Chat History"
-              >
-                <RefreshCw className="w-4 h-4" />
-              </button>
-              <button
-                onClick={() => setIsOpen(false)}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-slate-800 transition-colors"
-                aria-label="Close Copilot"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-          </div>
 
-          {/* Quick Action Suggestion Chips */}
-          <div className="px-5 py-2.5 border-b border-slate-800/60 bg-slate-900/30 overflow-x-auto scrollbar-none flex gap-2">
-            {QUICK_PROMPTS.map((prompt, idx) => (
-              <button
-                key={idx}
-                onClick={() => handleSend(prompt)}
-                disabled={loading}
-                className="shrink-0 text-[11px] font-medium px-2.5 py-1 rounded-full bg-slate-800/80 hover:bg-slate-700/80 text-slate-300 hover:text-cyan-300 border border-slate-700/50 hover:border-cyan-500/30 transition-all text-left"
-              >
-                {prompt}
-              </button>
-            ))}
-          </div>
-
-          {/* Messages Viewport */}
-          <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
-            {messages.map((msg) => (
-              <div
-                key={msg.id}
-                className={`flex flex-col ${msg.sender === 'user' ? 'items-end' : 'items-start'}`}
-              >
-                <div
-                  className={`max-w-[90%] rounded-2xl px-4 py-3 text-xs leading-relaxed ${
-                    msg.sender === 'user'
-                      ? 'bg-gradient-to-r from-cyan-600 to-indigo-600 text-white shadow-md'
-                      : 'bg-slate-900/90 border border-slate-800 text-slate-200 shadow-inner'
-                  }`}
+              <div className="flex shrink-0 items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setMessages([
+                      {
+                        id: 'welcome-reset',
+                        sender: 'assistant',
+                        text: 'Conversation reset. Ask a question about active alerts, Kubernetes workloads, CI/CD failures, or database pools.',
+                        engineModel: 'OpsPilot-NeuralTransformer-v2 (ONNX-INT8)',
+                        latencyMs: 1,
+                        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                      },
+                    ])
+                  }
+                  className="rounded-lg p-1.5 text-op-muted transition-colors hover:bg-op-raised hover:text-op-fg"
+                  title="Clear Chat History"
+                  aria-label="Clear Chat History"
                 >
-                  {/* Message body */}
-                  <div className="whitespace-pre-wrap font-sans">{msg.text}</div>
+                  <RotateCcw className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsOpen(false)}
+                  className="rounded-lg p-1.5 text-op-muted transition-colors hover:bg-op-raised hover:text-op-fg"
+                  aria-label="Close Copilot"
+                  title="Close (Esc)"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            </header>
 
-                  {/* Assistant Telemetry Footer */}
-                  {msg.sender === 'assistant' && msg.engineModel && (
-                    <div className="mt-3 pt-2.5 border-t border-slate-800/80 flex items-center justify-between text-[10px] text-slate-400 font-mono">
-                      <span className="flex items-center gap-1 truncate">
-                        <Terminal className="w-3 h-3 text-cyan-400 shrink-0" />
-                        <span className="truncate">{msg.engineModel}</span>
-                      </span>
-                      <div className="flex items-center gap-2 shrink-0">
-                        <span className="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700 text-cyan-300">
-                          {msg.latencyMs}ms
-                        </span>
-                        <button
-                          onClick={() => copyToClipboard(msg.text, msg.id)}
-                          className="hover:text-slate-200 transition-colors"
-                          title="Copy message"
-                          aria-label="Copy message"
-                        >
-                          {copiedId === msg.id ? (
-                            <Check className="w-3.5 h-3.5 text-emerald-400" />
-                          ) : (
-                            <Copy className="w-3.5 h-3.5" />
-                          )}
-                        </button>
-                      </div>
+            {/* Messages Thread */}
+            <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
+              {messages.map((msg) => (
+                <div
+                  key={msg.id}
+                  className={`flex flex-col ${msg.sender === 'user' ? 'items-end' : 'items-start'}`}
+                >
+                  {msg.sender === 'user' ? (
+                    <div className="max-w-[85%] rounded-2xl rounded-br-sm bg-op-accent px-3.5 py-2.5 text-xs leading-relaxed text-op-accent-fg shadow-xs">
+                      <p className="whitespace-pre-wrap">{msg.text}</p>
+                    </div>
+                  ) : (
+                    <div className="w-full rounded-2xl rounded-bl-sm border border-op-border bg-op-raised/65 px-4 py-3 text-op-fg">
+                      <CopilotMarkdown content={msg.text} />
+
+                      {msg.engineModel && (
+                        <div className="mt-3 flex items-center justify-between gap-2 border-t border-op-border pt-2 text-[10px] font-mono text-op-subtle">
+                          <span className="flex items-center gap-1.5 truncate">
+                            <Terminal className="h-3 w-3 shrink-0 text-op-sage" />
+                            <span className="truncate">{msg.engineModel}</span>
+                          </span>
+                          <div className="flex shrink-0 items-center gap-2">
+                            <span className="rounded border border-op-border bg-op-surface px-1.5 py-0.5 text-op-muted">
+                              {msg.latencyMs}ms
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => copyToClipboard(msg.text, msg.id)}
+                              className="rounded p-0.5 text-op-muted transition-colors hover:text-op-fg"
+                              title="Copy message"
+                              aria-label="Copy message"
+                            >
+                              {copiedId === msg.id ? (
+                                <Check className="h-3.5 w-3.5 text-op-sage" />
+                              ) : (
+                                <Copy className="h-3.5 w-3.5" />
+                              )}
+                            </button>
+                          </div>
+                        </div>
+                      )}
                     </div>
                   )}
+
+                  <span className="mt-1 px-1 font-mono text-[10px] text-op-subtle">
+                    {msg.timestamp}
+                  </span>
                 </div>
-                <span className="text-[10px] text-slate-500 mt-1 px-1 font-mono">{msg.timestamp}</span>
-              </div>
-            ))}
+              ))}
 
-            {loading && (
-              <div className="flex items-center gap-2 text-xs text-cyan-400 font-mono bg-slate-900/80 border border-cyan-500/20 px-3 py-2 rounded-xl w-fit">
-                <span className="w-2 h-2 rounded-full bg-cyan-400 animate-ping" />
-                <span>Neural Transformer evaluating telemetry...</span>
-              </div>
-            )}
-            <div ref={messagesEndRef} />
-          </div>
+              {/* Wrapped Starter Prompts (only before user sends a prompt — zero overflow clipping) */}
+              {messages.length === 1 && !loading && (
+                <div className="space-y-2 pt-1">
+                  <span className="block px-0.5 text-[10px] font-semibold uppercase tracking-wider text-op-subtle">
+                    Suggested Diagnostics
+                  </span>
+                  <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                    {QUICK_PROMPTS.map((prompt) => (
+                      <button
+                        key={prompt}
+                        type="button"
+                        onClick={() => handleSend(prompt)}
+                        className="rounded-xl border border-op-border bg-op-surface px-3 py-2 text-left text-[11.5px] font-medium leading-snug text-op-muted transition-colors hover:border-op-border-strong hover:bg-op-raised hover:text-op-fg"
+                      >
+                        {prompt}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
 
-          {/* Input Box */}
-          <div className="p-4 border-t border-slate-800 bg-slate-900/50">
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                handleSend();
-              }}
-              className="flex items-end gap-2"
-            >
-              <textarea
-                ref={inputRef}
-                value={input}
-                onChange={(e) => setInput(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && !e.shiftKey) {
-                    e.preventDefault();
-                    handleSend();
-                  }
-                }}
-                placeholder="Ask sovereign model (e.g., 'Diagnose error logs', 'Check OOM', 'Flyway error')..."
-                rows={2}
-                className="flex-1 bg-slate-950 border border-slate-800 focus:border-cyan-500/50 focus:ring-1 focus:ring-cyan-500/50 rounded-xl px-3 py-2 text-xs text-slate-200 placeholder-slate-500 resize-none outline-none font-sans"
-              />
-              <button
-                type="submit"
-                disabled={!input.trim() || loading}
-                className="h-10 px-3.5 bg-gradient-to-r from-cyan-600 to-indigo-600 hover:from-cyan-500 hover:to-indigo-500 disabled:opacity-40 disabled:cursor-not-allowed text-white rounded-xl flex items-center justify-center shadow-md transition-all shrink-0"
-                aria-label="Send query"
-              >
-                <Send className="w-4 h-4" />
-              </button>
-            </form>
-            <div className="mt-2 flex items-center justify-between text-[10px] text-slate-500 font-mono">
-              <span>Press Enter to send • Shift+Enter for newline</span>
-              <span className="text-cyan-400/80">Intel i5 AVX-512 + RTX 3050</span>
+              {loading && (
+                <div className="inline-flex items-center gap-2 rounded-xl border border-op-border bg-op-raised px-3 py-2 font-mono text-xs text-op-muted">
+                  <span className="h-2 w-2 rounded-full bg-op-sage animate-pulse" />
+                  <span>Evaluating telemetry...</span>
+                </div>
+              )}
+              <div ref={messagesEndRef} />
             </div>
-          </div>
-        </aside>
+
+            {/* Unified Composer Bar (zero double focus ring) */}
+            <div className="border-t border-op-border bg-op-surface p-3.5">
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  handleSend();
+                }}
+                className="rounded-2xl border border-op-border bg-op-raised/65 p-2 transition-colors focus-within:border-op-border-strong focus-within:bg-op-surface"
+              >
+                <textarea
+                  ref={inputRef}
+                  value={input}
+                  onChange={(e) => setInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && !e.shiftKey) {
+                      e.preventDefault();
+                      handleSend();
+                    }
+                  }}
+                  placeholder="Ask sovereign model (e.g., 'Diagnose error logs', 'Check OOM', 'Flyway error')..."
+                  rows={2}
+                  className="w-full resize-none border-0 bg-transparent px-2 py-1 text-xs text-op-fg placeholder:text-op-subtle outline-none font-sans"
+                />
+                <div className="mt-1 flex items-center justify-between gap-2 px-1">
+                  <span className="font-mono text-[10px] text-op-subtle">
+                    Enter to send · Shift+Enter newline
+                  </span>
+                  <button
+                    type="submit"
+                    disabled={!input.trim() || loading}
+                    className="inline-flex h-7 items-center gap-1.5 rounded-lg bg-op-accent px-3 text-[11px] font-semibold text-op-accent-fg transition-colors hover:bg-op-accent-hover disabled:cursor-not-allowed disabled:opacity-40"
+                    aria-label="Send query"
+                  >
+                    <Send className="h-3 w-3" />
+                    <span>Send</span>
+                  </button>
+                </div>
+              </form>
+            </div>
+          </aside>
+        </>
       )}
     </>
   );

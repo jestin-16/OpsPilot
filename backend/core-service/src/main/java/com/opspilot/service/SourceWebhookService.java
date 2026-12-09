@@ -81,6 +81,7 @@ public class SourceWebhookService {
             finalStatus = "success".equals(conclusion) ? "SUCCESS" : "FAILED";
         }
         String htmlUrl = wr.get("html_url") != null ? wr.get("html_url").toString() : null;
+        String workflowName = wr.get("name") != null ? wr.get("name").toString() : null;
         String logs = htmlUrl != null ? "Logs available at: " + htmlUrl : "No logs URL provided";
         String externalId = wr.get("id") != null ? wr.get("id").toString() : null;
 
@@ -89,6 +90,9 @@ public class SourceWebhookService {
 
         PipelineRunEntity run = ciCdService.trackSourceRun(source, "workflow_run", branch, sha, message, author,
                 finalStatus, logs, null, externalId, repoUrl);
+        if (run != null && (workflowName != null || htmlUrl != null)) {
+            ciCdService.updateRunMetadata(run.getRunId(), workflowName, htmlUrl);
+        }
 
         if ("completed".equals(ghStatus) && externalId != null && externalId.matches("\\d+") && repoFull != null && repoFull.contains("/")) {
             String[] parts = repoFull.split("/", 2);

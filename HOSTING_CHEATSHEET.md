@@ -9,15 +9,16 @@ Quick reference commands to turn OpsPilot hosting **on**, **off** (to free RAM/C
 From `/home/jestin/Projects/OpsPilot`:
 
 ```bash
-./start.sh              # Start full Docker stack & wait until ready
-./start.sh --all        # Start full stack + Grafana + cloudflared + GitHub runner
+./start.sh              # Start all: Docker stack + Grafana + cloudflared + GitHub runner
+./start.sh --no-services # Start Docker stack + Grafana without cloudflared or GitHub runner
 ./start.sh --dev        # Start backend containers + Vite dev server (:5173)
 
-./stop.sh               # Stop all OpsPilot containers (preserves DB/Loki volumes)
-./stop.sh --all         # Stop containers + cloudflared + GitHub runner + Vite
+./stop.sh               # Stop all OpsPilot containers (all workdirs) + Vite + cloudflared + GitHub runner + Docker daemon (if idle)
+./stop.sh --keep-docker # Stop OpsPilot stack/services while keeping docker.service running
+./stop.sh --keep-services # Stop OpsPilot containers/Vite while keeping cloudflared & GitHub runner running
 ```
 
-Run `./start.sh --help` or `./stop.sh --help` for all flags (`--build`, `--monitoring`, `--tunnel`, `--runner`, `--down`).
+Run `./start.sh --help` or `./stop.sh --help` for all flags (`--build`, `--no-monitoring`, `--no-tunnel`, `--no-runner`, `--down`, `--keep-docker`, `--enable-autostart`, `--disable-autostart`).
 
 ---
 
@@ -79,12 +80,18 @@ docker compose down
 Choose whether OpsPilot services start automatically when you boot your machine, or stay off until you turn them on manually:
 
 ```bash
-# Disable auto-start on boot (and stop immediately) — best when saving battery/RAM
+# Disable auto-start on boot (and stop immediately) — zero-overhead idle boots (keeps docker.socket on-demand)
+./stop.sh --disable-autostart
+# Or manually:
 sudo systemctl disable --now cloudflared
 sudo systemctl disable --now actions.runner.jestin-16-OpsPilot.jestin.service
+sudo systemctl disable --now docker.service
+sudo systemctl enable docker.socket
 
 # Re-enable auto-start on boot (and start immediately)
-sudo systemctl enable --now docker
+./start.sh --enable-autostart
+# Or manually:
+sudo systemctl enable --now docker.service
 sudo systemctl enable --now cloudflared
 sudo systemctl enable --now actions.runner.jestin-16-OpsPilot.jestin.service
 ```

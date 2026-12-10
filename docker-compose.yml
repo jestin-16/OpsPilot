@@ -3,6 +3,8 @@
 # - observability-service (port 8083): Telemetry, Prometheus/Loki querying, Ingestion, AI
 # - log-watcher-service (port 8084): Real-time K8s pod streaming & SSE buffers
 
+name: opspilot
+
 x-backend-build: &backend-build
   context: ./backend
   dockerfile: Dockerfile

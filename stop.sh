@@ -4,44 +4,60 @@ set -euo pipefail
 # OpsPilot Full-Stack Stop Script (Linux)
 #
 # Usage:
-#   ./stop.sh                 # Stop all OpsPilot Docker containers & local Vite dev server (keeps DB volumes)
-#   ./stop.sh --down          # Remove containers & network too (still preserves postgres_data/loki_data volumes)
-#   ./stop.sh --tunnel        # Also stop Cloudflare Tunnel (cloudflared)
-#   ./stop.sh --runner        # Also stop GitHub Actions self-hosted runner
-#   ./stop.sh --all           # Stop containers + tunnel + runner + local Vite dev server
+#   ./stop.sh                     # Stop all OpsPilot containers (all workdirs), Vite, cloudflared, runner, & Docker daemon
+#   ./stop.sh --down              # Also remove OpsPilot containers & network (preserves postgres_data/loki_data volumes)
+#   ./stop.sh --keep-docker       # Keep docker.service & containerd.service running
+#   ./stop.sh --keep-services     # Keep cloudflared and GitHub Actions runner running
+#   ./stop.sh --keep-tunnel       # Keep Cloudflare Tunnel (cloudflared) running
+#   ./stop.sh --keep-runner       # Keep GitHub Actions self-hosted runner running
+#   ./stop.sh --disable-autostart # Disable boot auto-start for cloudflared, runner, and docker.service (keeps docker.socket)
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$REPO_ROOT"
 
-TUNNEL_SERVICE="${OPSPILOT_TUNNEL_SERVICE:-cloudflared}"
+TUNNEL_SERVICE="${OPSPILOT_TUNNEL_SERVICE:-cloudflared.service}"
 RUNNER_SERVICE="${OPSPILOT_RUNNER_SERVICE:-actions.runner.jestin-16-OpsPilot.jestin.service}"
 
 USE_DOWN=false
-STOP_TUNNEL=false
-STOP_RUNNER=false
+STOP_TUNNEL=true
+STOP_RUNNER=true
+STOP_DOCKER=true
+DISABLE_AUTOSTART=false
 
 usage() {
   cat <<'EOF'
 OpsPilot Full-Stack Stop Script (Linux)
 
 Usage:
-  ./stop.sh                 # Stop all OpsPilot Docker containers & local Vite dev server (keeps DB volumes)
-  ./stop.sh --down          # Remove containers & network too (still preserves postgres_data/loki_data volumes)
-  ./stop.sh --tunnel        # Also stop Cloudflare Tunnel (cloudflared)
-  ./stop.sh --runner        # Also stop GitHub Actions self-hosted runner
-  ./stop.sh --all           # Stop containers + tunnel + runner + local Vite dev server
+  ./stop.sh                     # Stop all OpsPilot containers (all workdirs), Vite, cloudflared, runner, & Docker daemon
+  ./stop.sh --down              # Also remove OpsPilot containers & network (preserves postgres_data/loki_data volumes)
+  ./stop.sh --keep-docker       # Keep docker.service & containerd.service running
+  ./stop.sh --keep-services     # Keep cloudflared and GitHub Actions runner running
+  ./stop.sh --keep-tunnel       # Keep Cloudflare Tunnel (cloudflared) running
+  ./stop.sh --keep-runner       # Keep GitHub Actions self-hosted runner running
+  ./stop.sh --tunnel            # Stop Cloudflare Tunnel (default)
+  ./stop.sh --runner            # Stop GitHub Actions self-hosted runner (default)
+  ./stop.sh --docker            # Stop docker.service & containerd.service if idle (default)
+  ./stop.sh --full              # Stop everything (default)
+  ./stop.sh --all               # Alias for --full (default)
+  ./stop.sh --disable-autostart # Disable boot auto-start for cloudflared, runner, and docker.service (keeps docker.socket)
 EOF
 }
 
 for arg in "$@"; do
   case "$arg" in
     --down) USE_DOWN=true ;;
+    --keep-docker) STOP_DOCKER=false ;;
+    --keep-services)
+      STOP_TUNNEL=false
+      STOP_RUNNER=false
+      ;;
+    --keep-tunnel) STOP_TUNNEL=false ;;
+    --keep-runner) STOP_RUNNER=false ;;
     --tunnel) STOP_TUNNEL=true ;;
     --runner) STOP_RUNNER=true ;;
-    --all)
-      STOP_TUNNEL=true
-      STOP_RUNNER=true
-      ;;
+    --docker|--full|--all) STOP_DOCKER=true ;;
+    --disable-autostart|--disable) DISABLE_AUTOSTART=true ;;
     -h|--help)
       usage
       exit 0
@@ -54,20 +70,108 @@ for arg in "$@"; do
   esac
 done
 
+has_systemd() {
+  command -v systemctl >/dev/null 2>&1 && [ -d /run/systemd/system ]
+}
+
+unit_exists() {
+  local unit="$1"
+  [[ "$unit" != *.* ]] && unit="${unit}.service"
+  command -v systemctl >/dev/null 2>&1 || return 1
+  systemctl list-unit-files "$unit" --no-legend 2>/dev/null | grep -q .
+}
+
+# Check docker.service via systemd first so we do not wake dockerd via docker.socket when it is already stopped.
+is_docker_running() {
+  if has_systemd && unit_exists "docker.service"; then
+    systemctl is-active --quiet docker.service 2>/dev/null
+    return $?
+  fi
+  command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1
+}
+
 stop_systemd_service() {
   local unit="$1"
   local label="$2"
 
-  if ! command -v systemctl >/dev/null 2>&1; then
+  if ! has_systemd; then
+    echo "      systemd unavailable; skipping $label ($unit)."
     return 0
   fi
 
   if systemctl is-active --quiet "$unit" 2>/dev/null; then
     echo "      Stopping $label ($unit)..."
     sudo systemctl stop "$unit"
-  else
+  elif unit_exists "$unit"; then
     echo "      $label ($unit) is already stopped."
+  else
+    echo "      $label ($unit) not installed; skipping."
   fi
+}
+
+set_unit_autostart() {
+  local unit="$1"
+  local label="$2"
+  local desired="$3" # enable or disable
+
+  if ! command -v systemctl >/dev/null 2>&1; then
+    return 0
+  fi
+  if ! unit_exists "$unit"; then
+    echo "      $label ($unit) not installed; skipping."
+    return 0
+  fi
+
+  local currently_enabled=false
+  if systemctl is-enabled --quiet "$unit" 2>/dev/null; then
+    currently_enabled=true
+  fi
+
+  if [ "$desired" = "disable" ]; then
+    if [ "$currently_enabled" = true ]; then
+      echo "      Disabling boot auto-start for $label ($unit)..."
+      sudo systemctl disable "$unit" >/dev/null
+    else
+      echo "      $label ($unit) boot auto-start is already disabled."
+    fi
+  else
+    if [ "$currently_enabled" = false ]; then
+      echo "      Enabling boot auto-start for $label ($unit)..."
+      sudo systemctl enable "$unit" >/dev/null
+    else
+      echo "      $label ($unit) boot auto-start is already enabled."
+    fi
+  fi
+}
+
+format_unit_summary() {
+  local unit="$1"
+  local active_state="unknown"
+  local enabled_state="unknown"
+
+  if ! command -v systemctl >/dev/null 2>&1; then
+    echo "unavailable"
+    return 0
+  fi
+  if ! unit_exists "$unit"; then
+    echo "not installed"
+    return 0
+  fi
+
+  if has_systemd; then
+    if systemctl is-active --quiet "$unit" 2>/dev/null; then
+      active_state="active"
+    else
+      active_state="stopped"
+    fi
+  else
+    active_state="systemd-offline"
+  fi
+
+  enabled_state="$(systemctl is-enabled "$unit" 2>/dev/null || true)"
+  [ -z "$enabled_state" ] && enabled_state="unknown"
+
+  echo "${active_state} (autostart: ${enabled_state})"
 }
 
 echo "========================================="
@@ -78,52 +182,123 @@ echo "========================================="
 if command -v pgrep >/dev/null 2>&1; then
   VITE_PIDS="$(pgrep -f "$REPO_ROOT/frontend/node_modules/.bin/vite" || true)"
   if [ -n "$VITE_PIDS" ]; then
-    echo "[1/3] Stopping local Vite dev server..."
+    echo "[1/4] Stopping local Vite dev server..."
     kill $VITE_PIDS 2>/dev/null || true
   else
-    echo "[1/3] No local Vite dev server running."
+    echo "[1/4] No local Vite dev server running."
   fi
 else
-  echo "[1/3] Skipping Vite process check (pgrep unavailable)."
+  echo "[1/4] Skipping Vite process check (pgrep unavailable)."
 fi
 
-# 2. Stop optional systemd services if requested
-echo "[2/3] Checking system services..."
-if [ "$STOP_TUNNEL" = true ]; then
-  stop_systemd_service "$TUNNEL_SERVICE" "Cloudflare Tunnel"
-fi
+# 2. Stop runner and tunnel before containers so a git push cannot silently restart the stack
+echo "[2/4] Stopping host services..."
 if [ "$STOP_RUNNER" = true ]; then
   stop_systemd_service "$RUNNER_SERVICE" "GitHub Actions Runner"
+else
+  echo "      Keeping GitHub Actions Runner ($RUNNER_SERVICE) as requested."
 fi
-if [ "$STOP_TUNNEL" = false ] && [ "$STOP_RUNNER" = false ]; then
-  echo "      Skipping tunnel/runner (pass --tunnel, --runner, or --all to stop them)."
+if [ "$STOP_TUNNEL" = true ]; then
+  stop_systemd_service "$TUNNEL_SERVICE" "Cloudflare Tunnel"
+else
+  echo "      Keeping Cloudflare Tunnel ($TUNNEL_SERVICE) as requested."
 fi
 
-# 3. Stop OpsPilot Docker Compose containers (preserving volumes)
-echo "[3/3] Stopping OpsPilot Docker Compose stack..."
+# 3. Stop ALL OpsPilot containers across all Compose working directories (preserving volumes)
+echo "[3/4] Stopping OpsPilot containers..."
 if ! command -v docker >/dev/null 2>&1; then
-  echo "Warning: docker CLI not found." >&2
-elif ! docker info >/dev/null 2>&1; then
-  echo "      Docker daemon is not running; containers are already stopped."
+  echo "      Warning: docker CLI not found." >&2
+elif ! is_docker_running; then
+  echo "      Docker daemon is already stopped; zero containers running."
 else
   if [ "$USE_DOWN" = true ]; then
-    docker compose --profile monitoring down
+    docker compose --profile monitoring down || true
   else
-    docker compose --profile monitoring stop
+    docker compose --profile monitoring stop || true
+  fi
+
+  # Sweep any remaining opspilot-* containers started from another workdir (e.g. actions-runner)
+  mapfile -t REMAINING_RUNNING < <(docker ps -q --filter 'name=^/opspilot-' 2>/dev/null || true)
+  if [ "${#REMAINING_RUNNING[@]}" -gt 0 ]; then
+    echo "      Stopping ${#REMAINING_RUNNING[@]} remaining OpsPilot container(s) from other working directories..."
+    docker ps --filter 'name=^/opspilot-' --format '        - {{.Names}} ({{.Label "com.docker.compose.project.working_dir"}})' || true
+    docker stop "${REMAINING_RUNNING[@]}" >/dev/null
+  fi
+
+  if [ "$USE_DOWN" = true ]; then
+    mapfile -t REMAINING_ALL < <(docker ps -aq --filter 'name=^/opspilot-' 2>/dev/null || true)
+    if [ "${#REMAINING_ALL[@]}" -gt 0 ]; then
+      echo "      Removing ${#REMAINING_ALL[@]} remaining OpsPilot container(s) (volumes preserved)..."
+      docker rm -f "${REMAINING_ALL[@]}" >/dev/null
+    fi
+    docker network rm opspilot_default >/dev/null 2>&1 || true
+  fi
+
+  mapfile -t STILL_RUNNING < <(docker ps -q --filter 'name=^/opspilot-' 2>/dev/null || true)
+  if [ "${#STILL_RUNNING[@]}" -gt 0 ]; then
+    echo "Error: Some OpsPilot containers are still running:" >&2
+    docker ps --filter 'name=^/opspilot-' --format '  - {{.Names}} ({{.Status}})' >&2
+    exit 1
   fi
 fi
 
-# Notify if background host services are still active
-if command -v systemctl >/dev/null 2>&1; then
-  if [ "$STOP_TUNNEL" = false ] && systemctl is-active --quiet "$TUNNEL_SERVICE" 2>/dev/null; then
-    echo "Note: $TUNNEL_SERVICE is still active. Run './stop.sh --tunnel' or './stop.sh --all' to stop it."
+# 4. Optionally stop Docker daemon / containerd and configure boot auto-start
+echo "[4/4] Checking Docker daemon & boot auto-start..."
+if [ "$STOP_DOCKER" = true ]; then
+  if command -v docker >/dev/null 2>&1 && is_docker_running; then
+    OTHER_RUNNING="$(docker ps --format '{{.Names}}' 2>/dev/null | grep -v '^opspilot-' || true)"
+    if [ -n "$OTHER_RUNNING" ]; then
+      echo "      Warning: Skipping Docker daemon stop because non-OpsPilot containers are running:"
+      while IFS= read -r cname; do
+        [ -n "$cname" ] && echo "        - $cname"
+      done <<< "$OTHER_RUNNING"
+    else
+      stop_systemd_service "docker.service" "Docker Daemon"
+      stop_systemd_service "containerd.service" "containerd"
+    fi
+  else
+    stop_systemd_service "containerd.service" "containerd"
   fi
-  if [ "$STOP_RUNNER" = false ] && systemctl is-active --quiet "$RUNNER_SERVICE" 2>/dev/null; then
-    echo "Note: $RUNNER_SERVICE is still active. Run './stop.sh --runner' or './stop.sh --all' to stop it."
+else
+  if is_docker_running; then
+    echo "      Keeping Docker daemon running as requested (--keep-docker)."
+  else
+    echo "      Docker daemon is already stopped."
   fi
+fi
+
+if [ "$DISABLE_AUTOSTART" = true ]; then
+  echo "      Applying zero-overhead boot auto-start settings..."
+  set_unit_autostart "$TUNNEL_SERVICE" "Cloudflare Tunnel" "disable"
+  set_unit_autostart "$RUNNER_SERVICE" "GitHub Actions Runner" "disable"
+  set_unit_autostart "docker.service" "Docker Daemon" "disable"
+  set_unit_autostart "docker.socket" "Docker Socket (on-demand)" "enable"
+fi
+
+# Status summary
+RUNNING_COUNT=0
+STOPPED_COUNT=0
+if command -v docker >/dev/null 2>&1 && is_docker_running; then
+  mapfile -t RUNNING_IDS < <(docker ps -q --filter 'name=^/opspilot-' 2>/dev/null || true)
+  mapfile -t ALL_IDS < <(docker ps -aq --filter 'name=^/opspilot-' 2>/dev/null || true)
+  RUNNING_COUNT="${#RUNNING_IDS[@]}"
+  STOPPED_COUNT=$(( ${#ALL_IDS[@]} - RUNNING_COUNT ))
+  CONTAINER_SUMMARY="${RUNNING_COUNT} running (${STOPPED_COUNT} stopped, volumes preserved)"
+else
+  CONTAINER_SUMMARY="0 running (Docker daemon stopped, volumes preserved)"
 fi
 
 echo "========================================="
-echo "  OpsPilot STOPPED (data volumes kept)   "
-echo "  Start again with: ./start.sh           "
+echo "  OpsPilot STOPPED                       "
+echo "-----------------------------------------"
+echo "  OpsPilot containers : $CONTAINER_SUMMARY"
+echo "  Cloudflare Tunnel   : $(format_unit_summary "$TUNNEL_SERVICE")"
+echo "  GitHub Runner       : $(format_unit_summary "$RUNNER_SERVICE")"
+echo "  Docker Daemon       : $(format_unit_summary "docker.service")"
+echo "  Docker Socket       : $(format_unit_summary "docker.socket")"
+echo "  containerd          : $(format_unit_summary "containerd.service")"
+if has_systemd && systemctl is-active --quiet docker.service 2>/dev/null && [ "$STOP_DOCKER" = false ]; then
+  echo "  Tip: Pass --docker (or --full) to stop dockerd/containerd when idle."
+fi
+echo "  Start again with    : ./start.sh"
 echo "========================================="

@@ -26,7 +26,7 @@ import { errorMessage } from '../services/projectApi';
 import { openAiCopilot } from '../lib/copilotEvents';
 import { RichInlineText } from '../components/git/PipelineLogInspector';
 
-type ToolTab = 'all' | 'cicd' | 'kubernetes' | 'docker' | 'blackbox' | 'logs' | 'deployments';
+type ToolTab = 'all' | 'cicd' | 'kubernetes' | 'docker' | 'blackbox' | 'logs' | 'deployments' | 'metrics';
 
 interface ToolMeta {
   tab: Exclude<ToolTab, 'all'>;
@@ -38,6 +38,16 @@ interface ToolMeta {
 }
 
 function classifyTool(n: NotificationItem): ToolMeta {
+  if (n.type === 'METRIC_ANOMALY') {
+    return {
+      tab: 'metrics',
+      label: 'Prometheus',
+      badgeClass: 'bg-amber-500/10 text-amber-600',
+      deepLinkPath: n.projectId ? '/operations?project=' + n.projectId : '/operations',
+      deepLinkLabel: 'Inspect metric context →',
+      icon: <Activity className="h-4 w-4" />,
+    };
+  }
   const raw = `${n.sourceType ?? ''} ${n.type ?? ''} ${n.title ?? ''} ${n.message ?? ''}`.toUpperCase();
 
   if (
@@ -117,6 +127,7 @@ export const NotificationCenter: React.FC = () => {
   const [error, setError] = useState('');
 
   const [activeTab, setActiveTab] = useState<ToolTab>('all');
+  const [groupByIncident, setGroupByIncident] = useState(true);
   const [unreadOnly, setUnreadOnly] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedId, setSelectedId] = useState<number | null>(null);
@@ -193,6 +204,7 @@ export const NotificationCenter: React.FC = () => {
       blackbox: 0,
       logs: 0,
       deployments: 0,
+      metrics: 0,
     };
     scopedNotifications.forEach((n) => {
       counts[classifyTool(n).tab] += 1;
@@ -227,6 +239,20 @@ export const NotificationCenter: React.FC = () => {
     [filteredNotifications, selectedId],
   );
 
+  // Only combine records when the server explicitly linked them to the same project incident.
+  const groups = useMemo(() => {
+    const result = new Map<string, NotificationItem[]>();
+    for (const n of filteredNotifications) {
+      const key = groupByIncident && n.projectId && n.incidentId
+        ? `incident-${n.projectId}-${n.incidentId}` : `notice-${n.notificationId}`;
+      const group = result.get(key);
+      if (group) group.push(n);
+      else result.set(key, [n]);
+    }
+    return [...result.values()];
+  }, [filteredNotifications, groupByIncident]);
+  const selectedGroup = groups.find(group => group.some(n => n.notificationId === selectedId));
+
   const unreadCount = scopedNotifications.filter((n) => !n.read).length;
 
   const toolTabs: { key: ToolTab; label: string; icon: React.ReactNode }[] = [
@@ -236,6 +262,7 @@ export const NotificationCenter: React.FC = () => {
     { key: 'docker', label: 'Docker', icon: <Box className="h-3.5 w-3.5" /> },
     { key: 'blackbox', label: 'Probes', icon: <Globe className="h-3.5 w-3.5" /> },
     { key: 'logs', label: 'Logs & Alerts', icon: <Activity className="h-3.5 w-3.5" /> },
+    { key: 'metrics', label: 'Metrics', icon: <Activity className="h-3.5 w-3.5" /> },
     { key: 'deployments', label: 'Deployments', icon: <Rocket className="h-3.5 w-3.5" /> },
   ];
 
@@ -333,6 +360,10 @@ export const NotificationCenter: React.FC = () => {
                     <span>Unread ({unreadCount})</span>
                   </button>
 
+                  <button type="button" aria-pressed={groupByIncident} onClick={() => setGroupByIncident(v => !v)}
+                    className="rounded-lg border border-op-border px-3 py-1.5 text-xs font-medium">
+                    {groupByIncident ? 'Grouped by incident' : 'Group by incident'}
+                  </button>
                   <div className="relative">
                     <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-op-muted" />
                     <input
@@ -391,9 +422,10 @@ export const NotificationCenter: React.FC = () => {
                 <div className="git-workbench-shell">
                   {/* Left: Notification Queue */}
                   <div className="git-workbench-list" role="list" aria-label="Notifications queue">
-                    {filteredNotifications.map((n) => {
+                    {groups.map(group => {
+                      const n = group[0];
                       const meta = classifyTool(n);
-                      const isSelected = n.notificationId === selectedId;
+                      const isSelected = group === selectedGroup;
                       const hasAi = Boolean(n.aiExplanation || n.aiRemediation);
 
                       return (
@@ -410,7 +442,8 @@ export const NotificationCenter: React.FC = () => {
                               <span>{meta.label}</span>
                             </span>
                             <span className="flex items-center gap-1.5 text-[10.5px] text-op-subtle shrink-0">
-                              {!n.read && (
+                              {group.length > 1 && <span>{group.length} linked</span>}
+                              {group.some(item => !item.read) && (
                                 <span className="h-1.5 w-1.5 rounded-full bg-rose-500" title="Unread" />
                               )}
                               <span>{new Date(n.createdAt).toLocaleDateString()}</span>
@@ -442,6 +475,16 @@ export const NotificationCenter: React.FC = () => {
                   {/* Right: Dedicated Error Context & AI Rescue Panel */}
                   {selected && selectedMeta && (
                     <div className="p-5 sm:p-6 space-y-5 min-w-0">
+                      {selectedGroup && selectedGroup.length > 1 && (
+                        <label className="block text-xs font-semibold">Incident #{selected.incidentId} · {selectedGroup.length} linked notifications
+                          <select className="mt-2 block w-full rounded-lg border border-op-border bg-op-surface p-2"
+                            value={selected.notificationId} onChange={e => setSelectedId(Number(e.target.value))}>
+                            {selectedGroup.map(item => <option key={item.notificationId} value={item.notificationId}>
+                              {new Date(item.createdAt).toLocaleString()} · {item.title || item.message}
+                            </option>)}
+                          </select>
+                        </label>
+                      )}
                       {/* Header Strip */}
                       <div className="flex flex-wrap items-start justify-between gap-4 border-b border-op-border pb-4">
                         <div className="space-y-1.5 min-w-0 flex-1">
@@ -544,6 +587,12 @@ export const NotificationCenter: React.FC = () => {
                         </div>
                       )}
 
+                      {selected.incidentId && selected.projectId && (
+                        <Link className="text-sm font-semibold underline" to={`/incidents?incident=${selected.incidentId}&project=${selected.projectId}`}>
+                          Investigate incident #{selected.incidentId} →
+                        </Link>
+                      )}
+                      {selected.projectId && <Link className="text-sm underline" to={'/operations?project=' + selected.projectId}>View project timeline →</Link>}
                       {/* Bottom Action Strip: Deep Link + Copilot */}
                       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-op-border pt-4">
                         <Link

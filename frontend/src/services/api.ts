@@ -216,6 +216,7 @@ export interface LogEntry {
 }
 
 export interface NotificationItem {
+  incidentId?: number | null;
   notificationId: number;
   message: string;
   title?: string;
@@ -557,6 +558,8 @@ export interface CommitLog {
 }
 
 export interface AiDiagnosisResponse {
+  incidentId?: number | null;
+  projectId?: number | null;
   query: string;
   rootCause: string;
   confidence: string;
@@ -589,6 +592,44 @@ export interface PlatformUser {
   isActive: boolean | null;
   createdAt: string;
   roles: string[];
+}
+
+export interface ReliabilitySource {
+  id: string;
+  name: string;
+  environment: string;
+  target: number | null;
+}
+
+export interface ReliabilityHistory {
+  capacity: string[];
+  success: Partial<Record<'1h' | '24h' | '168h',number>>;
+  observedHours: number;
+}
+
+export interface RiskAssessment {
+  score: number;
+  level: 'Low' | 'Medium' | 'High' | 'Incomplete';
+  strategy: string;
+  completed: number;
+  failed: number;
+  alerts: number;
+  severe: number;
+  resources: number;
+  unhealthy: number;
+  utilization: Partial<Record<'cpu' | 'memory' | 'egress', number>>;
+}
+
+export interface TimelinePage {
+  entries: { kind: string; ref: string; at: string; service?: string; environment?: string; text: string }[];
+  asOf: string;
+  more: boolean;
+}
+
+export interface InvestigationReport {
+  recordedAt: string;
+  finding: string;
+  evidence: string[];
 }
 
 export interface Incident {
@@ -1229,6 +1270,42 @@ export const api = {
 
   getIncidentById: async (id: number): Promise<Incident> => {
     const res = await axiosInstance.get<Incident>(`/incidents/${id}`);
+    return res.data;
+  },
+
+  reliabilitySources: async (project: number): Promise<ReliabilitySource[]> =>
+    (await axiosInstance.get<ReliabilitySource[]>(`/projects/${project}/reliability`)).data,
+
+  reliabilityHistory: async (project: number, source: string): Promise<ReliabilityHistory> =>
+    (await axiosInstance.get<ReliabilityHistory>(`/projects/${project}/reliability/${source}`)).data,
+
+  saveReliabilityTarget: async (project: number, source: string, target: number) =>
+    axiosInstance.put(`/projects/${project}/reliability/${source}`, {target}),
+
+  getDeploymentRisk: async (project: number, environment: string): Promise<RiskAssessment> => {
+    const res = await axiosInstance.get<RiskAssessment>(`/projects/${project}/deployments/risk`, { params: { environment } });
+    return res.data;
+  },
+
+  getProjectTimeline: async (project: number, params: {
+    page: number; hours: number; service: string; environment: string; asOf?: string
+  }): Promise<TimelinePage> => {
+    const res = await axiosInstance.get<TimelinePage>(`/projects/${project}/timeline`, { params });
+    return res.data;
+  },
+
+  getInvestigations: async (id: number): Promise<InvestigationReport[]> => {
+    const res = await axiosInstance.get<InvestigationReport[]>(`/incidents/${id}/investigations`);
+    return res.data;
+  },
+
+  verifyRecovery: async (id: number, approved: boolean): Promise<InvestigationReport> => {
+    const res = await axiosInstance.post<InvestigationReport>(`/incidents/${id}/verify-recovery`, { approved });
+    return res.data;
+  },
+
+  investigate: async (id: number): Promise<InvestigationReport> => {
+    const res = await axiosInstance.post<InvestigationReport>(`/incidents/${id}/investigations`);
     return res.data;
   },
 

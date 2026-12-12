@@ -9,6 +9,7 @@ vi.mock('../services/api', () => ({
   api: {
     getProjects: vi.fn(),
     getDeployments: vi.fn(),
+    getDeploymentRisk: vi.fn().mockResolvedValue({level:'Medium',score:35,strategy:'Use a canary',utilization:{cpu:0},completed:1,failed:0,resources:1,unhealthy:1,alerts:0,severe:0}),
     recordDeployment: vi.fn(),
     deleteProject: vi.fn(),
   },
@@ -115,6 +116,11 @@ describe('Projects - Deployments Dialog', () => {
       expect(screen.getByText(/Deployments of/i)).toBeInTheDocument();
       expect(screen.getByText('Order Service', { selector: 'span.text-op-accent' })).toBeInTheDocument();
     });
+
+    expect(await screen.findByText('Use a canary')).toBeInTheDocument();
+    expect(screen.getByText('CPU 0.0%')).toBeInTheDocument();
+    expect(screen.getByText('Memory unavailable')).toBeInTheDocument();
+    expect(api.getDeploymentRisk).toHaveBeenCalledWith(101, 'Production');
 
     // Form fields are present
     expect(screen.getByDisplayValue('Production')).toBeInTheDocument();

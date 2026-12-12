@@ -90,6 +90,20 @@ is_docker_running() {
   command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1
 }
 
+# Capture the CLI status directly. Process substitution hides docker ps failures.
+list_opspilot_ids() {
+  local -n ids="$1"
+  local output
+  if ! output="$(docker ps "$2" --filter 'name=^/opspilot-')"; then
+    echo "Error: Cannot verify OpsPilot containers. Aborting shutdown." >&2
+    return 1
+  fi
+  ids=()
+  if [[ -n "$output" ]]; then
+    mapfile -t ids <<< "$output"
+  fi
+}
+
 stop_systemd_service() {
   local unit="$1"
   local label="$2"
@@ -207,9 +221,14 @@ fi
 # 3. Stop ALL OpsPilot containers across all Compose working directories (preserving volumes)
 echo "[3/4] Stopping OpsPilot containers..."
 if ! command -v docker >/dev/null 2>&1; then
-  echo "      Warning: docker CLI not found." >&2
+  echo "Error: Docker CLI missing. Cannot verify container state." >&2
+  exit 1
 elif ! is_docker_running; then
-  echo "      Docker daemon is already stopped; zero containers running."
+  if ! has_systemd || ! unit_exists docker.service || [[ "$(systemctl is-active docker.service 2>/dev/null || true)" != inactive ]]; then
+    echo "Error: Cannot determine Docker daemon state. Aborting shutdown." >&2
+    exit 1
+  fi
+  echo "      Docker daemon is inactive. Skipping container checks."
 else
   if [ "$USE_DOWN" = true ]; then
     docker compose --profile monitoring down || true
@@ -218,7 +237,7 @@ else
   fi
 
   # Sweep any remaining opspilot-* containers started from another workdir (e.g. actions-runner)
-  mapfile -t REMAINING_RUNNING < <(docker ps -q --filter 'name=^/opspilot-' 2>/dev/null || true)
+  list_opspilot_ids REMAINING_RUNNING -q
   if [ "${#REMAINING_RUNNING[@]}" -gt 0 ]; then
     echo "      Stopping ${#REMAINING_RUNNING[@]} remaining OpsPilot container(s) from other working directories..."
     docker ps --filter 'name=^/opspilot-' --format '        - {{.Names}} ({{.Label "com.docker.compose.project.working_dir"}})' || true
@@ -226,7 +245,7 @@ else
   fi
 
   if [ "$USE_DOWN" = true ]; then
-    mapfile -t REMAINING_ALL < <(docker ps -aq --filter 'name=^/opspilot-' 2>/dev/null || true)
+    list_opspilot_ids REMAINING_ALL -aq
     if [ "${#REMAINING_ALL[@]}" -gt 0 ]; then
       echo "      Removing ${#REMAINING_ALL[@]} remaining OpsPilot container(s) (volumes preserved)..."
       docker rm -f "${REMAINING_ALL[@]}" >/dev/null
@@ -234,7 +253,7 @@ else
     docker network rm opspilot_default >/dev/null 2>&1 || true
   fi
 
-  mapfile -t STILL_RUNNING < <(docker ps -q --filter 'name=^/opspilot-' 2>/dev/null || true)
+  list_opspilot_ids STILL_RUNNING -q
   if [ "${#STILL_RUNNING[@]}" -gt 0 ]; then
     echo "Error: Some OpsPilot containers are still running:" >&2
     docker ps --filter 'name=^/opspilot-' --format '  - {{.Names}} ({{.Status}})' >&2
@@ -246,9 +265,13 @@ fi
 echo "[4/4] Checking Docker daemon & boot auto-start..."
 if [ "$STOP_DOCKER" = true ]; then
   if command -v docker >/dev/null 2>&1 && is_docker_running; then
-    OTHER_RUNNING="$(docker ps --format '{{.Names}}' 2>/dev/null | grep -v '^opspilot-' || true)"
+    # A container may have restarted since the previous check.
+    if ! OTHER_RUNNING="$(docker ps --format '{{.Names}}')"; then
+      echo "Error: Cannot verify Docker is idle. Leaving Docker and containerd running." >&2
+      exit 1
+    fi
     if [ -n "$OTHER_RUNNING" ]; then
-      echo "      Warning: Skipping Docker daemon stop because non-OpsPilot containers are running:"
+      echo "      Warning: Skipping Docker daemon stop because containers are still running:"
       while IFS= read -r cname; do
         [ -n "$cname" ] && echo "        - $cname"
       done <<< "$OTHER_RUNNING"
@@ -257,7 +280,7 @@ if [ "$STOP_DOCKER" = true ]; then
       stop_systemd_service "containerd.service" "containerd"
     fi
   else
-    stop_systemd_service "containerd.service" "containerd"
+    echo "      Docker unavailable. Leaving containerd unchanged."
   fi
 else
   if is_docker_running; then
@@ -279,9 +302,13 @@ fi
 RUNNING_COUNT=0
 STOPPED_COUNT=0
 if command -v docker >/dev/null 2>&1 && is_docker_running; then
-  mapfile -t RUNNING_IDS < <(docker ps -q --filter 'name=^/opspilot-' 2>/dev/null || true)
-  mapfile -t ALL_IDS < <(docker ps -aq --filter 'name=^/opspilot-' 2>/dev/null || true)
+  list_opspilot_ids RUNNING_IDS -q
+  list_opspilot_ids ALL_IDS -aq
   RUNNING_COUNT="${#RUNNING_IDS[@]}"
+  if (( RUNNING_COUNT > 0 )); then
+    echo "Error: OpsPilot containers restarted during shutdown." >&2
+    exit 1
+  fi
   STOPPED_COUNT=$(( ${#ALL_IDS[@]} - RUNNING_COUNT ))
   CONTAINER_SUMMARY="${RUNNING_COUNT} running (${STOPPED_COUNT} stopped, volumes preserved)"
 else

@@ -16,6 +16,9 @@ interface Message {
   remediation?: string;
   engineModel?: string;
   latencyMs?: number;
+  projectId?: number | null;
+  incidentId?: number | null;
+  deploymentId?: number | null;
   timestamp: string;
 }
 
@@ -125,6 +128,9 @@ export const AiCopilotDrawer: React.FC<AiCopilotDrawerProps> = ({ hideFloatingTr
         id: `ai-${Date.now()}`,
         sender: 'assistant',
         text: responseText,
+        projectId: response.projectId,
+        incidentId: response.incidentId,
+        deploymentId: response.correlatedDeploymentId,
         rootCause: response.rootCause,
         remediation: response.suggestedRemediation,
         engineModel: response.engineModel || 'OpsPilot-NeuralTransformer-v2 (ONNX-INT8)',
@@ -304,6 +310,11 @@ export const AiCopilotDrawer: React.FC<AiCopilotDrawerProps> = ({ hideFloatingTr
                   ) : (
                     <div className="w-full rounded-2xl rounded-bl-sm border border-op-border bg-op-raised/65 px-4 py-3 text-op-fg">
                       <CopilotMarkdown content={msg.text} />
+                      <div className="flex flex-wrap gap-3 text-xs font-semibold underline">
+                        {msg.projectId && <a href={'/operations?project=' + msg.projectId}>Project timeline</a>}
+                        {msg.incidentId && msg.projectId && <a href={`/incidents?incident=${msg.incidentId}&project=${msg.projectId}`}>Incident #{msg.incidentId}</a>}
+                        {msg.deploymentId && <a href={'/deployments/' + msg.deploymentId}>Deployment #{msg.deploymentId}</a>}
+                      </div>
 
                       {msg.engineModel && (
                         <div className="mt-3 flex items-center justify-between gap-2 border-t border-op-border pt-2 text-[10px] font-mono text-op-subtle">

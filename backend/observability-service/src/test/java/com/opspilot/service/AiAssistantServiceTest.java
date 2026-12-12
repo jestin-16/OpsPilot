@@ -104,4 +104,29 @@ class AiAssistantServiceTest {
         assertFalse(response.getConfidence().contains("%"));
         assertEquals(1, response.getCorrelatedLogs().size());
     }
+    @Test
+    void incidentNumbersAndExitCodesDoNotSelectDeploymentIds() {
+        var database = new org.springframework.jdbc.datasource.embedded.EmbeddedDatabaseBuilder()
+                .generateUniqueName(true).setType(org.springframework.jdbc.datasource.embedded.EmbeddedDatabaseType.H2).build();
+        try {
+            var db = new org.springframework.jdbc.core.JdbcTemplate(database);
+            ReflectionTestUtils.setField(service,"db",db);
+            db.execute("create table incidents(id bigint, project_id bigint, severity varchar, status varchar)");
+            db.execute("insert into incidents values(5,10,'HIGH','OPEN')");
+            db.execute("create table incident_investigations(id bigint, incident_id bigint, project_id bigint, finding varchar, evidence varchar)");
+            db.execute("insert into incident_investigations values(1,5,10,'Memory pressure','OOMKilled'), (2,5,11,'private','private')");
+            var request = new AiQueryRequest("Review incident #5, exit code 137",null);
+            assertThrows(ForbiddenException.class, () -> service.diagnose(request,stranger));
+            var response = service.diagnose(request,owner);
+            assertEquals(5L,response.getIncidentId());
+            assertEquals(10L,response.getProjectId());
+            assertTrue(response.getSummary().contains("OOMKilled"));
+            assertFalse(response.getSummary().contains("private"));
+            service.diagnose(new AiQueryRequest("Explain exit code 137", null),owner);
+            verify(deployments,never()).findById(anyLong());
+            verify(deployments,never()).findFirstByProject_OwnerOrderByDeployedAtDesc(any());
+        } finally {
+            database.shutdown();
+        }
+    }
 }

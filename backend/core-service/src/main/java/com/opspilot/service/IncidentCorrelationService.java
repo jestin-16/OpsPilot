@@ -36,6 +36,7 @@ public class IncidentCorrelationService implements EventSubscriber {
 
     @Override
     @EventListener
+    @org.springframework.core.annotation.Order(0)
     public void onEvent(EventEnvelope event) {
         if ("ALERT_TRIGGERED".equals(event.getEventType().name()) && event.getPayload() instanceof Alert) {
             Alert alert = (Alert) event.getPayload();
@@ -80,6 +81,7 @@ public class IncidentCorrelationService implements EventSubscriber {
         }
         
         incidentRepository.save(incident);
+        alert.setIncidentId(incident.getId());
     }
     
     public void resolveIncident(Alert alert) {

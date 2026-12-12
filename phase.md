@@ -90,7 +90,7 @@ To avoid fragmented error views across different screens, OpsPilot Phase 2 separ
 ### Progress Overview
 
 - [x] **Step 1 — Git, GitHub Actions Logs, Commit & Pull Request Logs + Cross-Tool AI Notifications** *(Completed 2026-12-09)*
-- [ ] **Step 2 — Intelligent Incident Analysis & Unified Operational Insights** *(Modules 1 & 3 — Up Next)*
+- [ ] **Step 2 — Intelligent Incident Analysis & Unified Operational Insights** *(Modules 1 & 3 — In progress)*
 - [ ] **Step 3 — Deployment Intelligence & Pre-Deploy Risk Recommendations** *(Module 2)*
 - [ ] **Step 4 — Anomaly Detection & Predictive Monitoring** *(Module 4)*
 - [ ] **Step 5 — Grounded AI Operations Assistant with RBAC** *(Module 5)*
@@ -98,6 +98,41 @@ To avoid fragmented error views across different screens, OpsPilot Phase 2 separ
 - [ ] **Step 7 — Guided Remediation & Runbook Assistant (Human-Approved Rescue)** *(Module 7)*
 - [ ] **Step 8 — Infrastructure Capacity & Cost Optimization** *(Module 8)*
 - [ ] **Step 9 — Service Health & SLO / Error-Budget Insights** *(Module 9)*
+
+---
+
+### Implementation checkpoint · 12 December 2026
+
+Steps 2–9 now have application changes. An unchecked step still needs the work or validation listed below.
+
+| Step | Available now | Remaining work |
+|---|---|---|
+| 2 | Open linked incidents in the inbox, page through project history, inspect automatic reports and request a fresh investigation. | Verify end to end with PostgreSQL, Prometheus and real alert producers. Older notices without incident IDs retain project navigation. |
+| 3 | Live Operations and the project deployment dialog share an authorized risk endpoint. | Calibrate the score against outcomes. Service-level attribution needs a service identifier on deployment records. |
+| 4 | Prometheus scans compare CPU, memory, network egress, HTTP 5xx rates and latency with the prior baseline. New anomalies create a local incident and a linked Metrics notification. | Validate thresholds with production traces. Additional findings are suppressed while the project's anomaly incident stays active. |
+| 5 | Copilot checks project access for explicit project and incident questions, retrieves operational evidence and links back to the matching records. | Broader natural language routing, direct live pod and metric queries, and pipeline-specific evidence. |
+| 6 | The inbox groups messages by exact project and incident ID. Live Operations groups open alerts by project, resource, event type and 15-minute window, then sorts by severity and count. | Cross-tool inference, environment identifiers, configurable blast radius and persistent recurrence statistics. |
+| 7 | Read-only runbook guidance and explicitly approved recovery checks with saved evidence and actor audit records. | Approval and execution for changes to Docker, Kubernetes and deployment pipelines remain unimplemented. |
+| 8 | Seven-day CPU and memory medians and 95th percentiles with sizing guidance for selected monitoring sources. | AWS billing ingestion and cost estimates. |
+| 9 | Persist HTTP non-5xx targets by project monitoring source and environment. Inspect one-hour, daily and weekly burn rates. Blackbox probe targets remain session-based. | Persistent latency and availability objectives and automatic attribution of breaches to recent changes. |
+
+#### Using the new features
+
+- In **Live Operations**, choose a project and select **Browse project history**. The server returns 50 rows at a time, ordered by timestamp, event type and record ID. Each page uses the initial upper time bound. The live snapshot remains separate.
+- Open **Projects → Deployments** to check risk before recording a release. The form records outcomes and does not run a deployment.
+- In **Notification Center**, open **Metrics** or follow an incident link. Toggle **Grouped by incident** to see individual notices. In **Incident Management**, expand **Verify recovery** to compare the last two five-minute log windows. Each run requires explicit approval and logs the actor, counts and finding. Missing logs produce an inconclusive result.
+- In Copilot, try “Review incident #12” or “Summarize project #3” with an ID you can access. The server retrieves the latest saved evidence for an incident. For a project it retrieves recent releases, active incidents, recent error counts and recorded pod states.
+- In **Live Operations → Capacity and reliability**, select a registered Docker monitoring source. Save a target between 0 and 100 percent, exclusive. The server matches the exact project, environment and source labels. Identically named sources in the same environment share metric series. The selected source ID owns its target.
+
+#### Calculation and data limits
+
+The release score adds up to 50 points for the historical failure fraction, 60 for any high or critical project alert (otherwise 25 for any open alert), 35 for resources outside recognized healthy states and 30 for CPU, memory or network egress at 90% or above. The score caps at 100. Medium starts at 25 and high at 60. Insufficient release history, missing resources or incomplete metrics prevent a low rating. Environment filters use exact label values. Alert scope is project-wide.
+
+With Prometheus enabled, the core worker checks project-labelled series once a minute. It requires at least 40 earlier observations and five recent one-minute observations. The detector checks deviations above three standard deviations with a minimum change, sustained load and a simple ten-minute linear projection for rising resource usage. Treat these results as leads. No infrastructure changes are triggered.
+
+Capacity guidance requires at least 135 valid hourly samples out of 168. The HTTP objective weights non-5xx results by request volume. Each window needs at least 80% hourly coverage, identifiable response statuses and nonzero request volume. A burn rate over 1× means the observed error fraction exceeds the permitted fraction.
+
+Probe budget burn divides the fraction of missed probes by the permitted failure fraction. A failed or slow probe counts once. The window includes returned probe results only.
 
 ---
 
@@ -119,6 +154,42 @@ To avoid fragmented error views across different screens, OpsPilot Phase 2 separ
 - **Module 3 (Unified Operational Insights):**
   - Build a unified, filterable **Operational Timeline** (filter by project, environment, service, and time range) combining deployments, K8s events, container events, alerts, and error logs.
   - Surface contextual incident links directly from Notification Center alerts and feed correlated context to the AI Assistant.
+
+---
+
+#### Investigation workflow
+
+1. Open a project notification and choose **View project timeline**. Select an incident to open its detail drawer, or open the incident directly in Incident Management.
+2. Choose **Investigate and save**. The server checks project access, evaluates the 30 minutes ending at incident onset (creation time if onset is absent), then saves the findings and supporting evidence.
+3. Compare the latest 20 reports in the drawer. **Review this report with Copilot** includes the selected report in the prompt. The server also retrieves the latest stored report for that incident. Saving a report does not invoke Copilot or change incident status.
+
+| Signal | Interpretation and limits |
+|---|---|
+| Application errors | Count ERROR, FATAL and CRITICAL database logs. Flag at least five in the final five minutes when the per-minute rate is at least three times the preceding 25-minute rate. A zero baseline still requires five errors. |
+| Workload failures | Look for OOMKilled and CrashLoopBackOff in alert types and messages. Match the affected service or resource exactly when present. Otherwise use project-wide evidence. Missing matches do not prove health. |
+| Project changes | Include up to three recent real deployments, three commit records and three merged PRs. Timestamps show proximity only. No service-level attribution is inferred. |
+
+**API and storage**
+
+- `POST /api/v1/incidents/{id}/investigations` creates a rule-based report. The server derives the project from the incident. Project-less incidents are unsupported.
+- `GET /api/v1/incidents/{id}/investigations` checks the same project access and returns the latest 20 reports, newest first.
+- Flyway [V24](backend/shared-lib/src/main/resources/db/migration/V24__incident_investigations.sql) adds append-only report history with cascading deletion when the parent incident or project is deleted. Reports store derived counts and selected identifiers without raw log or alert messages.
+- Incident creation rejects deployment and pipeline references outside the selected project.
+
+- [V25](backend/shared-lib/src/main/resources/db/migration/V25__incident_links_and_queue.sql) stores incident references on notifications and flags new incidents for investigation. The core worker polls every 15 seconds. Claiming a project incident and saving its first automatic report share a transaction. Existing incidents are not backfilled.
+- [V26](backend/shared-lib/src/main/resources/db/migration/V26__source_reliability_target.sql) adds the optional success target to Docker monitoring sources.
+- The project routes under `/api/v1/projects/{projectId}` include `GET /timeline`, `GET /deployments/risk`, `GET /reliability` and `GET` or `PUT /reliability/{sourceId}`. Recovery verification uses `POST /api/v1/incidents/{id}/verify-recovery` with explicit approval.
+
+**Verification**
+
+The frontend production build and 198 frontend tests passed. The shared library, core and observability services passed 481 tests including migrations on H2, project isolation, evidence filtering and history retention. Another 31 connector tests required local sockets unavailable in the test environment. Production PostgreSQL migration and live telemetry remain unverified.
+
+**Next acceptance checks**
+
+- [x] Add authorized historical metric queries and distinguish missing samples from zero usage.
+- [x] Trigger one investigation per new project incident, with idempotent retries and a manual refresh option.
+- [x] Connect notifications to exact incident IDs and paginate the timeline beyond the recent snapshot.
+- [ ] Verify the migration and investigation workflow on a disposable PostgreSQL stack with representative telemetry.
 
 ---
 

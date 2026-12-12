@@ -36,6 +36,12 @@ public class NotificationEntity {
     @Column(name = "ai_remediation", columnDefinition = "TEXT")
     private String aiRemediation;
 
+    @Column(name = "incident_id")
+    private Long incidentId;
+
+    public Long getIncidentId() { return incidentId; }
+    public void setIncidentId(Long incidentId) { this.incidentId = incidentId; }
+
     @Column(name = "pipeline_run_id")
     private Long pipelineRunId;
 

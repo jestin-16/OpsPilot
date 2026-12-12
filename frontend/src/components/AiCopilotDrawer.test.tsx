@@ -45,6 +45,8 @@ describe('AiCopilotDrawer Component', () => {
       confidence: 'High (98%)',
       summary: 'HikariCP connection pool exhausted by unindexed queries.',
       suggestedRemediation: '1. Increase maximum pool size.\n2. Review slow queries.',
+      incidentId: 5,
+      projectId: 10,
       correlatedDeploymentId: null,
       correlatedDeploymentVersion: null,
       correlatedLogs: [],
@@ -59,6 +61,7 @@ describe('AiCopilotDrawer Component', () => {
     await user.type(textarea, 'Diagnose HikariCP timeout');
     await user.click(screen.getByRole('button', { name: /send query/i }));
 
+    expect(await screen.findByRole('link', {name: 'Incident #5'})).toHaveAttribute('href', '/incidents?incident=5&project=10');
     await waitFor(() => {
       expect(api.queryAiAssistant).toHaveBeenCalledWith({
         prompt: 'Diagnose HikariCP timeout',

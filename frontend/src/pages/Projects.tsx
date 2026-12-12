@@ -1,3 +1,4 @@
+import { DeploymentRisk } from '../components/DeploymentRisk';
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -71,6 +72,7 @@ export const Projects: React.FC = () => {
 
   const openDeployModal = async (project: Project) => {
     setDeploymentError('');
+    setDeployments([]);
     setSelectedProject(project);
     try {
       const history = await api.getDeployments(project.id);
@@ -329,6 +331,12 @@ export const Projects: React.FC = () => {
                   <XCircle className="w-6 h-6" />
                 </button>
               </div>
+
+              <section className="space-y-2 rounded-xl border border-op-border bg-op-surface p-4">
+                <h3 className="font-semibold">Release risk assessment</h3>
+                <DeploymentRisk key={selectedProject.id + ':' + environment + ':' + deployments.length}
+                  project={selectedProject.id} environment={environment} />
+              </section>
 
               {/* Trigger Form */}
               <form onSubmit={handleTriggerDeployment} noValidate className="grid grid-cols-1 sm:grid-cols-4 gap-6 items-end bg-op-raised p-6 rounded-2xl border border-op-border">

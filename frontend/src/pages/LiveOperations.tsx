@@ -1,4 +1,5 @@
-import React, { useEffect, useState, useCallback, useRef } from 'react';
+import { OperationalInsights } from '../components/OperationalInsights';
+import React, { useEffect, useState, useCallback } from 'react';
 import { SidebarLayout } from '../components/SidebarLayout';
 import { api, type LogEntry, type Deployment, type NotificationItem, type PlatformResource, type InfrastructureEvent, type Alert, type Incident } from '../services/api';
 import { Card } from '../components/Card';
@@ -6,7 +7,7 @@ import { Badge } from '../components/Badge';
 import { deploymentStatusVariant } from '../lib/deployments';
 import { Activity, Server, AlertCircle, AlertTriangle, Terminal, Rocket, Bell, Radio } from 'lucide-react';
 
-type ConnectionStatus = 'LIVE' | 'RECONNECTING' | 'OFFLINE';
+type ConnectionStatus = 'PARTIAL' | 'LIVE' | 'RECONNECTING' | 'OFFLINE';
 
 /** The live feed mixes log lines and infrastructure events; each names its level differently. */
 const levelOf = (item: LogEntry | InfrastructureEvent): string | null | undefined =>
@@ -24,23 +25,26 @@ export const LiveOperations: React.FC = () => {
   const [deployments, setDeployments] = useState<Deployment[]>([]);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
 
-  const fetchIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  const fetchAllData = useCallback(async () => {
+
+  const fetchAllData = useCallback(async (signal: AbortSignal) => {
+    let failures = 0;
+    const unavailable = () => { failures++; return []; };
     try {
       const [
         resourcesData, logsData, eventsData, alertsData,
         incidentsData, deploymentsData, notificationsData
       ] = await Promise.all([
-        api.getResources().catch(() => []),
-        api.getLogs({ limit: 20 }).catch(() => []),
-        api.getEvents().catch(() => []),
-        api.getAlerts().catch(() => []),
-        api.getIncidents().catch(() => []),
-        api.getAllDeployments().catch(() => []),
-        api.getNotifications().catch(() => [])
+        api.getResources().catch(unavailable),
+        api.getLogs({ limit: 20 }).catch(unavailable),
+        api.getEvents().catch(unavailable),
+        api.getAlerts().catch(unavailable),
+        api.getIncidents().catch(unavailable),
+        api.getAllDeployments().catch(unavailable),
+        api.getNotifications().catch(unavailable)
       ]);
 
+      if (signal.aborted) return;
       setResources(resourcesData);
       setLogs(logsData);
       setEvents(eventsData);
@@ -49,23 +53,23 @@ export const LiveOperations: React.FC = () => {
       setDeployments(deploymentsData);
       setNotifications(notificationsData);
       
-      setConnStatus('LIVE');
+      setConnStatus(failures === 7 ? 'OFFLINE' : failures ? 'PARTIAL' : 'LIVE');
     } catch {
-      setConnStatus('OFFLINE');
+      if (!signal.aborted) setConnStatus('OFFLINE');
     }
   }, []);
 
   useEffect(() => {
-    // Initial fetch
-    fetchAllData();
-
-    // Controlled refresh every 5 seconds for non-streaming providers
-    fetchIntervalRef.current = setInterval(() => {
-      fetchAllData();
-    }, 5000);
-
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout>;
+    async function poll() {
+      await fetchAllData(controller.signal);
+      if (!controller.signal.aborted) timer = setTimeout(poll, 5000);
+    }
+    void poll();
     return () => {
-      if (fetchIntervalRef.current) clearInterval(fetchIntervalRef.current);
+      controller.abort();
+      clearTimeout(timer);
     };
   }, [fetchAllData]);
 
@@ -98,6 +102,8 @@ export const LiveOperations: React.FC = () => {
              </Badge>
           </div>
         </div>
+
+        <OperationalInsights data={{resources, logs, events, alerts, incidents, deployments}} incomplete={connStatus !== 'LIVE'} />
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           

@@ -4,6 +4,7 @@ import com.opspilot.dto.DeploymentRequest;
 import com.opspilot.dto.DeploymentResponse;
 import com.opspilot.entity.User;
 import com.opspilot.service.DeploymentService;
+import com.opspilot.service.DeploymentRiskService;
 import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -19,6 +20,15 @@ public class DeploymentController {
 
     @Autowired
     private DeploymentService deploymentService;
+
+    @Autowired
+    private DeploymentRiskService risk;
+
+    @GetMapping("/risk")
+    public DeploymentRiskService.Assessment assess(@PathVariable Long projectId,
+            @RequestParam(defaultValue = "") String environment, @AuthenticationPrincipal User user) {
+        return risk.assess(projectId, environment, user);
+    }
 
     @PostMapping
     public ResponseEntity<DeploymentResponse> createDeployment(

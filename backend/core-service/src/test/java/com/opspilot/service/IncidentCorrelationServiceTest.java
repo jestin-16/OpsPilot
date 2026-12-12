@@ -109,6 +109,7 @@ public class IncidentCorrelationServiceTest {
         verify(incidentRepository, times(1)).save(incidentCaptor.capture());
 
         Incident updatedIncident = incidentCaptor.getValue();
+        assertEquals(10L, sampleAlert.getIncidentId());
         assertEquals(2, updatedIncident.getAlertCount()); // Incremented
         assertTrue(updatedIncident.getTimeline().contains("Duplicate alert triggered"));
         

@@ -5,6 +5,13 @@ import com.opspilot.entity.LogEntity;
 import java.util.List;
 
 public class AiDiagnosisResponse {
+    private Long projectId;
+    private Long incidentId;
+    public Long getProjectId() { return projectId; }
+    public void setProjectId(Long id) { projectId = id; }
+    public Long getIncidentId() { return incidentId; }
+    public void setIncidentId(Long id) { incidentId = id; }
+
     private String query;
     private String rootCause;
     private String confidence;

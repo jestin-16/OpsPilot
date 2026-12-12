@@ -1,3 +1,4 @@
+import { budget } from '../lib/operations';
 import React, { useEffect, useState, useRef, useCallback } from 'react';
 import { SidebarLayout } from '../components/SidebarLayout';
 import { api } from '../services/api';
@@ -138,6 +139,8 @@ export const BlackboxMonitoring: React.FC = () => {
   const [probing, setProbing]             = useState(false);
   const [refreshMs, setRefreshMs]         = useState(5000);
   const [showRefreshMenu, setShowRefreshMenu] = useState(false);
+  const [target, setTarget] = useState('99.9');
+  const [limit, setLimit] = useState('500');
   const [history, setHistory]             = useState<TimePoint[]>([]);
   const [current, setCurrent]             = useState<ProbeResult | null>(null);
   const [logs, setLogs]                   = useState<LogEntry[]>([]);
@@ -274,6 +277,7 @@ export const BlackboxMonitoring: React.FC = () => {
 
   // Computed metrics
   const sslDays    = current?.sslExpiry ? Math.max(0, Math.floor((current.sslExpiry - Date.now() / 1000) / 86400)) : null;
+  const objective = budget(history, Number(target), Number(limit));
   const last       = history[history.length - 1];
   const prev       = history[history.length - 2];
   const latTrend   = last && prev ? (last.latency > prev.latency ? 'up' : 'down') : null;
@@ -359,6 +363,15 @@ export const BlackboxMonitoring: React.FC = () => {
 
         {/* ── Main Content ────────────────────────────────────────────── */}
         <div className="flex-1 space-y-6">
+
+          <section className="glass-panel rounded-2xl p-5 flex flex-wrap gap-4 items-center text-sm">
+            <h2 className="font-semibold">Probe SLO · last {history.length} samples</h2>
+            <label>Success target (%) <input type="number" min="0.01" max="99.99" step="0.01" className="w-24 rounded border border-op-border bg-op-surface p-1" value={target} onChange={e => setTarget(e.target.value)} /></label>
+            <label>Latency limit (ms) <input type="number" min="1" className="w-24 rounded border border-op-border bg-op-surface p-1" value={limit} onChange={e => setLimit(e.target.value)} /></label>
+            {objective ? <span className={objective.burn > 1 ? 'text-red-500' : 'text-op-sage'}>
+              {objective.met.toFixed(2)}% successful within limit · {objective.missed} missed · {objective.burn.toFixed(2)}× budget burn
+            </span> : history.length ? 'Enter a target between 0 and 100 and a positive latency limit.' : 'Start a probe to measure this session.'}
+          </section>
 
           {/* Row 1 — Core Stats */}
           <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-3 gap-6">

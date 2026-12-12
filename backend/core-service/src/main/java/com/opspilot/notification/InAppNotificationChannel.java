@@ -37,12 +37,14 @@ public class InAppNotificationChannel implements NotificationChannel {
         String resourceName = null;
         if (context instanceof Alert alert) {
             notification.setProjectId(alert.getProjectId());
+            notification.setIncidentId(alert.getIncidentId());
             resourceName = alert.getResource();
             notification.setTitle(alert.getEventType() != null
                     ? alert.getEventType().replace('_', ' ') + (alert.getResource() != null ? " · " + alert.getResource() : "")
                     : null);
         } else if (context instanceof Incident incident) {
             notification.setType("INCIDENT_OPENED");
+            notification.setIncidentId(incident.getId());
             notification.setTitle(incident.getTitle());
             resourceName = incident.getAffectedService();
             if (incident.getProject() != null) {

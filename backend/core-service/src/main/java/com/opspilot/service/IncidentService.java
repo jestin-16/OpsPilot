@@ -76,12 +76,16 @@ public class IncidentService {
 
         Deployment deployment = null;
         if (deploymentId != null) {
-            deployment = deploymentRepository.findById(deploymentId).orElse(null);
+            deployment = deploymentRepository.findById(deploymentId)
+                    .filter(row -> row.getProject() != null && projectId.equals(row.getProject().getId()))
+                    .orElseThrow(() -> new IllegalArgumentException("Invalid deployment for this project"));
         }
 
         PipelineRunEntity pipelineRun = null;
         if (pipelineRunId != null) {
-            pipelineRun = pipelineRunRepository.findById(pipelineRunId).orElse(null);
+            pipelineRun = pipelineRunRepository.findById(pipelineRunId)
+                    .filter(row -> row.getProject() != null && projectId.equals(row.getProject().getId()))
+                    .orElseThrow(() -> new IllegalArgumentException("Invalid pipelineRun for this project"));
         }
 
         Incident incident = new Incident();
@@ -105,6 +109,7 @@ public class IncidentService {
             notif.setPipelineRunId(pipelineRunId);
             notif.setTitle("Incident: " + title + " (" + severity + ")");
             notif.setMessage("Incident Reported: " + title + " (" + severity + ")");
+            notif.setIncidentId(saved.getId());
             notif.setType("INCIDENT_OPENED");
             if (errorNotificationAiService != null) {
                 errorNotificationAiService.enrichAndSaveNotification(notif, project.getProjectName(), affectedService, description);
@@ -153,6 +158,7 @@ public class IncidentService {
             notif.setPipelineRunId(pipelineRunId);
             notif.setTitle("Incident: " + title + " (" + severity + ")");
             notif.setMessage("Incident Reported: " + title + " (" + severity + ")");
+            notif.setIncidentId(saved.getId());
             notif.setType("INCIDENT_OPENED");
             if (errorNotificationAiService != null) {
                 errorNotificationAiService.enrichAndSaveNotification(
@@ -195,6 +201,8 @@ public class IncidentService {
                 notif.setUser(incident.getProject() != null ? incident.getProject().getOwner() : null);
                 notif.setDeployment(incident.getRelatedDeployment());
                 notif.setMessage("Incident Resolved: " + incident.getTitle());
+                notif.setIncidentId(incident.getId());
+                notif.setProjectId(incident.getProject() != null ? incident.getProject().getId() : null);
                 notif.setType("INCIDENT_RESOLVED");
                 notificationRepository.save(notif);
             } catch(Exception e) {

@@ -1,3 +1,5 @@
+import { useSearchParams } from 'react-router-dom';
+import { IncidentInvestigations } from '../components/IncidentInvestigations';
 import React, { useCallback, useEffect, useState } from 'react';
 import { SidebarLayout } from '../components/SidebarLayout';
 import { useProject } from '../context/ProjectContext';
@@ -17,9 +19,17 @@ export const IncidentManagement: React.FC = () => {
   const [loading, setLoading] = useState(true);
   
   const { currentProjectId } = useProject();
-  const [projectId, setProjectId] = useState<number>(currentProjectId ?? -1);
-  const [selectedIncident, setSelectedIncident] = useState<Incident | null>(null);
-  
+  const [params, setParams] = useSearchParams();
+  const projectId = Number(params.get('project')) || currentProjectId || -1;
+  const selectedIncident = incidents.find(row => row.id === Number(params.get('incident')) &&
+    (projectId === -1 || row.project?.id === projectId));
+  const selectIncident = (incident?: Incident) => {
+    const next = new URLSearchParams(params);
+    if (incident) next.set('incident', String(incident.id));
+    else next.delete('incident');
+    setParams(next, { replace: true });
+  };
+
   const [isCreating, setIsCreating] = useState(false);
   const [createError, setCreateError] = useState('');
   const [creating, setCreating] = useState(false);
@@ -74,9 +84,6 @@ export const IncidentManagement: React.FC = () => {
   const handleUpdateStatus = async (id: number, status: string) => {
     try {
       await api.updateIncidentStatus(id, status);
-      if (selectedIncident?.id === id) {
-        setSelectedIncident({...selectedIncident, status, resolvedAt: status === 'RESOLVED' ? new Date().toISOString() : null});
-      }
       loadData();
     } catch (err) {
       console.error(err);
@@ -121,7 +128,7 @@ export const IncidentManagement: React.FC = () => {
               <div className="flex items-center gap-4">
                 <select 
                   value={projectId} 
-                  onChange={(e) => setProjectId(Number(e.target.value))}
+                  onChange={(e) => setParams({project: e.target.value})}
                   className="bg-op-raised border border-op-border text-op-fg text-sm rounded-lg px-4 py-2 outline-none focus:border-op-accent"
                 >
                   <option value={-1}>All Projects</option>
@@ -160,7 +167,7 @@ export const IncidentManagement: React.FC = () => {
                 {incidents.map((incident) => (
                   <div 
                     key={incident.id} 
-                    onClick={() => setSelectedIncident(incident)}
+                    onClick={() => selectIncident(incident)}
                     className={`p-5 rounded-xl border transition-all cursor-pointer ${
                       selectedIncident?.id === incident.id 
                         ? 'bg-op-raised border-rose-500/50' 
@@ -223,7 +230,7 @@ export const IncidentManagement: React.FC = () => {
                 <h3 className="text-lg font-bold flex items-center gap-2">
                   Incident #{selectedIncident.id}
                 </h3>
-                <button onClick={() => setSelectedIncident(null)} className="p-1.5 hover:bg-op-raised rounded-lg text-op-muted transition-colors">
+                <button onClick={() => selectIncident()} className="p-1.5 hover:bg-op-raised rounded-lg text-op-muted transition-colors">
                   <X className="w-5 h-5" />
                 </button>
               </div>
@@ -271,28 +278,9 @@ export const IncidentManagement: React.FC = () => {
                   </div>
                 </div>
 
-                {/* AI Root-Cause Remediation Action */}
-                <div className="p-4 rounded-xl border border-indigo-500/30 bg-gradient-to-br from-indigo-950/40 via-purple-950/20 to-slate-900/60 shadow-lg">
-                  <div className="flex items-center gap-2 mb-2">
-                    <Sparkles className="w-4 h-4 text-cyan-400" />
-                    <span className="text-xs font-bold uppercase tracking-wider text-cyan-300">Sovereign AIOps Engine</span>
-                  </div>
-                  <p className="text-xs text-slate-300 mb-3 leading-relaxed">
-                    Execute local dual-pooling neural transformer inference against correlated error logs and metrics.
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      openAiCopilot(
-                        `Diagnose Incident #${selectedIncident.id} [${selectedIncident.severity}]: "${selectedIncident.title}". Affected service: ${selectedIncident.affectedService || 'Unknown'}. Project: ${selectedIncident.project?.projectName || 'N/A'}. Description: ${selectedIncident.description || 'None'}`
-                      )
-                    }
-                    className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-gradient-to-r from-cyan-600 via-indigo-600 to-violet-600 hover:from-cyan-500 hover:to-violet-500 text-white font-semibold text-xs shadow-md shadow-indigo-500/25 transition-all transform hover:scale-[1.01]"
-                  >
-                    <Sparkles className="w-3.5 h-3.5 text-cyan-200" />
-                    <span>Run AI Root-Cause Diagnosis</span>
-                  </button>
-                </div>
+                {selectedIncident.project && (
+                  <IncidentInvestigations key={selectedIncident.id} incidentId={selectedIncident.id} />
+                )}
 
                 {(selectedIncident.relatedPipelineRun || selectedIncident.relatedDeployment) && (
                   <div>

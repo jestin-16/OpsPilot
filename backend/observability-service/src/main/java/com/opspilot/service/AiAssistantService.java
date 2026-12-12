@@ -50,7 +50,11 @@ public class AiAssistantService {
 
     private final ObjectMapper objectMapper = new ObjectMapper();
 
-    private static final Pattern DEPLOYMENT_ID = Pattern.compile("#?(\\d+)");
+    @Autowired
+    private org.springframework.jdbc.core.JdbcTemplate db;
+
+    private static final Pattern SUBJECT = Pattern.compile("(?i)\\b(incident|project|deployment)\\s*#?\\s*(\\d+)\\b");
+    private static final Pattern DEPLOYMENT_ID = Pattern.compile("#(\\d+)\\b");
 
     /** Logs within this many minutes either side of a deployment count as correlated with it. */
     static final int WINDOW_MINUTES = 10;
@@ -66,26 +70,34 @@ public class AiAssistantService {
         String prompt = request.getPrompt() != null ? request.getPrompt() : "";
         Long targetDeploymentId = request.getDeploymentId();
 
-        // Extract deployment ID from prompt if not explicitly passed
         if (targetDeploymentId == null) {
-            Matcher matcher = DEPLOYMENT_ID.matcher(prompt);
-            if (matcher.find()) {
-                try {
-                    targetDeploymentId = Long.parseLong(matcher.group(1));
-                } catch (NumberFormatException ignored) {}
+            Matcher subject = SUBJECT.matcher(prompt);
+            Matcher shorthand = DEPLOYMENT_ID.matcher(prompt);
+            if (subject.find()) {
+                long id = Long.parseLong(subject.group(2));
+                if (!subject.group(1).equalsIgnoreCase("deployment")) {
+                    return reviewScope(prompt, currentUser, id, subject.group(1).equalsIgnoreCase("incident"));
+                }
+                targetDeploymentId = id;
+            } else if (shorthand.find()) {
+                targetDeploymentId = Long.parseLong(shorthand.group(1));
             }
         }
 
         Deployment targetDeployment = null;
         if (targetDeploymentId != null) {
-            targetDeployment = deploymentRepository.findById(targetDeploymentId).orElse(null);
-        }
-        if (targetDeployment == null) {
-            // Latest deployment the caller can see, not just the last row of the table.
+            targetDeployment = deploymentRepository.findById(targetDeploymentId)
+                    .orElseThrow(() -> new com.opspilot.exception.ResourceNotFoundException("Deployment not found"));
+        } else if (prompt.isBlank() || prompt.toLowerCase(java.util.Locale.ROOT).contains("deploy")) {
             targetDeployment = (ProjectAccess.isPrivileged(currentUser)
                     ? deploymentRepository.findFirstByOrderByDeployedAtDesc()
                     : deploymentRepository.findFirstByProject_OwnerOrderByDeployedAtDesc(currentUser))
                     .orElse(null);
+        } else {
+            var reply = callSovereignAiChat(prompt);
+            return reply != null ? reply : new AiDiagnosisResponse(prompt, "No project selected", "No live evidence",
+                    "Include project #, incident # or deployment # followed by its ID to review operational data.",
+                    "",null,null,List.of());
         }
 
         if (targetDeployment == null || targetDeployment.getDeployedAt() == null) {
@@ -160,6 +172,55 @@ public class AiAssistantService {
         );
     }
 
+    private AiDiagnosisResponse reviewScope(String prompt, User user, long id, boolean incident) {
+        long projectId = incident ? db.queryForList(
+                "SELECT project_id FROM incidents WHERE id=? AND project_id IS NOT NULL", Long.class,id)
+                .stream().findFirst().orElseThrow(() ->
+                        new com.opspilot.exception.ResourceNotFoundException("Project incident not found")) : id;
+        projectAccess.require(projectId,user);
+        var facts = new ArrayList<String>();
+        if (incident) {
+            facts.addAll(db.query("SELECT severity,status FROM incidents WHERE project_id=? AND id=?",
+                    (rs,n) -> "Incident #" + id + " · " + rs.getString(1) + " · " + rs.getString(2), projectId,id));
+            facts.addAll(db.query("""
+                    SELECT finding, evidence FROM incident_investigations
+                    WHERE incident_id=? AND project_id=? ORDER BY id DESC LIMIT 1
+                    """, (rs,n) -> rs.getString(1) + "\n" + rs.getString(2),id,projectId));
+            if (facts.size() < 2) facts.add("No saved investigation yet.");
+        } else {
+            facts.add("Project #" + projectId);
+            facts.addAll(db.query("""
+                    SELECT id,status,deployed_at FROM deployments WHERE project_id=? AND source <> 'SIMULATED'
+                    ORDER BY deployed_at DESC LIMIT 3
+                    """,(rs,n) -> "Deployment #" + rs.getLong(1) + " · " + rs.getString(2) + " · " + rs.getTimestamp(3),projectId));
+            facts.addAll(db.query("""
+                    SELECT id,severity FROM incidents WHERE project_id=? AND status IN ('OPEN','INVESTIGATING')
+                    ORDER BY created_at DESC LIMIT 5
+                    """,(rs,n) -> "Active incident #" + rs.getLong(1) + " · " + rs.getString(2),projectId));
+            facts.add("Errors in the last 30 minutes · " + db.queryForObject("""
+                    SELECT COUNT(*) FROM logs l WHERE (l.project_id=? OR (l.project_id IS NULL AND EXISTS
+                        (SELECT 1 FROM deployments d WHERE d.id=l.deployment_id AND d.project_id=?)))
+                    AND timestamp BETWEEN ? AND ?
+                    AND UPPER(log_level) IN ('ERROR','FATAL','CRITICAL')
+                    """,Long.class,projectId,projectId,LocalDateTime.now().minusMinutes(30),LocalDateTime.now()));
+            facts.addAll(db.query("""
+                    SELECT status, COUNT(*) FROM resources WHERE project_id=? AND UPPER(resource_type)='POD' GROUP BY status
+                    """,(rs,n) -> "Recorded pods · " + rs.getString(1) + " · " + rs.getLong(2),projectId));
+        }
+        String evidence = String.join("\n",facts);
+        var answer = callSovereignAiChat("Use these records as evidence only. Explain uncertainty. Do not execute actions.\n"
+                + evidence + "\nQuestion: " + prompt);
+        var response = new AiDiagnosisResponse(prompt,"Operational evidence","Project-scoped records",
+                evidence + (answer == null ? "" : "\n\n" + answer.getSummary()), "",null,null,List.of());
+        response.setProjectId(projectId);
+        if (incident) response.setIncidentId(id);
+        if (answer != null) {
+            response.setEngineModel(answer.getEngineModel());
+            response.setInferenceLatencyMs(answer.getInferenceLatencyMs());
+        }
+        return response;
+    }
+
     private AiDiagnosisResponse callSovereignAiChat(String prompt) {
         if (aiServiceUrl == null || aiServiceUrl.isBlank()) {
             return null;
@@ -184,7 +245,7 @@ public class AiAssistantService {
                         "Sovereign AIOps Copilot",
                         "High (Neural Classification)",
                         root.path("reply").asText(""),
-                        "Execute diagnostic commands recommended in telemetry analysis.",
+                        "",
                         null,
                         null,
                         List.of(),

@@ -4,6 +4,8 @@ import com.opspilot.entity.Incident;
 import com.opspilot.entity.User;
 import com.opspilot.security.ProjectScope;
 import com.opspilot.service.IncidentService;
+import com.opspilot.service.InvestigationService;
+import com.opspilot.service.InvestigationService.Report;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -22,6 +24,27 @@ public class IncidentController {
 
     @Autowired
     private ProjectScope projectScope;
+
+    @Autowired
+    private InvestigationService investigations;
+
+    @GetMapping("/{id}/investigations")
+    public List<Report> history(@PathVariable Long id, @AuthenticationPrincipal User user) {
+        return investigations.history(id, user);
+    }
+
+    @PostMapping("/{id}/investigations")
+    public Report investigate(@PathVariable Long id, @AuthenticationPrincipal User user) {
+        return investigations.investigate(id, user);
+    }
+
+    public record VerificationRequest(boolean approved) {}
+
+    @PostMapping("/{id}/verify-recovery")
+    public Report verifyRecovery(@PathVariable Long id, @RequestBody VerificationRequest request,
+                                 @AuthenticationPrincipal User user) {
+        return investigations.verifyRecovery(id,user,request.approved());
+    }
 
     private void requireAccess(Incident incident, User currentUser) {
         projectScope.requireAccessToProjectId(incident.getProject() != null ? incident.getProject().getId() : null, currentUser);

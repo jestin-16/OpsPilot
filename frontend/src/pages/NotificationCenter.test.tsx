@@ -28,6 +28,8 @@ describe('NotificationCenter Page', () => {
     vi.mocked(api.getNotifications).mockResolvedValue([
       {
         notificationId: 10,
+        projectId: 42,
+        incidentId: 9,
         title: 'CI Build Failed · Backend Tests',
         message: '[TEST_FAILURE] CI failed in Run Tests',
         type: 'PIPELINE_AI_DIAGNOSIS',
@@ -64,6 +66,10 @@ describe('NotificationCenter Page', () => {
     // Default first selected alert shows AI root cause & rescue
     expect(screen.getByText(/Automated test suite failed in AuthControllerTest/i)).toBeInTheDocument();
     expect(screen.getByText(/AI Rescue Plan/i)).toBeInTheDocument();
+
+    expect(screen.getByRole('link', { name: /View project timeline/ })).toHaveAttribute('href', '/operations?project=42');
+
+    expect(screen.getByRole('link', { name: /Investigate incident #9/ })).toHaveAttribute('href', '/incidents?incident=9&project=42');
 
     // Filter to Kubernetes tab
     fireEvent.click(screen.getByRole('tab', { name: /Kubernetes/i }));
@@ -102,5 +108,28 @@ describe('NotificationCenter Page', () => {
       expect(api.analyzeNotification).toHaveBeenCalledWith(11);
       expect(screen.getByText(/BeanCreationException/i)).toBeInTheDocument();
     });
+  });
+  it('opens a metric anomaly with project and incident context', async () => {
+    vi.mocked(api.getNotifications).mockResolvedValue([{
+      notificationId: 12, incidentId: 18, projectId: 5, message: 'CPU high',
+      type: 'METRIC_ANOMALY', createdAt: '2026-12-10T12:00:00Z', read: false,
+    }]);
+    render(<MemoryRouter><NotificationCenter /></MemoryRouter>);
+    fireEvent.click(await screen.findByRole('tab', {name: /Metrics/}));
+    expect(await screen.findByRole('link',{name:/Inspect metric context/})).toHaveAttribute('href','/operations?project=5');
+    expect(screen.getByRole('link',{name:/Investigate incident/})).toHaveAttribute('href','/incidents?incident=18&project=5');
+  });
+  it('groups only matching project incidents and lets users inspect every notification', async () => {
+    vi.mocked(api.getNotifications).mockResolvedValue([1,2,3].map(id => ({
+      notificationId: id, incidentId: 15, projectId: id === 3 ? 99 : 42, message: 'Alert ' + id,
+      type: 'SYSTEM_ALERT', createdAt: '2026-12-10T12:00:00Z', read: false,
+    })));
+    render(<MemoryRouter><NotificationCenter /></MemoryRouter>);
+    const picker = await screen.findByRole('combobox',{name:/2 linked notifications/});
+    expect(screen.getAllByRole('option')).toHaveLength(2);
+    fireEvent.change(picker, {target:{value:'2'}});
+    expect(screen.getByRole('heading',{name:'Alert 2'})).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button',{name:'Grouped by incident'}));
+    expect(screen.queryByRole('combobox',{name:/linked notifications/})).toBeNull();
   });
 });

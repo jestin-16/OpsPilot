@@ -140,7 +140,31 @@ export const AuthPage: React.FC = () => {
   }, [showRoleSelection]);
 
   const prevMode = useRef(mode);
-  useEffect(() => {
+  const loginPanelRef = useRef<HTMLDivElement>(null);
+  const signupPanelRef = useRef<HTMLDivElement>(null);
+
+  const panelsRef = useRef<HTMLDivElement>(null);
+  const resizeAnimation = useRef<Animation | null>(null);
+  useLayoutEffect(() => {
+    const panels = panelsRef.current;
+    const incoming = mode === 'login' ? loginPanelRef.current : signupPanelRef.current;
+    const outgoing = mode === 'login' ? signupPanelRef.current : loginPanelRef.current;
+    if (!panels || !incoming || !outgoing || prevMode.current === mode) return;
+
+    // Reverse from the visible height if another switch interrupts this one.
+    const from = resizeAnimation.current?.playState === 'running'
+      ? panels.getBoundingClientRect().height
+      : outgoing.offsetHeight;
+    resizeAnimation.current?.cancel();
+    const to = incoming.offsetHeight;
+    if (from === to || !panels.animate || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    resizeAnimation.current = panels.animate(
+      [{ height: `${from}px` }, { height: `${to}px` }],
+      { duration: 340, easing: 'cubic-bezier(.22, .8, .25, 1)' },
+    );
+  }, [mode]);
+
+  useLayoutEffect(() => {
     if (prevMode.current === mode) return;
     prevMode.current = mode;
     setError('');
@@ -151,19 +175,6 @@ export const AuthPage: React.FC = () => {
     setLoading(false);
     setShowRoleSelection(false);
     setPendingGoogleToken(null);
-  }, [mode]);
-
-  const loginPanelRef = useRef<HTMLDivElement>(null);
-  const signupPanelRef = useRef<HTMLDivElement>(null);
-  const [panelHeight, setPanelHeight] = useState<number>();
-  useLayoutEffect(() => {
-    const el = (mode === 'login' ? loginPanelRef : signupPanelRef).current;
-    if (!el) return;
-    const update = () => setPanelHeight(el.getBoundingClientRect().height);
-    update();
-    const observer = new ResizeObserver(update);
-    observer.observe(el);
-    return () => observer.disconnect();
   }, [mode]);
 
   const cardRef = useRef<HTMLDivElement>(null);
@@ -421,12 +432,12 @@ export const AuthPage: React.FC = () => {
               <span>{copy.badge}</span>
             </p>
 
-            <h1 className="auth-brand-title">
+            <h1 key={mode} className="auth-brand-title">
               <span>{copy.titleLines[0]}</span>
               <span className="auth-brand-title-muted">{copy.titleLines[1]}</span>
             </h1>
 
-            <p className="auth-brand-description">
+            <p key={`description-${mode}`} className="auth-brand-description">
               {copy.blurb}
             </p>
 
@@ -474,23 +485,8 @@ export const AuthPage: React.FC = () => {
           <div className="auth-form-col">
             <div className="auth-stage-grid" aria-hidden="true" />
             <div ref={cardRef} className="auth-form-stage">
-              <div className="auth-stage-label">
-                <span>WORKSPACE CONTROL PLANE</span>
-                <span className="auth-stage-status">
-                  <span className="auth-stage-dot" aria-hidden="true" />
-                  {mode === 'login' ? 'SIGN IN' : 'REGISTER'}
-                </span>
-              </div>
-
               {/* Form Card */}
               <div className="auth-form-card">
-                <div className="auth-card-bar">
-                  <span className="auth-card-crumb">
-                    <OpsPilotMark size={15} />
-                    <span>opspilot / {mode === 'login' ? 'sign-in' : 'create-account'}</span>
-                  </span>
-                  <span>SESSION AUTH</span>
-                </div>
                 <div className="auth-card-body">
                 {mode === 'login' && location.state?.registrationComplete && !error && (
                   <div role="status" className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs font-medium text-emerald-700">
@@ -507,10 +503,7 @@ export const AuthPage: React.FC = () => {
                   </div>
                 )}
 
-                <div
-                  className="auth-panels grid"
-                  style={{ height: panelHeight ? `${panelHeight}px` : 'auto' }}
-                >
+                <div ref={panelsRef} className="auth-panels">
                   {/* Login Form */}
                   <div
                     ref={loginPanelRef}
@@ -521,7 +514,7 @@ export const AuthPage: React.FC = () => {
                   >
                     <h2 className="auth-form-title">Sign in to OpsPilot</h2>
                     <p className="auth-form-description">Pick up where you left off.</p>
-                    <form onSubmit={handleLogin} noValidate aria-busy={loading} className="space-y-3.5">
+                    <form onSubmit={handleLogin} noValidate aria-busy={loading} className="auth-fields">
                       <Field icon={<Mail className="h-4 w-4" />} index={1} error={mode === 'login' ? fieldErrors.email : undefined} inputId="email-login" label="Work email" errorId="email-login-error">
                         <input
                           id="email-login"
@@ -568,7 +561,7 @@ export const AuthPage: React.FC = () => {
                       <button
                         type="submit"
                         disabled={loading}
-                        className="auth-submit-btn mt-4"
+                        className="auth-submit-btn"
                       >
                         <span>{loading ? 'Authenticating...' : 'Sign In'}</span>
                         {loading ? <LoaderCircle className="auth-loading-icon h-4 w-4" aria-hidden="true" /> : <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />}
@@ -589,7 +582,7 @@ export const AuthPage: React.FC = () => {
                   >
                     <h2 className="auth-form-title">Create your account</h2>
                     <p className="auth-form-description">Your workspace starts here.</p>
-                    <form onSubmit={handleSignup} noValidate aria-busy={loading} className="space-y-3">
+                    <form onSubmit={handleSignup} noValidate aria-busy={loading} className="auth-fields">
                       <Field icon={<UserIcon className="h-4 w-4" />} index={1} error={fieldErrors.name} inputId="signup-name" label="Full name" errorId="signup-name-error">
                         <input
                           id="signup-name"
@@ -648,15 +641,15 @@ export const AuthPage: React.FC = () => {
                             onToggle={() => setShowPassword(!showPassword)}
                           />
                         </Field>
-                      </div>
-
-                      <div className="relative">
                         <ul id="signup-password-hint" className="auth-password-requirements" aria-label="Password requirements">
                           {PASSWORD_REQUIREMENTS.map(({ label, test }) => {
                             const met = test(password);
                             return <li key={label} data-met={met}><Check className="h-3.5 w-3.5" aria-hidden="true" /><span className="sr-only">{met ? 'Met: ' : 'Needed: '}</span>{label}</li>;
                           })}
                         </ul>
+                      </div>
+
+                      <div className="relative">
                         <Field icon={<Lock className="h-4 w-4" />} index={4} error={fieldErrors.confirm} inputId="signup-confirm" label="Confirm password" errorId="signup-confirm-error">
                           <input
                             id="signup-confirm"
@@ -700,7 +693,7 @@ export const AuthPage: React.FC = () => {
                       <button
                         type="submit"
                         disabled={loading}
-                        className="auth-submit-btn mt-3"
+                        className="auth-submit-btn"
                       >
                         <span>{loading ? 'Creating...' : 'Create Account'}</span>
                         {loading ? <LoaderCircle className="auth-loading-icon h-4 w-4" aria-hidden="true" /> : <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />}
@@ -717,8 +710,8 @@ export const AuthPage: React.FC = () => {
                   <div className="absolute inset-0 flex items-center">
                     <span className="w-full border-t border-gray-200" />
                   </div>
-                  <div className="relative flex justify-center text-[10px] uppercase font-tech-mono">
-                    <span className="bg-white px-2 text-gray-500">Or continue with</span>
+                  <div className="relative flex justify-center text-xs font-tech-mono">
+                    <span className="auth-divider-label bg-white px-3">Or continue with</span>
                   </div>
                 </div>
 
@@ -726,8 +719,9 @@ export const AuthPage: React.FC = () => {
                   <GoogleLogin
                     onSuccess={handleGoogleSuccess}
                     onError={() => fail('Google Authentication failed')}
+                    theme={theme === 'dark' ? 'filled_black' : 'outline'}
                     shape="pill"
-                    size="medium"
+                    size="large"
                     text={mode === 'login' ? 'signin_with' : 'signup_with'}
                   />
                 </div>
@@ -740,12 +734,15 @@ export const AuthPage: React.FC = () => {
 
       <footer className="auth-bottom-band">
         <div className="auth-bottom-inner">
-          <span>ONE WORKSPACE. YOUR ENTIRE WORKFLOW.</span>
-          <div className="auth-bottom-links">
+          <span className="auth-footer-signature">
+            <OpsPilotMark size={20} />
+            One workspace. Your entire workflow.
+          </span>
+          <nav className="auth-bottom-links" aria-label="Explore OpsPilot">
             <Link to="/#architecture">How it works</Link>
             <Link to="/#platform">Platform</Link>
             <Link to="/#observability">Observability</Link>
-          </div>
+          </nav>
         </div>
       </footer>
 

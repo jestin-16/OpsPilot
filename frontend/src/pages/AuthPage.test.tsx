@@ -212,6 +212,28 @@ describe('AuthPage', () => {
     expect(input).toHaveAttribute('aria-invalid', 'false');
   });
 
+  it('reverses an interrupted signup transition from the visible height', async () => {
+    const user = userEvent.setup();
+    const { container } = renderWithRouter();
+    const panels = container.querySelector('.auth-panels') as HTMLElement;
+    const login = container.querySelector('.auth-panel--login') as HTMLElement;
+    const signup = container.querySelector('.auth-panel--signup') as HTMLElement;
+    Object.defineProperty(login, 'offsetHeight', { value: 400 });
+    Object.defineProperty(signup, 'offsetHeight', { value: 600 });
+    const cancel = vi.fn();
+    const animate = vi.fn().mockReturnValue({ playState: 'running', cancel });
+    panels.animate = animate;
+
+    await user.click(within(login).getByRole('link', { name: 'Register' }));
+    expect(animate.mock.calls[0][0]).toEqual([{ height: '400px' }, { height: '600px' }]);
+    vi.spyOn(panels, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 400, 480));
+    await user.click(within(signup).getByRole('link', { name: 'Sign in' }));
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(animate.mock.calls[1][0]).toEqual([{ height: '480px' }, { height: '400px' }]);
+    expect(login).not.toHaveAttribute('inert');
+    expect(signup).toHaveAttribute('inert');
+  });
+
   it('keeps inactive forms inert and hides passwords when switching modes', async () => {
     const user = userEvent.setup();
     const { container } = renderWithRouter();

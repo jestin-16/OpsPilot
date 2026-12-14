@@ -1,4 +1,8 @@
-# Landing image credits
+# OpsPilot landing artwork
+
+`opspilot-core.webp` and `opspilot-fabric.webp` are original AI-generated illustrations created for OpsPilot.
+
+## Stock photography
 
 These images are downloaded from Pexels. Pexels lists each image as free to use under its license.
 

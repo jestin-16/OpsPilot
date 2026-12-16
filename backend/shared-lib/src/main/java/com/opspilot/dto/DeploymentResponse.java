@@ -11,6 +11,7 @@ public class DeploymentResponse {
     private String deployedByName;
     private String version;
     private String environment;
+    private String service;
     private String status;
     private LocalDateTime deployedAt;
     private String source;
@@ -87,6 +88,14 @@ public class DeploymentResponse {
 
     public void setEnvironment(String environment) {
         this.environment = environment;
+    }
+
+    public String getService() {
+        return service;
+    }
+
+    public void setService(String service) {
+        this.service = service;
     }
 
     public String getStatus() {

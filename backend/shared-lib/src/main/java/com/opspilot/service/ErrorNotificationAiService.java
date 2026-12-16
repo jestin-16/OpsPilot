@@ -129,7 +129,8 @@ public class ErrorNotificationAiService {
         if (upper.contains("GITHUB") || upper.contains("CI") || upper.contains("JENKINS") || upper.contains("GITLAB")) return "GITHUB_ACTIONS";
         if (upper.contains("DEPLOY")) return "DEPLOYMENT";
         if (upper.contains("INCIDENT")) return "INCIDENT";
-        if (upper.contains("LOG") || upper.contains("PROMETHEUS") || upper.contains("ALERT")) return "SYSTEM_LOGS";
+        if (upper.contains("PROMETHEUS")) return "PROMETHEUS";
+        if (upper.contains("LOG") || upper.contains("ALERT")) return "SYSTEM_LOGS";
         return upper;
     }
 

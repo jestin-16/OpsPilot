@@ -52,6 +52,9 @@ public class Deployment {
     @Column(nullable = false)
     private String environment; // Dev, Staging, Production
 
+    @Column(length = 100)
+    private String service;
+
     @Column(nullable = false)
     private String status; // IN_PROGRESS, SUCCEEDED, FAILED, INACTIVE (older simulated rows: Running, ...)
 
@@ -122,6 +125,14 @@ public class Deployment {
 
     public void setEnvironment(String environment) {
         this.environment = environment;
+    }
+
+    public String getService() {
+        return service;
+    }
+
+    public void setService(String service) {
+        this.service = service;
     }
 
     public String getStatus() {

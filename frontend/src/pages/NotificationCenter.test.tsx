@@ -109,10 +109,13 @@ describe('NotificationCenter Page', () => {
       expect(screen.getByText(/BeanCreationException/i)).toBeInTheDocument();
     });
   });
-  it('opens a metric anomaly with project and incident context', async () => {
+  it.each([
+    { type: 'METRIC_ANOMALY', sourceType: undefined },
+    { type: 'SYSTEM_ALERT', sourceType: 'PROMETHEUS' },
+  ])('opens $type in Metrics with project and incident context', async ({ type, sourceType }) => {
     vi.mocked(api.getNotifications).mockResolvedValue([{
       notificationId: 12, incidentId: 18, projectId: 5, message: 'CPU high',
-      type: 'METRIC_ANOMALY', createdAt: '2026-12-10T12:00:00Z', read: false,
+      type, sourceType, createdAt: '2026-12-10T12:00:00Z', read: false,
     }]);
     render(<MemoryRouter><NotificationCenter /></MemoryRouter>);
     fireEvent.click(await screen.findByRole('tab', {name: /Metrics/}));

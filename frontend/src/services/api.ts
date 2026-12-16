@@ -173,6 +173,7 @@ export interface Deployment {
   deployedByName: string | null;
   version: string;
   environment: string;
+  service?: string | null;
   status: string;
   deployedAt: string;
   source: DeploymentSource;
@@ -183,6 +184,7 @@ export interface Deployment {
 export interface DeploymentInput {
   version: string;
   environment: string;
+  service?: string;
   status?: DeploymentStatus;
   url?: string;
 }
@@ -557,9 +559,16 @@ export interface CommitLog {
   projectName?: string;
 }
 
+export interface AiDeepLink {
+  label: string;
+  path: string;
+}
+
 export interface AiDiagnosisResponse {
   incidentId?: number | null;
   projectId?: number | null;
+  pipelineRunId?: number | null;
+  links?: AiDeepLink[];
   query: string;
   rootCause: string;
   confidence: string;
@@ -607,6 +616,12 @@ export interface ReliabilityHistory {
   observedHours: number;
 }
 
+export interface RiskLevelCalibration {
+  level: 'Low' | 'Medium' | 'High' | 'Incomplete';
+  completed: number;
+  failed: number;
+}
+
 export interface RiskAssessment {
   score: number;
   level: 'Low' | 'Medium' | 'High' | 'Incomplete';
@@ -618,6 +633,25 @@ export interface RiskAssessment {
   resources: number;
   unhealthy: number;
   utilization: Partial<Record<'cpu' | 'memory' | 'egress', number>>;
+  calibration?: RiskLevelCalibration[];
+}
+
+export interface SavedRiskCheck {
+  id: number;
+  projectId: number;
+  version: string;
+  environment: string;
+  service: string | null;
+  score: number;
+  level: 'Low' | 'Medium' | 'High' | 'Incomplete';
+  strategy: string;
+  completed: number;
+  failed: number;
+  alerts: number;
+  severe: number;
+  resources: number;
+  unhealthy: number;
+  checkedAt: string;
 }
 
 export interface TimelinePage {
@@ -1282,8 +1316,18 @@ export const api = {
   saveReliabilityTarget: async (project: number, source: string, target: number) =>
     axiosInstance.put(`/projects/${project}/reliability/${source}`, {target}),
 
-  getDeploymentRisk: async (project: number, environment: string): Promise<RiskAssessment> => {
-    const res = await axiosInstance.get<RiskAssessment>(`/projects/${project}/deployments/risk`, { params: { environment } });
+  getDeploymentRisk: async (project: number, environment: string, service?: string): Promise<RiskAssessment> => {
+    const trimmedService = service?.trim();
+    const params = trimmedService ? { environment, service: trimmedService } : { environment };
+    const res = await axiosInstance.get<RiskAssessment>(`/projects/${project}/deployments/risk`, { params });
+    return res.data;
+  },
+
+  saveDeploymentRiskCheck: async (
+    project: number,
+    data: { version: string; environment: string; service?: string },
+  ): Promise<SavedRiskCheck> => {
+    const res = await axiosInstance.post<SavedRiskCheck>(`/projects/${project}/deployments/risk/checks`, data);
     return res.data;
   },
 

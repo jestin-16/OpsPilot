@@ -3,6 +3,8 @@ package com.opspilot.controller;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.opspilot.dto.AiDiagnosisResponse;
 import com.opspilot.dto.AiQueryRequest;
+import com.opspilot.exception.ForbiddenException;
+import com.opspilot.exception.GlobalExceptionHandler;
 import com.opspilot.service.AiAssistantService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -35,7 +37,9 @@ class AiAssistantControllerTest {
         aiService = mock(AiAssistantService.class);
         controller = new AiAssistantController();
         ReflectionTestUtils.setField(controller, "aiAssistantService", aiService);
-        mvc = MockMvcBuilders.standaloneSetup(controller).build();
+        mvc = MockMvcBuilders.standaloneSetup(controller)
+                .setControllerAdvice(new GlobalExceptionHandler())
+                .build();
     }
 
     @Test
@@ -101,5 +105,35 @@ class AiAssistantControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.accuracy").value("99.57%"))
                 .andExpect(jsonPath("$.classes").value(15));
+    }
+
+    @Test
+    void queryEndpointSerializesPipelineAndDeepLinksAndPropagatesAccessDenial() throws Exception {
+        AiDiagnosisResponse pipelineResp = new AiDiagnosisResponse(
+                "Why did pipeline #7 fail?", "Pipeline #7 failed [TEST_FAILURE]", "Deterministic platform evidence (AI service unavailable)",
+                "Pipeline #7 · status=FAILED", "1. Run tests locally.", null, null, List.of());
+        pipelineResp.setProjectId(1L);
+        pipelineResp.setPipelineRunId(7L);
+        pipelineResp.setLinks(List.of(
+                new AiDiagnosisResponse.DeepLink("Pipeline #7", "/pipelines/7"),
+                new AiDiagnosisResponse.DeepLink("Project logs", "/projects/1/logs")
+        ));
+        when(aiService.diagnose(any(), any())).thenReturn(pipelineResp);
+
+        mvc.perform(post("/api/v1/ai/query")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"prompt\":\"Why did pipeline #7 fail?\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.projectId").value(1))
+                .andExpect(jsonPath("$.pipelineRunId").value(7))
+                .andExpect(jsonPath("$.links[0].label").value("Pipeline #7"))
+                .andExpect(jsonPath("$.links[0].path").value("/pipelines/7"));
+
+        when(aiService.diagnose(any(), any())).thenThrow(new ForbiddenException("You do not have access to this project"));
+        mvc.perform(post("/api/v1/ai/query")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"prompt\":\"How is CPU and memory for project #99?\"}"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.message").value("You do not have access to this project"));
     }
 }

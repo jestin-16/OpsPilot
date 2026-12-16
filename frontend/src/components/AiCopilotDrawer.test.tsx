@@ -118,4 +118,57 @@ describe('AiCopilotDrawer Component', () => {
       expect(screen.getByText(/Kafka consumers failing heartbeat deadline/i)).toBeInTheDocument();
     });
   });
+
+  it('renders clickable pipeline, monitoring, kubernetes, and project deep links', async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.queryAiAssistant).mockResolvedValueOnce({
+      query: 'Why did pipeline #7 fail?',
+      rootCause: 'Pipeline #7 failed [TEST_FAILURE]',
+      confidence: 'Deterministic platform evidence (AI service unavailable)',
+      summary: 'Pipeline #7 · status=FAILED · branch=main',
+      suggestedRemediation: '1. Run failing test suite locally.',
+      projectId: 1,
+      pipelineRunId: 7,
+      links: [
+        { label: 'Pipeline #7', path: '/pipelines/7' },
+        { label: 'Project logs', path: '/projects/1/logs' },
+        { label: 'Kubernetes pods', path: '/kubernetes' },
+        { label: 'Live monitoring', path: '/monitoring' },
+      ],
+      correlatedDeploymentId: null,
+      correlatedDeploymentVersion: null,
+      correlatedLogs: [],
+      engineModel: 'OpsPilot-RuleBased-Fallback',
+      inferenceLatencyMs: 0,
+    });
+
+    render(<AiCopilotDrawer />);
+    await user.click(screen.getByRole('button', { name: /open ai copilot/i }));
+    await user.type(screen.getByPlaceholderText(/ask sovereign model/i), 'Why did pipeline #7 fail?');
+    await user.click(screen.getByRole('button', { name: /send query/i }));
+
+    expect(await screen.findByRole('link', { name: 'Pipeline #7' })).toHaveAttribute('href', '/pipelines/7');
+    expect(screen.getByRole('link', { name: 'Project logs' })).toHaveAttribute('href', '/projects/1/logs');
+    expect(screen.getByRole('link', { name: 'Kubernetes pods' })).toHaveAttribute('href', '/kubernetes');
+    expect(screen.getByRole('link', { name: 'Live monitoring' })).toHaveAttribute('href', '/monitoring');
+    expect(screen.getByRole('link', { name: 'Project timeline' })).toHaveAttribute('href', '/operations?project=1');
+  });
+
+  it('displays server scope/access errors without claiming ai-service is offline', async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.queryAiAssistant).mockRejectedValueOnce({
+      response: {
+        status: 403,
+        data: { message: 'You do not have permission to view logs for this project' },
+      },
+    });
+
+    render(<AiCopilotDrawer />);
+    await user.click(screen.getByRole('button', { name: /open ai copilot/i }));
+    await user.type(screen.getByPlaceholderText(/ask sovereign model/i), 'How is CPU and memory for project #9?');
+    await user.click(screen.getByRole('button', { name: /send query/i }));
+
+    expect(await screen.findByText(/You do not have permission to view logs for this project/i)).toBeInTheDocument();
+    expect(screen.queryByText(/Unable to query local neural engine/i)).not.toBeInTheDocument();
+  });
 });

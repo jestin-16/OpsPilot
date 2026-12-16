@@ -41,18 +41,19 @@ public class PrometheusService {
         this.timeout = timeout;
     }
 
+    private JsonNode executeQuery(String promQl) {
+        // WebClient escapes the variable once, including PromQL braces and literal plus signs.
+        return client.get().uri(url + "/api/v1/query?query={expression}", promQl)
+                .retrieve().bodyToMono(JsonNode.class).timeout(timeout).block();
+    }
+
     public OptionalDouble query(String promQl) {
         if (!enabled) {
             lastError = "Prometheus integration is disabled";
             return OptionalDouble.empty();
         }
         try {
-            JsonNode root = client.get()
-                    .uri(url + "/api/v1/query?query=" + java.net.URLEncoder.encode(promQl, StandardCharsets.UTF_8))
-                    .retrieve()
-                    .bodyToMono(JsonNode.class)
-                    .timeout(timeout)
-                    .block();
+            JsonNode root = executeQuery(promQl);
             OptionalDouble result = extractScalar(root);
             lastError = result.isPresent() ? null : "Prometheus returned no scalar result for the query";
             return result;
@@ -70,12 +71,7 @@ public class PrometheusService {
             return List.of();
         }
         try {
-            JsonNode root = client.get()
-                    .uri(url + "/api/v1/query?query=" + java.net.URLEncoder.encode(promQl, StandardCharsets.UTF_8))
-                    .retrieve()
-                    .bodyToMono(JsonNode.class)
-                    .timeout(timeout)
-                    .block();
+            JsonNode root = executeQuery(promQl);
             return extractVector(root);
         } catch (Exception error) {
             lastError = error.getMessage() == null ? error.getClass().getSimpleName() : error.getMessage();

@@ -61,6 +61,11 @@ describe('shared form validation', () => {
   it('accepts release tags and rejects unknown deployment selections', () => {
     expect(DeploymentFormSchema.safeParse({ version: 'v1.0.0-rc.1+build.5', environment: 'Staging', status: 'In progress' }).success).toBe(true);
     expect(DeploymentFormSchema.safeParse({ version: 'v1', environment: 'Other', status: 'Unknown' }).success).toBe(false);
+    expect(DeploymentFormSchema.parse({ version: 'v1.0.0', environment: 'Production', status: 'Succeeded', service: '  payments-api  ' })).toEqual({
+      version: 'v1.0.0', environment: 'Production', status: 'Succeeded', service: 'payments-api',
+    });
+    expect(DeploymentFormSchema.safeParse({ version: 'v1.0.0', environment: 'Production', status: 'Succeeded', service: '<script>' }).success).toBe(false);
+    expect(DeploymentFormSchema.safeParse({ version: 'v1.0.0', environment: 'Production', status: 'Succeeded', service: 'a'.repeat(101) }).success).toBe(false);
   });
 
   it('requires incident project, title and severity and bounds optional fields', () => {

@@ -43,6 +43,8 @@ class DeploymentServiceTest {
     private LogRepository logRepository;
     @Mock
     private NotificationRepository notificationRepository;
+    @Mock
+    private DeploymentRiskService deploymentRiskService;
 
     @InjectMocks
     private DeploymentService deploymentService;
@@ -134,5 +136,43 @@ class DeploymentServiceTest {
 
         verify(logRepository).findProjectLogsBetween(eq(10L), eq(at.minusMinutes(5)), eq(at.plusMinutes(15)), eq(false), any(Pageable.class));
         assertEquals(List.of(older, newer), logs, "oldest first");
+    }
+
+    @Test
+    void recordsAndMapsOptionalTrimmedServiceWithoutInferringLegacyService() {
+        DeploymentRequest withService = request("Succeeded");
+        withService.setService("  payments-api  ");
+        DeploymentResponse saved = deploymentService.recordDeployment(10L, withService, owner);
+        assertEquals("payments-api", saved.getService());
+
+        DeploymentRequest blankService = request("Succeeded");
+        blankService.setService("   ");
+        DeploymentResponse withoutService = deploymentService.recordDeployment(10L, blankService, owner);
+        assertNull(withoutService.getService());
+
+        Deployment legacy = new Deployment(project, owner, "v1.0.0", "Production", Deployment.SUCCEEDED);
+        legacy.setId(55L);
+        when(deploymentRepository.findById(55L)).thenReturn(Optional.of(legacy));
+        assertNull(deploymentService.getDeploymentById(55L, owner).getService());
+    }
+
+    @Test
+    void linksPreDeployRiskCheckOnlyForCompletedManualDeployments() {
+        DeploymentRequest pending = request("In progress");
+        deploymentService.recordDeployment(10L, pending, owner);
+        verify(deploymentRiskService, never()).linkLatestCheck(any());
+
+        DeploymentRequest completed = request("Succeeded");
+        completed.setVersion("  v3.1.0  ");
+        completed.setEnvironment("  Production  ");
+        completed.setService("  checkout-api  ");
+        deploymentService.recordDeployment(10L, completed, owner);
+
+        ArgumentCaptor<Deployment> linked = ArgumentCaptor.forClass(Deployment.class);
+        verify(deploymentRiskService).linkLatestCheck(linked.capture());
+        assertEquals("v3.1.0", linked.getValue().getVersion());
+        assertEquals("Production", linked.getValue().getEnvironment());
+        assertEquals("checkout-api", linked.getValue().getService());
+        assertEquals(Deployment.SOURCE_MANUAL, linked.getValue().getSource());
     }
 }

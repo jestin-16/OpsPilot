@@ -5,12 +5,20 @@ import com.opspilot.entity.LogEntity;
 import java.util.List;
 
 public class AiDiagnosisResponse {
+    public record DeepLink(String label, String path) {}
+
     private Long projectId;
     private Long incidentId;
+    private Long pipelineRunId;
+    private List<DeepLink> links;
     public Long getProjectId() { return projectId; }
     public void setProjectId(Long id) { projectId = id; }
     public Long getIncidentId() { return incidentId; }
     public void setIncidentId(Long id) { incidentId = id; }
+    public Long getPipelineRunId() { return pipelineRunId; }
+    public void setPipelineRunId(Long id) { pipelineRunId = id; }
+    public List<DeepLink> getLinks() { return links; }
+    public void setLinks(List<DeepLink> links) { this.links = links; }
 
     private String query;
     private String rootCause;

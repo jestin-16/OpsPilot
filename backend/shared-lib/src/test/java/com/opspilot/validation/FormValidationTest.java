@@ -77,4 +77,37 @@ class FormValidationTest {
         assertDoesNotThrow(() -> FormChecks.text("First\nSecond\tDetail", "Description", 1000));
         assertThrows(IllegalArgumentException.class, () -> FormChecks.text("Null\u0000", "Description", 1000));
     }
+
+    @Test void validatesAndTrimsOptionalDeploymentService() {
+        DeploymentRequest request = new DeploymentRequest("v1.0.0", "Production");
+        assertTrue(VALIDATOR.validate(request).isEmpty());
+        request.setService("  payments-api  ");
+        assertEquals("payments-api", request.getService());
+        assertTrue(VALIDATOR.validate(request).isEmpty());
+        request.setService("   ");
+        assertNull(request.getService());
+        assertTrue(VALIDATOR.validate(request).isEmpty());
+        request.setService("<script>");
+        assertFalse(VALIDATOR.validate(request).isEmpty());
+        request.setService("a".repeat(101));
+        assertFalse(VALIDATOR.validate(request).isEmpty());
+    }
+
+    @Test void validatesAndTrimsPreDeployRiskCheckRequest() {
+        RiskCheckRequest check = new RiskCheckRequest("  v1.2.0  ", "  Production  ", "  payments-api  ");
+        assertEquals("v1.2.0", check.getVersion());
+        assertEquals("Production", check.getEnvironment());
+        assertEquals("payments-api", check.getService());
+        assertTrue(VALIDATOR.validate(check).isEmpty());
+
+        check.setService("   ");
+        assertNull(check.getService());
+        assertTrue(VALIDATOR.validate(check).isEmpty());
+
+        check.setVersion("bad version!");
+        assertFalse(VALIDATOR.validate(check).isEmpty());
+
+        RiskCheckRequest invalidEnv = new RiskCheckRequest("v1.2.0", "Sandbox");
+        assertFalse(VALIDATOR.validate(invalidEnv).isEmpty());
+    }
 }

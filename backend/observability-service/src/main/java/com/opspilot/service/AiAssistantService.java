@@ -3,14 +3,19 @@ package com.opspilot.service;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.opspilot.dto.AiDiagnosisResponse;
+import com.opspilot.dto.AiDiagnosisResponse.DeepLink;
 import com.opspilot.dto.AiQueryRequest;
 import com.opspilot.entity.Deployment;
 import com.opspilot.entity.LogEntity;
+import com.opspilot.entity.PipelineRunEntity;
 import com.opspilot.entity.Project;
 import com.opspilot.entity.User;
+import com.opspilot.exception.ForbiddenException;
+import com.opspilot.exception.ResourceNotFoundException;
 import com.opspilot.projectlogs.ProjectAccess;
 import com.opspilot.repository.DeploymentRepository;
 import com.opspilot.repository.LogRepository;
+import com.opspilot.repository.PipelineRunRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.PageRequest;
@@ -20,14 +25,15 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
+import java.util.Objects;
 
 @Service
 public class AiAssistantService {
@@ -41,6 +47,12 @@ public class AiAssistantService {
     @Autowired
     private ProjectAccess projectAccess;
 
+    @Autowired(required = false)
+    private PipelineRunRepository pipelineRunRepository;
+
+    @Autowired(required = false)
+    private PrometheusService prometheusService;
+
     @Value("${opspilot.ai.service-url:http://localhost:8086}")
     private String aiServiceUrl = "http://localhost:8086";
 
@@ -50,11 +62,8 @@ public class AiAssistantService {
 
     private final ObjectMapper objectMapper = new ObjectMapper();
 
-    @Autowired
+    @Autowired(required = false)
     private org.springframework.jdbc.core.JdbcTemplate db;
-
-    private static final Pattern SUBJECT = Pattern.compile("(?i)\\b(incident|project|deployment)\\s*#?\\s*(\\d+)\\b");
-    private static final Pattern DEPLOYMENT_ID = Pattern.compile("#(\\d+)\\b");
 
     /** Logs within this many minutes either side of a deployment count as correlated with it. */
     static final int WINDOW_MINUTES = 10;
@@ -62,46 +71,59 @@ public class AiAssistantService {
     static final int MAX_CONTEXT_LOGS = 200;
 
     /**
-     * Rule-based correlation: the error and warning logs of the deployment's own project within
-     * +/-{@value #WINDOW_MINUTES} minutes of it. Filtering happens in the database and is capped, and the
-     * caller must be allowed to see the project.
+     * Routes Copilot queries across deployments, incidents, projects, and pipelines with strict
+     * project-level authorization before telemetry, evidence, or AI model invocation.
      */
     public AiDiagnosisResponse diagnose(AiQueryRequest request, User currentUser) {
-        String prompt = request.getPrompt() != null ? request.getPrompt() : "";
-        Long targetDeploymentId = request.getDeploymentId();
+        if (currentUser == null) {
+            throw new ForbiddenException("Authentication is required");
+        }
+        String prompt = request != null && request.getPrompt() != null ? request.getPrompt() : "";
+        Long explicitDeploymentId = request != null ? request.getDeploymentId() : null;
+        Long explicitProjectId = request != null ? request.getProjectId() : null;
 
-        if (targetDeploymentId == null) {
-            Matcher subject = SUBJECT.matcher(prompt);
-            Matcher shorthand = DEPLOYMENT_ID.matcher(prompt);
-            if (subject.find()) {
-                long id = Long.parseLong(subject.group(2));
-                if (!subject.group(1).equalsIgnoreCase("deployment")) {
-                    return reviewScope(prompt, currentUser, id, subject.group(1).equalsIgnoreCase("incident"));
-                }
-                targetDeploymentId = id;
-            } else if (shorthand.find()) {
-                targetDeploymentId = Long.parseLong(shorthand.group(1));
-            }
+        CopilotEvidenceSupport.ParsedTargets targets =
+                CopilotEvidenceSupport.parseTargets(prompt, explicitDeploymentId, explicitProjectId);
+
+        if (targets.projectId() != null) {
+            projectAccess.require(targets.projectId(), currentUser);
         }
 
-        Deployment targetDeployment = null;
-        if (targetDeploymentId != null) {
-            targetDeployment = deploymentRepository.findById(targetDeploymentId)
-                    .orElseThrow(() -> new com.opspilot.exception.ResourceNotFoundException("Deployment not found"));
-        } else if (prompt.isBlank() || prompt.toLowerCase(java.util.Locale.ROOT).contains("deploy")) {
-            targetDeployment = (ProjectAccess.isPrivileged(currentUser)
+        if (targets.incidentId() != null) {
+            return reviewIncident(prompt, currentUser, targets.incidentId(), targets.projectId());
+        }
+        if (targets.pipelineId() != null) {
+            return reviewPipeline(prompt, currentUser, targets.pipelineId(), targets.projectId());
+        }
+        if (targets.deploymentId() != null) {
+            return reviewDeployment(prompt, currentUser, targets.deploymentId(), targets.projectId());
+        }
+        if (targets.projectId() != null) {
+            return reviewProject(prompt, currentUser, targets.projectId());
+        }
+
+        if (CopilotEvidenceSupport.isUnscopedLiveQuery(prompt)) {
+            return new AiDiagnosisResponse(
+                    prompt,
+                    "Project or pipeline scope required",
+                    "No live evidence",
+                    "Specify a project # (e.g. `project #1`), incident #, deployment #, or pipeline # so OpsPilot can enforce project access and retrieve scoped telemetry.",
+                    "Include `project #<id>` or `pipeline #<id>` in your question.",
+                    null,
+                    null,
+                    List.of()
+            );
+        }
+
+        if (prompt.isBlank() || prompt.toLowerCase(Locale.ROOT).contains("deploy")) {
+            Deployment latest = (ProjectAccess.isPrivileged(currentUser)
                     ? deploymentRepository.findFirstByOrderByDeployedAtDesc()
                     : deploymentRepository.findFirstByProject_OwnerOrderByDeployedAtDesc(currentUser))
                     .orElse(null);
-        } else {
-            var reply = callSovereignAiChat(prompt);
-            return reply != null ? reply : new AiDiagnosisResponse(prompt, "No project selected", "No live evidence",
-                    "Include project #, incident # or deployment # followed by its ID to review operational data.",
-                    "",null,null,List.of());
-        }
-
-        if (targetDeployment == null || targetDeployment.getDeployedAt() == null) {
-            if (prompt != null && !prompt.isBlank()) {
+            if (latest != null && latest.getDeployedAt() != null) {
+                return diagnoseDeployment(prompt, latest, currentUser);
+            }
+            if (!prompt.isBlank()) {
                 AiDiagnosisResponse sovereignChat = callSovereignAiChat(prompt);
                 if (sovereignChat != null) {
                     return sovereignChat;
@@ -119,6 +141,52 @@ public class AiAssistantService {
             );
         }
 
+        AiDiagnosisResponse reply = callSovereignAiChat(prompt);
+        return reply != null ? reply : new AiDiagnosisResponse(
+                prompt,
+                "No project selected",
+                "No live evidence",
+                "Include project #, incident #, pipeline # or deployment # followed by its ID to review operational data.",
+                "",
+                null,
+                null,
+                List.of()
+        );
+    }
+
+    private AiDiagnosisResponse reviewDeployment(String prompt, User currentUser, long deploymentId, Long requestedProjectId) {
+        Deployment targetDeployment = deploymentRepository.findById(deploymentId)
+                .orElseThrow(() -> new ResourceNotFoundException("Deployment not found"));
+        Long actualProjectId = targetDeployment.getProject() != null ? targetDeployment.getProject().getId() : null;
+        if (actualProjectId == null) {
+            throw new ResourceNotFoundException("Deployment project not found");
+        }
+        Project project = projectAccess.require(actualProjectId, currentUser);
+        if (requestedProjectId != null && !Objects.equals(requestedProjectId, project.getId())) {
+            throw new IllegalArgumentException("Deployment #" + deploymentId + " does not belong to project #" + requestedProjectId);
+        }
+        if (targetDeployment.getDeployedAt() == null) {
+            AiDiagnosisResponse response = new AiDiagnosisResponse(
+                    prompt,
+                    "Deployment #" + deploymentId + " has no recorded deployment timestamp",
+                    "Project-scoped records",
+                    "Deployment #" + deploymentId + " (" + project.getProjectName() + ") is in status `" + targetDeployment.getStatus() + "`.",
+                    "Inspect the deployment detail page for status updates.",
+                    deploymentId,
+                    targetDeployment.getVersion(),
+                    List.of()
+            );
+            response.setProjectId(project.getId());
+            response.setLinks(List.of(
+                    new DeepLink("Deployment #" + deploymentId, "/deployments/" + deploymentId),
+                    new DeepLink("Project timeline", "/operations?project=" + project.getId())
+            ));
+            return response;
+        }
+        return diagnoseDeployment(prompt, targetDeployment, currentUser);
+    }
+
+    private AiDiagnosisResponse diagnoseDeployment(String prompt, Deployment targetDeployment, User currentUser) {
         Project project = projectAccess.require(targetDeployment.getProject().getId(), currentUser);
 
         LocalDateTime deployTime = targetDeployment.getDeployedAt();
@@ -128,25 +196,37 @@ public class AiAssistantService {
         List<LogEntity> errorLogs = logRepository.findProjectLogsBetween(
                 project.getId(), from, to, true, PageRequest.of(0, MAX_ERROR_LOGS));
 
+        List<DeepLink> links = List.of(
+                new DeepLink("Deployment #" + targetDeployment.getId(), "/deployments/" + targetDeployment.getId()),
+                new DeepLink("Project logs", "/projects/" + project.getId() + "/logs"),
+                new DeepLink("Project timeline", "/operations?project=" + project.getId())
+        );
+
         if (!errorLogs.isEmpty()) {
             AiDiagnosisResponse sovereignDiagnosis = callSovereignAiService(prompt, targetDeployment, project, errorLogs);
             if (sovereignDiagnosis != null) {
+                sovereignDiagnosis.setProjectId(project.getId());
+                sovereignDiagnosis.setLinks(links);
                 return sovereignDiagnosis;
             }
 
             LogEntity primaryError = errorLogs.get(0);
-            return new AiDiagnosisResponse(
+            AiDiagnosisResponse response = new AiDiagnosisResponse(
                     prompt,
-                    "Deployment #" + targetDeployment.getId() + " correlated with " + primaryError.getLogLevel() + ": " + primaryError.getMessage(),
+                    "Deployment #" + targetDeployment.getId() + " correlated with " + primaryError.getLogLevel() + ": "
+                            + CopilotEvidenceSupport.redactSecrets(primaryError.getMessage()),
                     "Rule-based: " + errorLogs.size() + (errorLogs.size() == MAX_ERROR_LOGS ? "+" : "")
                             + " error/warning log(s) within " + WINDOW_MINUTES + " min of the deployment",
                     "Deployment #" + targetDeployment.getId() + " (" + project.getProjectName() + " " + targetDeployment.getVersion() + ") ran at " + deployTime
                             + "; " + primaryError.getSourceService() + " logged " + primaryError.getLogLevel() + " within " + WINDOW_MINUTES + " minutes of it.",
-                    "1. Verify minikube pod resource limits.\n2. Review deployment environment variables.\n3. Rollback deployment to previous stable version if issue persists.",
+                    "1. Verify pod resource limits and recent configuration changes.\n2. Review deployment logs on Deployment #" + targetDeployment.getId() + ".\n3. Rollback deployment to previous stable version if issue persists.",
                     targetDeployment.getId(),
                     targetDeployment.getVersion(),
                     errorLogs
             );
+            response.setProjectId(project.getId());
+            response.setLinks(links);
+            return response;
         }
 
         List<LogEntity> correlatedLogs = logRepository.findProjectLogsBetween(
@@ -155,70 +235,445 @@ public class AiAssistantService {
         if (prompt != null && !prompt.isBlank()) {
             AiDiagnosisResponse sovereignChat = callSovereignAiService(prompt, targetDeployment, project, correlatedLogs);
             if (sovereignChat != null) {
+                sovereignChat.setProjectId(project.getId());
+                sovereignChat.setLinks(links);
                 return sovereignChat;
             }
         }
 
-        return new AiDiagnosisResponse(
+        String rootCause = correlatedLogs.isEmpty()
+                ? "No correlated logs found for deployment #" + targetDeployment.getId() + " (" + project.getProjectName() + ", status=" + targetDeployment.getStatus() + ")"
+                : "Deployment #" + targetDeployment.getId() + " (" + project.getProjectName() + ") recorded "
+                        + correlatedLogs.size() + " non-error log(s) with status [" + targetDeployment.getStatus() + "]";
+        String confidence = correlatedLogs.isEmpty()
+                ? "Rule-based: no correlated logs recorded within " + WINDOW_MINUTES + " min of the deployment"
+                : "Rule-based: no error or warning logs within " + WINDOW_MINUTES + " min of the deployment";
+        String summary = correlatedLogs.isEmpty()
+                ? "No logs were recorded for " + project.getProjectName() + " within " + WINDOW_MINUTES
+                        + " minutes of deployment #" + targetDeployment.getId() + " (" + targetDeployment.getVersion() + ") on " + targetDeployment.getEnvironment()
+                        + "; deployment health cannot be confirmed from logs alone."
+                : "Recorded " + correlatedLogs.size() + " log(s) with no error or warning entries for " + project.getProjectName() + " within " + WINDOW_MINUTES
+                        + " minutes of deployment #" + targetDeployment.getId() + " (" + targetDeployment.getVersion() + ") on " + targetDeployment.getEnvironment() + ".";
+        String remediation = correlatedLogs.isEmpty()
+                ? "Verify log ingestion, live metrics, and pod phases for " + project.getProjectName() + " before assessing deployment #" + targetDeployment.getId() + "."
+                : "No log errors detected in the deployment window. Check live metrics and pod phases separately if needed.";
+
+        AiDiagnosisResponse response = new AiDiagnosisResponse(
                 prompt,
-                "Deployment #" + targetDeployment.getId() + " (" + project.getProjectName() + ") operating normally with status [" + targetDeployment.getStatus() + "]",
-                "Rule-based: no error or warning logs within " + WINDOW_MINUTES + " min of the deployment",
-                "No error or warning logs were recorded for " + project.getProjectName() + " within " + WINDOW_MINUTES
-                        + " minutes of deployment #" + targetDeployment.getId() + " (" + targetDeployment.getVersion() + ") on " + targetDeployment.getEnvironment() + ".",
-                "No remediation required. Container metrics and pod status are healthy.",
+                rootCause,
+                confidence,
+                summary,
+                remediation,
                 targetDeployment.getId(),
                 targetDeployment.getVersion(),
                 correlatedLogs
         );
+        response.setProjectId(project.getId());
+        response.setLinks(links);
+        return response;
     }
 
-    private AiDiagnosisResponse reviewScope(String prompt, User user, long id, boolean incident) {
-        long projectId = incident ? db.queryForList(
-                "SELECT project_id FROM incidents WHERE id=? AND project_id IS NOT NULL", Long.class,id)
-                .stream().findFirst().orElseThrow(() ->
-                        new com.opspilot.exception.ResourceNotFoundException("Project incident not found")) : id;
-        projectAccess.require(projectId,user);
-        var facts = new ArrayList<String>();
-        if (incident) {
+    private AiDiagnosisResponse reviewIncident(String prompt, User user, long incidentId, Long requestedProjectId) {
+        if (db == null) {
+            throw new ResourceNotFoundException("Project incident not found");
+        }
+        List<Long> projectRows = db.query("SELECT project_id FROM incidents WHERE id=?",
+                (rs, n) -> {
+                    long val = rs.getLong(1);
+                    return rs.wasNull() ? null : val;
+                }, incidentId);
+        if (projectRows.isEmpty()) {
+            throw new ResourceNotFoundException("Project incident not found");
+        }
+        Long actualProjectId = projectRows.get(0);
+        requireProjectIdAccess(actualProjectId, user);
+        if (requestedProjectId != null && !Objects.equals(requestedProjectId, actualProjectId)) {
+            throw new IllegalArgumentException("Incident #" + incidentId + " does not belong to project #" + requestedProjectId);
+        }
+
+        List<String> facts = new ArrayList<>();
+        if (actualProjectId != null) {
             facts.addAll(db.query("SELECT severity,status FROM incidents WHERE project_id=? AND id=?",
-                    (rs,n) -> "Incident #" + id + " · " + rs.getString(1) + " · " + rs.getString(2), projectId,id));
+                    (rs, n) -> "Incident #" + incidentId + " · " + rs.getString(1) + " · " + rs.getString(2),
+                    actualProjectId, incidentId));
             facts.addAll(db.query("""
                     SELECT finding, evidence FROM incident_investigations
                     WHERE incident_id=? AND project_id=? ORDER BY id DESC LIMIT 1
-                    """, (rs,n) -> rs.getString(1) + "\n" + rs.getString(2),id,projectId));
-            if (facts.size() < 2) facts.add("No saved investigation yet.");
+                    """, (rs, n) -> CopilotEvidenceSupport.redactSecrets(rs.getString(1) + "\n" + rs.getString(2)),
+                    incidentId, actualProjectId));
         } else {
-            facts.add("Project #" + projectId);
-            facts.addAll(db.query("""
-                    SELECT id,status,deployed_at FROM deployments WHERE project_id=? AND source <> 'SIMULATED'
-                    ORDER BY deployed_at DESC LIMIT 3
-                    """,(rs,n) -> "Deployment #" + rs.getLong(1) + " · " + rs.getString(2) + " · " + rs.getTimestamp(3),projectId));
-            facts.addAll(db.query("""
-                    SELECT id,severity FROM incidents WHERE project_id=? AND status IN ('OPEN','INVESTIGATING')
-                    ORDER BY created_at DESC LIMIT 5
-                    """,(rs,n) -> "Active incident #" + rs.getLong(1) + " · " + rs.getString(2),projectId));
-            facts.add("Errors in the last 30 minutes · " + db.queryForObject("""
-                    SELECT COUNT(*) FROM logs l WHERE (l.project_id=? OR (l.project_id IS NULL AND EXISTS
-                        (SELECT 1 FROM deployments d WHERE d.id=l.deployment_id AND d.project_id=?)))
-                    AND timestamp BETWEEN ? AND ?
-                    AND UPPER(log_level) IN ('ERROR','FATAL','CRITICAL')
-                    """,Long.class,projectId,projectId,LocalDateTime.now().minusMinutes(30),LocalDateTime.now()));
-            facts.addAll(db.query("""
-                    SELECT status, COUNT(*) FROM resources WHERE project_id=? AND UPPER(resource_type)='POD' GROUP BY status
-                    """,(rs,n) -> "Recorded pods · " + rs.getString(1) + " · " + rs.getLong(2),projectId));
+            facts.addAll(db.query("SELECT severity,status FROM incidents WHERE id=? AND project_id IS NULL",
+                    (rs, n) -> "Incident #" + incidentId + " (cross-project) · " + rs.getString(1) + " · " + rs.getString(2),
+                    incidentId));
         }
-        String evidence = String.join("\n",facts);
-        var answer = callSovereignAiChat("Use these records as evidence only. Explain uncertainty. Do not execute actions.\n"
-                + evidence + "\nQuestion: " + prompt);
-        var response = new AiDiagnosisResponse(prompt,"Operational evidence","Project-scoped records",
-                evidence + (answer == null ? "" : "\n\n" + answer.getSummary()), "",null,null,List.of());
+        if (facts.size() < 2) {
+            facts.add("No saved investigation yet.");
+        }
+
+        String evidence = String.join("\n", facts);
+        String remediation = actualProjectId != null
+                ? "1. Inspect Incident #" + incidentId + " timeline and saved investigation.\n2. Review recent project logs and deployments around onset.\n3. Run recovery verification once mitigated."
+                : "1. Inspect Incident #" + incidentId + " details.\n2. Review linked pipeline or source logs.";
+        List<DeepLink> links = actualProjectId != null
+                ? List.of(
+                        new DeepLink("Incident #" + incidentId, "/incidents?incident=" + incidentId + "&project=" + actualProjectId),
+                        new DeepLink("Project timeline", "/operations?project=" + actualProjectId),
+                        new DeepLink("Project logs", "/projects/" + actualProjectId + "/logs"))
+                : List.of(new DeepLink("Incident #" + incidentId, "/incidents?incident=" + incidentId));
+
+        AiDiagnosisResponse response = enrichWithAiChat(
+                prompt,
+                "Incident #" + incidentId + " evidence",
+                evidence,
+                remediation
+        );
+        response.setProjectId(actualProjectId);
+        response.setIncidentId(incidentId);
+        response.setLinks(links);
+        return response;
+    }
+
+    private AiDiagnosisResponse reviewPipeline(String prompt, User user, long pipelineId, Long requestedProjectId) {
+        PipelineRunEntity run = loadPipelineRun(pipelineId);
+        Long actualProjectId = resolvePipelineProjectId(run);
+        requireProjectIdAccess(actualProjectId, user);
+        if (requestedProjectId != null && !Objects.equals(requestedProjectId, actualProjectId)) {
+            throw new IllegalArgumentException("Pipeline #" + pipelineId + " does not belong to project #" + requestedProjectId);
+        }
+
+        String workflow = run.getWorkflowName() != null && !run.getWorkflowName().isBlank()
+                ? run.getWorkflowName()
+                : (run.getEventType() != null ? run.getEventType() : "CI/CD Workflow");
+        String status = run.getStatus() != null ? run.getStatus() : "UNKNOWN";
+        String branch = run.getBranch() != null ? run.getBranch() : "unknown";
+        String sha = run.getCommitSha() != null && run.getCommitSha().length() >= 7
+                ? run.getCommitSha().substring(0, 7)
+                : (run.getCommitSha() != null ? run.getCommitSha() : "HEAD");
+
+        List<String> facts = new ArrayList<>();
+        facts.add("Pipeline #" + pipelineId + " · status=" + status + " · workflow=`" + CopilotEvidenceSupport.redactSecrets(workflow)
+                + "` · branch=`" + branch + "` · commit=`" + sha + "`"
+                + (run.getExitCode() != null ? " · exitCode=" + run.getExitCode() : ""));
+        facts.add(actualProjectId != null
+                ? "Scope: Project #" + actualProjectId
+                : "Scope: Cross-project standalone pipeline source");
+        if (run.getRepoUrl() != null && !run.getRepoUrl().isBlank()) {
+            facts.add("Repository: `" + CopilotEvidenceSupport.redactSecrets(run.getRepoUrl()) + "`");
+        }
+        if (run.getCommitMessage() != null && !run.getCommitMessage().isBlank()) {
+            facts.add("Commit message: " + CopilotEvidenceSupport.truncate(CopilotEvidenceSupport.redactSecrets(run.getCommitMessage()), 160));
+        }
+
+        List<String> failedJobs = CopilotEvidenceSupport.extractFailedJobs(run.getJobsSummaryJson());
+        facts.addAll(failedJobs);
+
+        if (run.getAiErrorCategory() != null && !run.getAiErrorCategory().isBlank()) {
+            facts.add("Saved AI category: `" + run.getAiErrorCategory() + "`");
+        }
+        if (run.getAiRootCause() != null && !run.getAiRootCause().isBlank()) {
+            facts.add("Saved root cause: " + CopilotEvidenceSupport.redactSecrets(run.getAiRootCause()));
+        }
+
+        List<String> errorLines = CopilotEvidenceSupport.extractPipelineErrorLines(run.getBuildLogs());
+        if (!errorLines.isEmpty()) {
+            facts.add("Key log lines:");
+            for (String line : errorLines) {
+                facts.add("- `" + line + "`");
+            }
+        } else {
+            facts.add(run.getBuildLogs() == null || run.getBuildLogs().isBlank()
+                    ? "Build logs: unavailable (no build logs recorded)."
+                    : "Build logs: no error lines matched.");
+        }
+
+        if (db != null && actualProjectId != null) {
+            facts.addAll(CopilotEvidenceSupport.queryQuietly(db, """
+                    SELECT id, severity, status FROM incidents
+                    WHERE project_id = ? AND pipeline_run_id = ? ORDER BY id DESC LIMIT 3
+                    """, new Object[]{actualProjectId, pipelineId},
+                    (rs, n) -> "Linked incident #" + rs.getLong(1) + " · " + rs.getString(2) + " · " + rs.getString(3)));
+        }
+
+        boolean failed = "FAILED".equalsIgnoreCase(status) || "FAILURE".equalsIgnoreCase(status) || "ERROR".equalsIgnoreCase(status);
+        String rootCause;
+        String remediation;
+        if (!failed) {
+            rootCause = "Pipeline #" + pipelineId + " (" + workflow + ") is in status " + status;
+            remediation = "1. Open Pipeline #" + pipelineId + " to inspect full job steps.\n2. No failure was recorded for this run.";
+        } else {
+            String category = CopilotEvidenceSupport.classifyPipelineFailure(run, errorLines);
+            rootCause = (run.getAiRootCause() != null && !run.getAiRootCause().isBlank())
+                    ? CopilotEvidenceSupport.redactSecrets(run.getAiRootCause())
+                    : "Pipeline #" + pipelineId + " (" + workflow + ") failed [" + category + "]";
+            remediation = (run.getAiRemediation() != null && !run.getAiRemediation().isBlank())
+                    ? CopilotEvidenceSupport.redactSecrets(run.getAiRemediation())
+                    : CopilotEvidenceSupport.pipelineRemediation(category, pipelineId);
+        }
+
+        List<DeepLink> links = new ArrayList<>();
+        links.add(new DeepLink("Pipeline #" + pipelineId, "/pipelines/" + pipelineId));
+        if (actualProjectId != null) {
+            links.add(new DeepLink("Project logs", "/projects/" + actualProjectId + "/logs"));
+            links.add(new DeepLink("Project timeline", "/operations?project=" + actualProjectId));
+        }
+
+        String evidence = String.join("\n", facts);
+        AiDiagnosisResponse response = enrichWithAiChat(prompt, rootCause, evidence, remediation);
+        response.setProjectId(actualProjectId);
+        response.setPipelineRunId(pipelineId);
+        response.setLinks(links);
+        return response;
+    }
+
+    private AiDiagnosisResponse reviewProject(String prompt, User user, long projectId) {
+        Project project = projectAccess.require(projectId, user);
+        CopilotEvidenceSupport.ProjectIntents intents = CopilotEvidenceSupport.ProjectIntents.detect(prompt);
+
+        List<String> facts = new ArrayList<>();
+        facts.add("Project #" + projectId + " (" + project.getProjectName() + ")");
+
+        if (intents.metrics() || intents.summary()) {
+            facts.addAll(CopilotEvidenceSupport.collectPrometheusEvidence(prometheusService, projectId));
+            if (intents.metrics() && db != null) {
+                facts.addAll(CopilotEvidenceSupport.queryQuietly(db, """
+                        SELECT event_type, severity, resource, message FROM alerts
+                        WHERE project_id = ? AND UPPER(status) NOT IN ('CLOSED', 'RESOLVED')
+                          AND UPPER(event_type) IN ('HIGH_CPU', 'HIGH_MEMORY')
+                        ORDER BY created_at DESC LIMIT 5
+                        """, new Object[]{projectId},
+                        (rs, n) -> "Active metric alert · " + rs.getString(1) + " · " + rs.getString(2)
+                                + (rs.getString(3) != null ? " · " + rs.getString(3) : "")));
+            }
+        }
+
+        if (intents.pods() || intents.summary()) {
+            facts.addAll(CopilotEvidenceSupport.collectPodEvidence(db, prometheusService, projectId));
+        } else if (intents.metrics()) {
+            facts.addAll(CopilotEvidenceSupport.collectRecordedPodEvidence(db, projectId));
+        }
+
+        if (intents.logs() || intents.summary()) {
+            appendProjectLogFacts(facts, projectId, intents.logs());
+        }
+
+        if (intents.pipelines()) {
+            appendProjectPipelineFacts(facts, projectId, 5);
+        } else if (intents.summary()) {
+            appendProjectOverviewFacts(facts, projectId);
+            appendProjectPipelineFacts(facts, projectId, 2);
+        }
+
+        String evidence = String.join("\n", facts);
+        String rootCause = resolveProjectRootCause(projectId, intents);
+        String remediation = resolveProjectRemediation(projectId, intents);
+        List<DeepLink> links = resolveProjectLinks(projectId, intents);
+
+        AiDiagnosisResponse response = enrichWithAiChat(prompt, rootCause, evidence, remediation);
         response.setProjectId(projectId);
-        if (incident) response.setIncidentId(id);
+        response.setLinks(links);
+        return response;
+    }
+
+    private void appendProjectLogFacts(List<String> facts, long projectId, boolean includeMessages) {
+        if (db == null) return;
+        LocalDateTime windowEnd = LocalDateTime.now();
+        LocalDateTime windowStart = windowEnd.minusMinutes(30);
+        facts.addAll(CopilotEvidenceSupport.queryQuietly(db, """
+                SELECT COUNT(*),
+                       SUM(CASE WHEN UPPER(log_level) IN ('ERROR','FATAL','CRITICAL') THEN 1 ELSE 0 END)
+                FROM logs l WHERE (l.project_id=? OR (l.project_id IS NULL AND EXISTS
+                    (SELECT 1 FROM deployments d WHERE d.id=l.deployment_id AND d.project_id=?)))
+                AND timestamp BETWEEN ? AND ?
+                """, new Object[]{projectId, projectId, windowStart, windowEnd}, (rs, n) -> {
+            long total = rs.getLong(1);
+            long errors = rs.getLong(2);
+            return total == 0
+                    ? "Logs in the last 30 minutes: unavailable (no logs recorded in window; health cannot be confirmed from logs)."
+                    : "Errors in the last 30 minutes · " + errors + " (across " + total + " recorded log(s))";
+        }));
+
+        if (includeMessages) {
+            facts.addAll(CopilotEvidenceSupport.queryQuietly(db, """
+                    SELECT l.log_level, l.source_service, l.message FROM logs l
+                    WHERE (l.project_id=? OR (l.project_id IS NULL AND EXISTS
+                        (SELECT 1 FROM deployments d WHERE d.id=l.deployment_id AND d.project_id=?)))
+                      AND UPPER(l.log_level) IN ('ERROR','FATAL','CRITICAL')
+                    ORDER BY l.timestamp DESC LIMIT 5
+                    """, new Object[]{projectId, projectId},
+                    (rs, n) -> "- [" + rs.getString(1) + "] " + rs.getString(2) + ": `"
+                            + CopilotEvidenceSupport.truncate(CopilotEvidenceSupport.redactSecrets(rs.getString(3)), 180) + "`"));
+        }
+    }
+
+    private void appendProjectOverviewFacts(List<String> facts, long projectId) {
+        if (db == null) return;
+        facts.addAll(db.query("""
+                SELECT id,status,deployed_at FROM deployments WHERE project_id=? AND source <> 'SIMULATED'
+                ORDER BY deployed_at DESC LIMIT 3
+                """, (rs, n) -> "Deployment #" + rs.getLong(1) + " · " + rs.getString(2) + " · " + rs.getTimestamp(3), projectId));
+        facts.addAll(db.query("""
+                SELECT id,severity FROM incidents WHERE project_id=? AND status IN ('OPEN','INVESTIGATING')
+                ORDER BY created_at DESC LIMIT 5
+                """, (rs, n) -> "Active incident #" + rs.getLong(1) + " · " + rs.getString(2), projectId));
+    }
+
+    private void appendProjectPipelineFacts(List<String> facts, long projectId, int limit) {
+        if (db == null) return;
+        facts.addAll(CopilotEvidenceSupport.queryQuietly(db, """
+                SELECT run_id, workflow_name, event_type, branch, status, exit_code
+                FROM pipeline_runs WHERE project_id = ? ORDER BY created_at DESC LIMIT ?
+                """, new Object[]{projectId, limit}, (rs, n) -> {
+            String wf = rs.getString(2);
+            if (wf == null || wf.isBlank()) wf = rs.getString(3);
+            int exitCode = rs.getInt(6);
+            boolean hasExit = !rs.wasNull();
+            return "Pipeline #" + rs.getLong(1) + " · " + rs.getString(5)
+                    + " · " + CopilotEvidenceSupport.redactSecrets(wf)
+                    + " (" + rs.getString(4) + ")"
+                    + (hasExit ? " · exitCode=" + exitCode : "");
+        }));
+    }
+
+    private static String resolveProjectRootCause(long projectId, CopilotEvidenceSupport.ProjectIntents intents) {
+        if (intents.metrics() && !intents.pods()) return "Project #" + projectId + " CPU and memory telemetry";
+        if (intents.pods() && !intents.metrics()) return "Project #" + projectId + " Kubernetes pod phases";
+        if (intents.logs() && !intents.metrics() && !intents.pods()) return "Project #" + projectId + " error logs";
+        if (intents.pipelines() && !intents.metrics() && !intents.pods()) return "Project #" + projectId + " pipeline status";
+        return "Project #" + projectId + " operational evidence";
+    }
+
+    private static String resolveProjectRemediation(long projectId, CopilotEvidenceSupport.ProjectIntents intents) {
+        if (intents.pods()) {
+            return "1. Inspect pods in Failed/Pending/Unknown phase or recorded unhealthy pods for Project #" + projectId + ".\n2. Check container logs, readiness probes, and recent deployment changes.";
+        }
+        if (intents.metrics()) {
+            return "1. Compare live CPU/memory readings against container limits and recent releases.\n2. Inspect active alerts on the Project #" + projectId + " timeline.";
+        }
+        if (intents.logs()) {
+            return "1. Filter recent ERROR/FATAL entries in Project #" + projectId + " live logs.\n2. Correlate spikes with the latest deployment or incident.";
+        }
+        return "1. Review Project #" + projectId + " timeline for correlated deployments, alerts, and incidents.\n2. Open Project #" + projectId + " logs for detailed stack traces.";
+    }
+
+    private static List<DeepLink> resolveProjectLinks(long projectId, CopilotEvidenceSupport.ProjectIntents intents) {
+        List<DeepLink> links = new ArrayList<>();
+        if (intents.pods()) {
+            links.add(new DeepLink("Kubernetes pods", "/kubernetes"));
+            links.add(new DeepLink("Live pod logs", "/kubernetes/logs"));
+        }
+        if (intents.metrics()) {
+            links.add(new DeepLink("Live monitoring", "/monitoring"));
+        }
+        if (intents.logs()) {
+            links.add(new DeepLink("Project logs", "/projects/" + projectId + "/logs"));
+        }
+        if (intents.pipelines()) {
+            links.add(new DeepLink("Pipelines", "/pipelines"));
+        }
+        links.add(new DeepLink("Project timeline", "/operations?project=" + projectId));
+        if (!intents.logs()) {
+            links.add(new DeepLink("Project logs", "/projects/" + projectId + "/logs"));
+        }
+        links.add(new DeepLink("Project overview", "/projects/" + projectId));
+        return links;
+    }
+
+    private AiDiagnosisResponse enrichWithAiChat(String prompt, String rootCause, String evidence, String deterministicRemediation) {
+        AiDiagnosisResponse answer = callSovereignAiChat(
+                "Use these records as evidence only. Explain uncertainty. Do not invent missing metrics or execute actions.\n"
+                        + evidence + "\nQuestion: " + prompt);
+        String summary = evidence + (answer == null || answer.getSummary() == null || answer.getSummary().isBlank()
+                ? ""
+                : "\n\n" + answer.getSummary());
+        String confidence = answer == null
+                ? "Deterministic platform evidence (AI service unavailable)"
+                : "Project-scoped records";
+        AiDiagnosisResponse response = new AiDiagnosisResponse(
+                prompt,
+                rootCause,
+                confidence,
+                summary,
+                deterministicRemediation,
+                null,
+                null,
+                List.of()
+        );
         if (answer != null) {
             response.setEngineModel(answer.getEngineModel());
             response.setInferenceLatencyMs(answer.getInferenceLatencyMs());
         }
         return response;
+    }
+
+    private PipelineRunEntity loadPipelineRun(long pipelineId) {
+        if (pipelineRunRepository != null) {
+            return pipelineRunRepository.findById(pipelineId)
+                    .orElseThrow(() -> new ResourceNotFoundException("Pipeline run not found with id: " + pipelineId));
+        }
+        if (db == null) {
+            throw new ResourceNotFoundException("Pipeline run not found with id: " + pipelineId);
+        }
+        List<PipelineRunEntity> rows = db.query("""
+                SELECT run_id, project_id, event_type, branch, commit_sha, commit_message, author, status,
+                       exit_code, build_logs, duration_ms, repo_url, workflow_name, html_url,
+                       jobs_summary_json, ai_error_category, ai_root_cause, ai_remediation, created_at
+                FROM pipeline_runs WHERE run_id = ?
+                """, (rs, n) -> {
+            PipelineRunEntity entity = new PipelineRunEntity();
+            entity.setRunId(rs.getLong("run_id"));
+            long pid = rs.getLong("project_id");
+            if (!rs.wasNull()) {
+                Project p = new Project();
+                p.setId(pid);
+                entity.setProject(p);
+            }
+            entity.setEventType(rs.getString("event_type"));
+            entity.setBranch(rs.getString("branch"));
+            entity.setCommitSha(rs.getString("commit_sha"));
+            entity.setCommitMessage(rs.getString("commit_message"));
+            entity.setAuthor(rs.getString("author"));
+            entity.setStatus(rs.getString("status"));
+            int exitCode = rs.getInt("exit_code");
+            entity.setExitCode(rs.wasNull() ? null : exitCode);
+            entity.setBuildLogs(rs.getString("build_logs"));
+            long duration = rs.getLong("duration_ms");
+            entity.setDurationMs(rs.wasNull() ? null : duration);
+            entity.setRepoUrl(rs.getString("repo_url"));
+            entity.setWorkflowName(rs.getString("workflow_name"));
+            entity.setHtmlUrl(rs.getString("html_url"));
+            entity.setJobsSummaryJson(rs.getString("jobs_summary_json"));
+            entity.setAiErrorCategory(rs.getString("ai_error_category"));
+            entity.setAiRootCause(rs.getString("ai_root_cause"));
+            entity.setAiRemediation(rs.getString("ai_remediation"));
+            Timestamp created = rs.getTimestamp("created_at");
+            if (created != null) entity.setCreatedAt(created.toLocalDateTime());
+            return entity;
+        }, pipelineId);
+        if (rows.isEmpty()) {
+            throw new ResourceNotFoundException("Pipeline run not found with id: " + pipelineId);
+        }
+        return rows.get(0);
+    }
+
+    private static Long resolvePipelineProjectId(PipelineRunEntity run) {
+        if (run.getProject() != null && run.getProject().getId() != null) {
+            return run.getProject().getId();
+        }
+        if (run.getSource() != null && run.getSource().getProjectId() != null) {
+            return run.getSource().getProjectId();
+        }
+        return null;
+    }
+
+    private void requireProjectIdAccess(Long projectId, User user) {
+        if (user == null) {
+            throw new ForbiddenException("Authentication is required");
+        }
+        if (projectId != null) {
+            projectAccess.require(projectId, user);
+        } else if (!ProjectAccess.isPrivileged(user)) {
+            throw new ForbiddenException("You do not have permission to access this cross-project resource");
+        }
     }
 
     private AiDiagnosisResponse callSovereignAiChat(String prompt) {
@@ -274,7 +729,7 @@ public class AiAssistantService {
                 item.put("logId", log.getLogId());
                 item.put("sourceService", log.getSourceService());
                 item.put("logLevel", log.getLogLevel());
-                item.put("message", log.getMessage());
+                item.put("message", CopilotEvidenceSupport.redactSecrets(log.getMessage()));
                 item.put("timestamp", log.getTimestamp() != null ? log.getTimestamp().toString() : null);
                 logList.add(item);
             }
@@ -320,31 +775,18 @@ public class AiAssistantService {
     }
 
     public Map<String, Object> chat(String prompt, Long deploymentId, User currentUser) {
-        String url = (aiServiceUrl != null ? aiServiceUrl : "http://localhost:8086") + "/api/v1/ai/chat";
-        try {
-            Map<String, Object> payload = new HashMap<>();
-            payload.put("prompt", prompt != null ? prompt : "");
-            if (deploymentId != null) {
-                payload.put("deploymentId", deploymentId);
-            }
-            String requestBody = objectMapper.writeValueAsString(payload);
-            HttpRequest req = HttpRequest.newBuilder()
-                    .uri(URI.create(url))
-                    .header("Content-Type", "application/json")
-                    .timeout(Duration.ofSeconds(4))
-                    .POST(HttpRequest.BodyPublishers.ofString(requestBody))
-                    .build();
-
-            HttpResponse<String> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
-            if (resp.statusCode() == 200) {
-                return objectMapper.readValue(resp.body(), Map.class);
-            }
-        } catch (Exception ignored) {}
-
+        AiDiagnosisResponse diagnosis = diagnose(new AiQueryRequest(prompt, deploymentId), currentUser);
+        String reply = diagnosis.getSummary() != null && !diagnosis.getSummary().isBlank()
+                ? diagnosis.getSummary()
+                : (diagnosis.getRootCause() != null ? diagnosis.getRootCause() : "");
+        String model = diagnosis.getEngineModel() != null && !diagnosis.getEngineModel().isBlank()
+                ? diagnosis.getEngineModel()
+                : "OpsPilot-RuleBased-Fallback";
+        int inferenceTimeMs = diagnosis.getInferenceLatencyMs() != null ? diagnosis.getInferenceLatencyMs() : 0;
         return Map.of(
-                "reply", "OpsPilot AIOps sovereign assistant is analyzing current telemetry. Execute `kubectl get pods -A` or review the latest deployment log stream.",
-                "model", "OpsPilot-RuleFallback-v1",
-                "inferenceTimeMs", 2
+                "reply", reply,
+                "model", model,
+                "inferenceTimeMs", inferenceTimeMs
         );
     }
 

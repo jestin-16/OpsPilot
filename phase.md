@@ -90,10 +90,10 @@ To avoid fragmented error views across different screens, OpsPilot Phase 2 separ
 ### Progress Overview
 
 - [x] **Step 1 — Git, GitHub Actions Logs, Commit & Pull Request Logs + Cross-Tool AI Notifications** *(Completed 2026-12-09)*
-- [ ] **Step 2 — Intelligent Incident Analysis & Unified Operational Insights** *(Modules 1 & 3 — In progress)*
+- [x] **Step 2 — Intelligent Incident Analysis & Unified Operational Insights** *(Modules 1 & 3, verified 2026-12-16)*
 - [ ] **Step 3 — Deployment Intelligence & Pre-Deploy Risk Recommendations** *(Module 2)*
 - [ ] **Step 4 — Anomaly Detection & Predictive Monitoring** *(Module 4)*
-- [ ] **Step 5 — Grounded AI Operations Assistant with RBAC** *(Module 5)*
+- [x] **Step 5 — Grounded AI Operations Assistant with RBAC** *(Module 5 — implemented)*
 - [ ] **Step 6 — Intelligent Alert Correlation & Noise Reduction** *(Module 6)*
 - [ ] **Step 7 — Guided Remediation & Runbook Assistant (Human-Approved Rescue)** *(Module 7)*
 - [ ] **Step 8 — Infrastructure Capacity & Cost Optimization** *(Module 8)*
@@ -101,16 +101,16 @@ To avoid fragmented error views across different screens, OpsPilot Phase 2 separ
 
 ---
 
-### Implementation checkpoint · 12 December 2026
+### Implementation checkpoint · 16 December 2026
 
 Steps 2–9 now have application changes. An unchecked step still needs the work or validation listed below.
 
 | Step | Available now | Remaining work |
 |---|---|---|
-| 2 | Open linked incidents in the inbox, page through project history, inspect automatic reports and request a fresh investigation. | Verify end to end with PostgreSQL, Prometheus and real alert producers. Older notices without incident IDs retain project navigation. |
-| 3 | Live Operations and the project deployment dialog share an authorized risk endpoint. | Calibrate the score against outcomes. Service-level attribution needs a service identifier on deployment records. |
-| 4 | Prometheus scans compare CPU, memory, network egress, HTTP 5xx rates and latency with the prior baseline. New anomalies create a local incident and a linked Metrics notification. | Validate thresholds with production traces. Additional findings are suppressed while the project's anomaly incident stays active. |
-| 5 | Copilot checks project access for explicit project and incident questions, retrieves operational evidence and links back to the matching records. | Broader natural language routing, direct live pod and metric queries, and pipeline-specific evidence. |
+| 2 | Open linked incidents in the inbox, page through project history, inspect automatic reports and request a fresh investigation. | Verified on disposable PostgreSQL and Prometheus with a scheduled memory alert. Older notices without incident IDs retain project navigation. |
+| 3 | Live Operations and the project deployment dialog share an authorized risk endpoint. Deployments accept an optional validated service name, and project deployment risk filters release history by exact service without inferring legacy releases. Users can explicitly save pre-deploy risk checks (`POST /api/v1/projects/{projectId}/deployments/risk/checks`) that link once to the next matching completed manual deployment and surface scoped observed failure counts by saved risk level. | Calibrate weights against production outcomes once sufficient linked real outcomes accumulate. |
+| 4 | Prometheus scans compare CPU, memory, network egress, HTTP 5xx rates and latency against distinct minute-aligned baseline observations. Active project anomaly incidents (`OPEN`, `INVESTIGATING`, `MITIGATED`) persist stable signal+condition state via Flyway [V30](backend/shared-lib/src/main/resources/db/migration/V30__incident_anomaly_signals.sql), append bounded evidence and emit one enriched Metrics notification when new signals or escalations appear while deduplicating repeats and suppressing downgrades across restarts. | Validate and calibrate thresholds with production traces. |
+| 5 | Enforces project RBAC on `/query` and `/chat` before telemetry or AI calls; handles scoped queries across deployments, incidents, logs, pipeline failure evidence, and project-labelled Prometheus CPU/memory and `kube_pod_status_phase` pod phases (plus DB pod records, secret redaction, deterministic fallbacks, and clickable deep links). | Validate project labels and pod phase coverage in the target cluster. |
 | 6 | The inbox groups messages by exact project and incident ID. Live Operations groups open alerts by project, resource, event type and 15-minute window, then sorts by severity and count. | Cross-tool inference, environment identifiers, configurable blast radius and persistent recurrence statistics. |
 | 7 | Read-only runbook guidance and explicitly approved recovery checks with saved evidence and actor audit records. | Approval and execution for changes to Docker, Kubernetes and deployment pipelines remain unimplemented. |
 | 8 | Seven-day CPU and memory medians and 95th percentiles with sizing guidance for selected monitoring sources. | AWS billing ingestion and cost estimates. |
@@ -119,16 +119,16 @@ Steps 2–9 now have application changes. An unchecked step still needs the work
 #### Using the new features
 
 - In **Live Operations**, choose a project and select **Browse project history**. The server returns 50 rows at a time, ordered by timestamp, event type and record ID. Each page uses the initial upper time bound. The live snapshot remains separate.
-- Open **Projects → Deployments** to check risk before recording a release. The form records outcomes and does not run a deployment.
+- Open **Projects → Deployments** to check risk before recording a release, and optionally click **Save pre-deploy check** to snapshot the risk level for the current version, environment and optional service. The form records outcomes and does not run a deployment.
 - In **Notification Center**, open **Metrics** or follow an incident link. Toggle **Grouped by incident** to see individual notices. In **Incident Management**, expand **Verify recovery** to compare the last two five-minute log windows. Each run requires explicit approval and logs the actor, counts and finding. Missing logs produce an inconclusive result.
-- In Copilot, try “Review incident #12” or “Summarize project #3” with an ID you can access. The server retrieves the latest saved evidence for an incident. For a project it retrieves recent releases, active incidents, recent error counts and recorded pod states.
+- In Copilot, ask natural questions such as “How is CPU and memory for project #1?”, “Which pods are unhealthy in project #1?”, “Why did pipeline #7 fail?”, “Review incident #12”, or “Summarize project #3” for targets you can access. The server authorizes the target project first, retrieves strictly `project="<id>"` Prometheus CPU/memory and pod-phase evidence alongside project-only DB pod, pipeline, incident, deployment, and log records with secret redaction, falls back deterministically when `ai-service` is unavailable, and returns clickable deep links to the matching views.
 - In **Live Operations → Capacity and reliability**, select a registered Docker monitoring source. Save a target between 0 and 100 percent, exclusive. The server matches the exact project, environment and source labels. Identically named sources in the same environment share metric series. The selected source ID owns its target.
 
 #### Calculation and data limits
 
-The release score adds up to 50 points for the historical failure fraction, 60 for any high or critical project alert (otherwise 25 for any open alert), 35 for resources outside recognized healthy states and 30 for CPU, memory or network egress at 90% or above. The score caps at 100. Medium starts at 25 and high at 60. Insufficient release history, missing resources or incomplete metrics prevent a low rating. Environment filters use exact label values. Alert scope is project-wide.
+The release score adds up to 50 points for the historical failure fraction, 60 for any high or critical project alert (otherwise 25 for any open alert), 35 for resources outside recognized healthy states and 30 for CPU, memory or network egress at 90% or above. The score caps at 100. Medium starts at 25 and high at 60. Insufficient release history, missing resources or incomplete metrics prevent a low rating. Environment filters use exact label values. Alert scope is project-wide. Pre-deploy risk calibration (Flyway [V29](backend/shared-lib/src/main/resources/db/migration/V29__deployment_risk_checks.sql)) links only the latest prior unconsumed check once per completed manual deployment and excludes unmatched, pending, simulated and historical un-checked releases; scores remain heuristics rather than failure probabilities while sample sizes stay small.
 
-With Prometheus enabled, the core worker checks project-labelled series once a minute. It requires at least 40 earlier observations and five recent one-minute observations. The detector checks deviations above three standard deviations with a minimum change, sustained load and a simple ten-minute linear projection for rising resource usage. Treat these results as leads. No infrastructure changes are triggered.
+With Prometheus enabled, the core worker checks project-labelled series once a minute. It requires at least 40 distinct minute-aligned earlier observations and five distinct minute-aligned recent one-minute observations (rejecting gaps and deduplicating repeated timestamps). The detector checks deviations above three standard deviations with a minimum change, sustained load and a simple ten-minute linear projection for rising resource usage. Stable signal+condition identities are stored per active incident in `incident_anomaly_signals` so repeats and downgrades do not emit duplicate writes or notifications, while fresh reports reopen after resolution. Treat these results as leads. No infrastructure changes are triggered.
 
 Capacity guidance requires at least 135 valid hourly samples out of 168. The HTTP objective weights non-5xx results by request volume. Each window needs at least 80% hourly coverage, identifiable response statuses and nonzero request volume. A burn rate over 1× means the observed error fraction exceeds the permitted fraction.
 
@@ -178,18 +178,29 @@ Probe budget burn divides the fraction of missed probes by the permitted failure
 
 - [V25](backend/shared-lib/src/main/resources/db/migration/V25__incident_links_and_queue.sql) stores incident references on notifications and flags new incidents for investigation. The core worker polls every 15 seconds. Claiming a project incident and saving its first automatic report share a transaction. Existing incidents are not backfilled.
 - [V26](backend/shared-lib/src/main/resources/db/migration/V26__source_reliability_target.sql) adds the optional success target to Docker monitoring sources.
+- [V27](backend/shared-lib/src/main/resources/db/migration/V27__alert_correlation.sql) queues newly generated monitoring alerts for core to link to incidents. Old alerts stay unchanged. Core claims up to 20 pending alerts per poll, skips locked rows and retries failed deliveries after fresh work. The claim, incident link and in-app delivery share a transaction. The queue only uses the in-app channel of matching policies. A notice for one incident no longer suppresses another incident under the same policy.
 - The project routes under `/api/v1/projects/{projectId}` include `GET /timeline`, `GET /deployments/risk`, `GET /reliability` and `GET` or `PUT /reliability/{sourceId}`. Recovery verification uses `POST /api/v1/incidents/{id}/verify-recovery` with explicit approval.
 
 **Verification**
 
-The frontend production build and 198 frontend tests passed. The shared library, core and observability services passed 481 tests including migrations on H2, project isolation, evidence filtering and history retention. Another 31 connector tests required local sockets unavailable in the test environment. Production PostgreSQL migration and live telemetry remain unverified.
+On 16 December 2026 the production frontend build, 205 frontend tests and 515 tests across the shared library, core and observability services passed.
 
-**Next acceptance checks**
+Run the [acceptance check](verification/scripts/phase2_investigations.py) from the repository root with Python 3, Java 17 and a local Docker daemon.
+
+```sh
+python3 verification/scripts/phase2_investigations.py
+```
+
+The check builds both services with the Maven wrapper and starts disposable PostgreSQL 15 and Prometheus instances on loopback ports. It applies V1–V27 to an empty database, registers two developers and loads [synthetic telemetry](verification/scripts/phase2-telemetry.sql). The scheduled memory rule and the anomaly detector produce separate incidents. The check verifies scoped evidence, denial of cross-user access, report history, notification links, timeline filters and deployment risk. It forces a failed inbox write and verifies rollback and automatic retry. It removes the containers and stops both services on exit.
+
+The test uses a memory threshold of 900 bytes with synthetic readings of 200 and 950 bytes. It leaves existing databases untouched. Before production rollout, check the configured global rules. V10 seeds a threshold of 1 for both CPU (percent of a core) and memory (bytes), which can trigger on normal usage. Production threshold calibration, live Loki ingestion and external delivery are outside this check.
+
+**Acceptance checks**
 
 - [x] Add authorized historical metric queries and distinguish missing samples from zero usage.
 - [x] Trigger one investigation per new project incident, with idempotent retries and a manual refresh option.
 - [x] Connect notifications to exact incident IDs and paginate the timeline beyond the recent snapshot.
-- [ ] Verify the migration and investigation workflow on a disposable PostgreSQL stack with representative telemetry.
+- [x] Verify the migration and investigation workflow on a disposable PostgreSQL stack with representative telemetry.
 
 ---
 

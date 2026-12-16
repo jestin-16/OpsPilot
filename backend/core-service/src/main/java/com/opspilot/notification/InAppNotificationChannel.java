@@ -36,6 +36,13 @@ public class InAppNotificationChannel implements NotificationChannel {
         String projectName = null;
         String resourceName = null;
         if (context instanceof Alert alert) {
+            if (alert.getIncidentId() != null && notificationRepository.existsByIncidentIdAndTypeAndCreatedAtAfter(
+                    alert.getIncidentId(), "SYSTEM_ALERT", java.time.LocalDateTime.now().minusMinutes(Math.max(1, policy.getCooldown())))) {
+                return true;
+            }
+            if ("HIGH_MEMORY".equals(alert.getEventType()) || "HIGH_CPU".equals(alert.getEventType())) {
+                notification.setSourceType("PROMETHEUS");
+            }
             notification.setProjectId(alert.getProjectId());
             notification.setIncidentId(alert.getIncidentId());
             resourceName = alert.getResource();
@@ -43,6 +50,12 @@ public class InAppNotificationChannel implements NotificationChannel {
                     ? alert.getEventType().replace('_', ' ') + (alert.getResource() != null ? " · " + alert.getResource() : "")
                     : null);
         } else if (context instanceof Incident incident) {
+            // IncidentService may already have saved the enriched owner notification.
+            if (incident.getId() != null && incident.getProject() != null &&
+                    notificationRepository.existsByIncidentIdAndTypeAndUser(
+                            incident.getId(), "INCIDENT_OPENED", incident.getProject().getOwner())) {
+                return true;
+            }
             notification.setType("INCIDENT_OPENED");
             notification.setIncidentId(incident.getId());
             notification.setTitle(incident.getTitle());

@@ -2,6 +2,7 @@ package com.opspilot.controller;
 
 import com.opspilot.dto.DeploymentRequest;
 import com.opspilot.dto.DeploymentResponse;
+import com.opspilot.dto.RiskCheckRequest;
 import com.opspilot.entity.User;
 import com.opspilot.service.DeploymentService;
 import com.opspilot.service.DeploymentRiskService;
@@ -26,8 +27,19 @@ public class DeploymentController {
 
     @GetMapping("/risk")
     public DeploymentRiskService.Assessment assess(@PathVariable Long projectId,
-            @RequestParam(defaultValue = "") String environment, @AuthenticationPrincipal User user) {
-        return risk.assess(projectId, environment, user);
+            @RequestParam(defaultValue = "") String environment,
+            @RequestParam(defaultValue = "") String service,
+            @AuthenticationPrincipal User user) {
+        return risk.assess(projectId, environment, service, user);
+    }
+
+    @PostMapping("/risk/checks")
+    public ResponseEntity<DeploymentRiskService.SavedCheck> saveRiskCheck(
+            @PathVariable Long projectId,
+            @Valid @RequestBody RiskCheckRequest request,
+            @AuthenticationPrincipal User user) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(risk.saveCheck(projectId, request.getVersion(), request.getEnvironment(), request.getService(), user));
     }
 
     @PostMapping

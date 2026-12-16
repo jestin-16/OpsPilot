@@ -38,7 +38,7 @@ interface ToolMeta {
 }
 
 function classifyTool(n: NotificationItem): ToolMeta {
-  if (n.type === 'METRIC_ANOMALY') {
+  if (n.type === 'METRIC_ANOMALY' || n.sourceType === 'PROMETHEUS') {
     return {
       tab: 'metrics',
       label: 'Prometheus',

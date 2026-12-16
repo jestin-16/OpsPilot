@@ -41,7 +41,7 @@ public class NotificationDispatcher implements EventSubscriber {
     public void onEvent(EventEnvelope event) {
         if (event == null || event.getEventType() == null) return;
         if ("ALERT_TRIGGERED".equals(event.getEventType().name()) && event.getPayload() instanceof Alert) {
-            processAlert((Alert) event.getPayload());
+            processAlert((Alert) event.getPayload(), false);
         } else if (event.getPayload() instanceof Incident incident) {
             processIncident(incident);
         }
@@ -53,16 +53,22 @@ public class NotificationDispatcher implements EventSubscriber {
         for (NotificationPolicy policy : policies) {
             if (policy.getProjectId() == null || policy.getProjectId().equals(incident.getProject().getId())) {
                 dispatchToChannels(policy, "incident-" + incident.getId(),
-                        "🚨 Incident #" + incident.getId() + " [" + incident.getSeverity() + "]: " + incident.getTitle(), incident);
+                        "🚨 Incident #" + incident.getId() + " [" + incident.getSeverity() + "]: " + incident.getTitle(), incident, false);
             }
         }
     }
 
-    private void processAlert(Alert alert) {
+    // Queued telemetry is for the local inbox. Do not send external messages
+    // from a retriable database transaction.
+    public void processInboxAlert(Alert alert) {
+        processAlert(alert, true);
+    }
+
+    private void processAlert(Alert alert, boolean inboxOnly) {
         List<NotificationPolicy> policies = policyRepository.findByEnabledTrue();
         for (NotificationPolicy policy : policies) {
             if (matches(policy, alert)) {
-                dispatchToChannels(policy, "alert-" + alert.getId(), alert.getMessage(), alert);
+                dispatchToChannels(policy, "alert-" + alert.getId(), alert.getMessage(), alert, inboxOnly);
             }
         }
     }
@@ -73,7 +79,7 @@ public class NotificationDispatcher implements EventSubscriber {
         return true;
     }
 
-    private void dispatchToChannels(NotificationPolicy policy, String eventId, String message, Object context) {
+    private void dispatchToChannels(NotificationPolicy policy, String eventId, String message, Object context, boolean inboxOnly) {
         if (policy.getSelectedChannels() == null) return;
         
         String[] selectedChannels = policy.getSelectedChannels().split(",");
@@ -85,14 +91,16 @@ public class NotificationDispatcher implements EventSubscriber {
                 continue;
             }
             
-            // Deduplication and cooldown check
-            List<NotificationDelivery> recentDeliveries = deliveryRepository.findByPolicyIdAndChannelAndLastAttemptAtAfter(
-                    policy.getId(), 
-                    channelType.name(), 
-                    LocalDateTime.now().minusMinutes(policy.getCooldown() > 0 ? policy.getCooldown() : 1)
-            );
-            
-            if (!recentDeliveries.isEmpty() || deliveryRepository.existsByEventIdAndPolicyIdAndChannel(eventId, policy.getId(), channelType.name())) {
+            if (inboxOnly && channelType != ChannelType.IN_APP) continue;
+
+            // A different incident under the same global policy must not suppress this inbox entry.
+            boolean linkedInbox = channelType == ChannelType.IN_APP &&
+                    (context instanceof Incident || context instanceof Alert alert && alert.getIncidentId() != null);
+            boolean coolingDown = !linkedInbox &&
+                    !deliveryRepository.findByPolicyIdAndChannelAndLastAttemptAtAfter(
+                            policy.getId(), channelType.name(),
+                            LocalDateTime.now().minusMinutes(Math.max(1, policy.getCooldown()))).isEmpty();
+            if (coolingDown || deliveryRepository.existsByEventIdAndPolicyIdAndChannel(eventId, policy.getId(), channelType.name())) {
                 log.debug("Skipping notification delivery for event {} on channel {} due to deduplication/cooldown", eventId, channelType);
                 continue;
             }
@@ -107,6 +115,10 @@ public class NotificationDispatcher implements EventSubscriber {
             deliveryRepository.save(delivery);
             
             attemptDelivery(delivery, policy, context);
+            if (inboxOnly && !"DELIVERED".equals(delivery.getStatus())) {
+                // Retry with the original scoped alert instead of losing its context.
+                throw new IllegalStateException("Queued alert inbox delivery failed");
+            }
         }
     }
 

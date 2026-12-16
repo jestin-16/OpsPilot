@@ -82,18 +82,23 @@ public class AlertEvaluator implements EventSubscriber {
             }
             
             if (history.size() >= rule.getThreshold()) {
-                triggerAlert(rule, event);
+                triggerAlert(rule, event.getProjectId(), event.getSource());
                 // Clear history after triggering to avoid continuous triggering for every new event
                 history.clear();
             }
         }
     }
 
-    private void triggerAlert(AlertRule rule, EventEnvelope event) {
-        triggerAlert(rule, event.getProjectId(), event.getSource());
+    public void triggerAlert(AlertRule rule, Long projectId, String resource) {
+        recordAlert(rule, projectId, resource, false);
     }
 
-    public void triggerAlert(AlertRule rule, Long projectId, String resource) {
+    // Observability runs in a different JVM from the incident and notification listeners.
+    public void queueAlert(AlertRule rule, Long projectId, String resource) {
+        recordAlert(rule, projectId, resource, true);
+    }
+
+    private void recordAlert(AlertRule rule, Long projectId, String resource, boolean queueForCore) {
         // Deduplication & Cooldown: Same project + same resource + same alert type
         List<Alert> activeAlerts = alertRepository.findMatchingAlerts(
                 projectId, 
@@ -134,10 +139,13 @@ public class AlertEvaluator implements EventSubscriber {
         alert.setCreatedAt(LocalDateTime.now());
         alert.setMessage(String.format("Alert triggered for rule '%s' on resource '%s'", rule.getEventType(), resource));
         
+        alert.setCorrelationPending(queueForCore);
         alertRepository.save(alert);
         log.info("Triggered Alert: {}", alert.getMessage());
         
-        // Publish ALERT_TRIGGERED event for Incident Correlation
+        if (queueForCore) return;
+
+        // Existing in-process producers keep their immediate event delivery.
         EventEnvelope alertEvent = new EventEnvelope();
         alertEvent.setEventType(com.opspilot.event.EventType.valueOf("ALERT_TRIGGERED"));
         alertEvent.setProjectId(alert.getProjectId());

@@ -1,5 +1,6 @@
 package com.opspilot.dto;
 
+import com.opspilot.validation.ValidationRules;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
@@ -8,11 +9,11 @@ public class DeploymentRequest {
 
     @NotBlank(message = "Version is required")
     @Size(max = 100)
-    @Pattern(regexp = "^[A-Za-z0-9_][A-Za-z0-9_.+\\-]*$", message = "Use a valid version tag, build number or commit hash")
+    @Pattern(regexp = ValidationRules.DEPLOYMENT_VERSION, message = "Use a valid version tag, build number or commit hash")
     private String version;
 
     @NotBlank(message = "Environment is required")
-    @Pattern(regexp = "(?i)dev|development|staging|production|prod|qa", message = "Choose a valid deployment environment")
+    @Pattern(regexp = ValidationRules.DEPLOYMENT_ENVIRONMENT, message = "Choose a valid deployment environment")
     private String environment; // Dev, Staging, Production
 
     /** Outcome being recorded: In progress, Succeeded (default), Failed or Inactive. */
@@ -22,6 +23,11 @@ public class DeploymentRequest {
     /** Where this deployment is reachable, if known. */
     @jakarta.validation.constraints.Size(max = 1024)
     private String url;
+
+    /** Optional service within the project that this deployment targets. */
+    @Size(max = 100, message = "Service name must be 100 characters or fewer")
+    @Pattern(regexp = "^$|" + ValidationRules.RESOURCE_NAME, message = "Service name contains invalid characters")
+    private String service;
 
     public DeploymentRequest() {
     }
@@ -61,5 +67,13 @@ public class DeploymentRequest {
 
     public void setUrl(String url) {
         this.url = url;
+    }
+
+    public String getService() {
+        return service;
+    }
+
+    public void setService(String service) {
+        this.service = service == null || service.isBlank() ? null : service.trim();
     }
 }

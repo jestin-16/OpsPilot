@@ -11,13 +11,19 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
 @Service
 public class InvestigationService {
-    public record Report(LocalDateTime recordedAt, String finding, List<String> evidence) {}
+    public record Report(LocalDateTime recordedAt, String finding, List<String> evidence) {
+        public Report {
+            // Match PostgreSQL TIMESTAMP precision on both create and history responses.
+            recordedAt = recordedAt.truncatedTo(ChronoUnit.MICROS);
+        }
+    }
 
     private final IncidentRepository incidents;
     private final ProjectScope scope;

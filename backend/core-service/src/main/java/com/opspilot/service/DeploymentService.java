@@ -9,8 +9,10 @@ import com.opspilot.repository.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -43,17 +45,28 @@ public class DeploymentService {
     @Autowired
     private ProjectScope projectScope;
 
+    @Autowired(required = false)
+    private DeploymentRiskService deploymentRiskService;
+
     /** Records a deployment of the project, attributed to the caller (who must be able to see the project). */
+    @Transactional
     public DeploymentResponse recordDeployment(Long projectId, DeploymentRequest request, User currentUser) {
         Project project = projectScope.require(projectId, currentUser);
         String status = normalizeStatus(request.getStatus());
 
+        LocalDateTime now = LocalDateTime.now().truncatedTo(ChronoUnit.MICROS);
         Deployment deployment = new Deployment(project, currentUser, request.getVersion().trim(),
                 request.getEnvironment().trim(), status);
+        deployment.setService(blankToNull(request.getService()));
         deployment.setSource(Deployment.SOURCE_MANUAL);
         deployment.setUrl(blankToNull(request.getUrl()));
-        deployment.setUpdatedAt(LocalDateTime.now());
+        deployment.setDeployedAt(now);
+        deployment.setUpdatedAt(now);
         Deployment saved = deploymentRepository.save(deployment);
+        if (deploymentRiskService != null
+                && (Deployment.SUCCEEDED.equals(status) || Deployment.FAILED.equals(status))) {
+            deploymentRiskService.linkLatestCheck(saved);
+        }
 
         logRepository.save(new LogEntity(saved, "deployments", Deployment.FAILED.equals(status) ? "ERROR" : "INFO",
                 "Deployment #" + saved.getId() + " of " + project.getProjectName() + " " + saved.getVersion()
@@ -135,6 +148,7 @@ public class DeploymentService {
                 deployment.getStatus(),
                 deployment.getDeployedAt()
         );
+        response.setService(deployment.getService());
         response.setSource(deployment.getSource());
         response.setUrl(deployment.getUrl());
         response.setActor(deployment.getActor());

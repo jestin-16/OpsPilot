@@ -16,12 +16,15 @@ public class InvestigationWorker {
     private static final Logger log = LoggerFactory.getLogger(InvestigationWorker.class);
     private final JdbcTemplate db;
     private final InvestigationService reports;
+    private final AlertCorrelationQueue alerts;
     private final ProjectMetrics metrics;
     private final AnomalyRecorder anomalies;
     private final java.util.concurrent.ScheduledExecutorService executor =
             Executors.newScheduledThreadPool(2);
 
-    public InvestigationWorker(JdbcTemplate db, InvestigationService reports, ProjectMetrics metrics, AnomalyRecorder anomalies) {
+    public InvestigationWorker(JdbcTemplate db, InvestigationService reports, ProjectMetrics metrics,
+                               AnomalyRecorder anomalies, AlertCorrelationQueue alerts) {
+        this.alerts = alerts;
         this.metrics = metrics;
         this.anomalies = anomalies;
         this.db = db;
@@ -36,9 +39,8 @@ public class InvestigationWorker {
 
     void scan() {
         try {
-            var grouped = metrics.anomalies().stream().collect(java.util.stream.Collectors.groupingBy(
-                    MetricDetector.Finding::project, java.util.stream.Collectors.mapping(
-                            MetricDetector.Finding::detail, java.util.stream.Collectors.toList())));
+            var grouped = metrics.anomalies().stream()
+                    .collect(java.util.stream.Collectors.groupingBy(MetricDetector.Finding::project));
             grouped.forEach((id, findings) -> {
                 try {
                     anomalies.record(id, findings);
@@ -52,6 +54,24 @@ public class InvestigationWorker {
     }
 
     void poll() {
+        try {
+            for (Long id : db.queryForList(
+                    """
+                    SELECT id FROM alerts WHERE correlation_pending = TRUE
+                    ORDER BY correlation_failed_at NULLS FIRST, id LIMIT 20
+                    """, Long.class)) {
+                try {
+                    alerts.consume(id);
+                } catch (RuntimeException ex) {
+                    // Put a failing row behind fresh work for the next poll.
+                    db.update("UPDATE alerts SET correlation_failed_at = CURRENT_TIMESTAMP WHERE id = ? AND correlation_pending", id);
+                    log.warn("Cannot correlate alert {}. Will retry.", id, ex);
+                }
+            }
+        } catch (RuntimeException ex) {
+            log.warn("Cannot read alert queue", ex);
+        }
+
         try {
             var pending = db.queryForList("""
                     SELECT id FROM incidents WHERE investigation_pending = TRUE AND project_id IS NOT NULL

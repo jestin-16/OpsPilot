@@ -4,6 +4,7 @@ import com.opspilot.dto.AiDiagnosisResponse;
 import com.opspilot.dto.AiQueryRequest;
 import com.opspilot.entity.Deployment;
 import com.opspilot.entity.LogEntity;
+import com.opspilot.entity.PipelineRunEntity;
 import com.opspilot.entity.Project;
 import com.opspilot.entity.Role;
 import com.opspilot.entity.User;
@@ -11,28 +12,41 @@ import com.opspilot.exception.ForbiddenException;
 import com.opspilot.projectlogs.ProjectAccess;
 import com.opspilot.repository.DeploymentRepository;
 import com.opspilot.repository.LogRepository;
+import com.opspilot.repository.PipelineRunRepository;
 import com.opspilot.repository.ProjectRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.data.domain.Pageable;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.embedded.EmbeddedDatabase;
+import org.springframework.jdbc.datasource.embedded.EmbeddedDatabaseBuilder;
+import org.springframework.jdbc.datasource.embedded.EmbeddedDatabaseType;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalDouble;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 class AiAssistantServiceTest {
@@ -128,5 +142,293 @@ class AiAssistantServiceTest {
         } finally {
             database.shutdown();
         }
+    }
+
+    @Test
+    void projectCpuAndMemoryQueryScopesPrometheusAndDistinguishesUnavailableFromZero() {
+        EmbeddedDatabase database = createProjectSchema();
+        try {
+            JdbcTemplate db = new JdbcTemplate(database);
+            PrometheusService prom = mock(PrometheusService.class);
+            ReflectionTestUtils.setField(service, "db", db);
+            ReflectionTestUtils.setField(service, "prometheusService", prom);
+
+            db.execute("insert into integrations(id, project_id, provider, status, configuration) values(1, 10, 'KUBERNETES', 'CONNECTED', '{\"namespace\":\"payments\"}')");
+            db.execute("insert into deployments(id, project_id, status, source, deployed_at) values(5, 10, 'SUCCESS', 'MANUAL', current_timestamp)");
+            db.execute("insert into containers(container_id, deployment_id) values(1, 5)");
+            db.execute("insert into pods(pod_id, container_id, pod_name, namespace, pod_status, cpu_usage, memory_usage) values(1, 1, 'payments-web-1', 'payments', 'Running', '150m', '256Mi')");
+
+            assertThrows(ForbiddenException.class,
+                    () -> service.diagnose(new AiQueryRequest("How is CPU and memory for project #10?", null), stranger));
+            verifyNoInteractions(prom);
+
+            when(prom.query(anyString())).thenAnswer(inv -> {
+                String q = inv.getArgument(0);
+                if (q.contains("node_cpu_seconds_total")) return OptionalDouble.of(38.5);
+                if (q.contains("node_memory_MemAvailable_bytes")) return OptionalDouble.of(64.2);
+                return OptionalDouble.empty();
+            });
+
+            AiDiagnosisResponse live = service.diagnose(
+                    new AiQueryRequest("How is CPU and memory for project #10?", null), owner);
+            assertEquals(10L, live.getProjectId());
+            assertTrue(live.getSummary().contains("38.5%"));
+            assertTrue(live.getSummary().contains("64.2%"));
+            assertTrue(live.getLinks().stream().anyMatch(l -> l.path().equals("/monitoring")));
+            assertTrue(live.getLinks().stream().anyMatch(l -> l.path().equals("/operations?project=10")));
+
+            ArgumentCaptor<String> queryCaptor = ArgumentCaptor.forClass(String.class);
+            verify(prom, atLeastOnce()).query(queryCaptor.capture());
+            assertTrue(queryCaptor.getAllValues().stream().allMatch(q -> q.contains("project=\"10\"")));
+            assertTrue(queryCaptor.getAllValues().stream().noneMatch(q -> q.contains("namespace=")));
+
+            // Reachable Prometheus with empty project samples must NOT report 0% or fall back to namespace queries.
+            when(prom.query(anyString())).thenReturn(OptionalDouble.empty());
+            when(prom.isAvailable()).thenReturn(true);
+
+            AiDiagnosisResponse emptySamples = service.diagnose(
+                    new AiQueryRequest("How is CPU and memory for project #10?", null), owner);
+            assertTrue(emptySamples.getSummary().contains("no matching project-scoped samples"));
+            assertTrue(emptySamples.getSummary().contains("not 0%"));
+            assertFalse(emptySamples.getSummary().contains(": 0.0%"));
+            assertTrue(emptySamples.getSummary().contains("Recorded pod (DB)"));
+            assertTrue(emptySamples.getSummary().contains("150m"));
+
+            // Disabled/unreachable Prometheus reports unavailable explicitly without leaking getLastError or query text.
+            when(prom.isAvailable()).thenReturn(false);
+            AiDiagnosisResponse unavailable = service.diagnose(
+                    new AiQueryRequest("How is CPU and memory for project #10?", null), owner);
+            assertTrue(unavailable.getSummary().contains("unavailable (Prometheus unreachable or disabled)"));
+            assertFalse(unavailable.getSummary().contains("node_cpu_seconds_total"));
+            verify(prom, never()).getLastError();
+        } finally {
+            database.shutdown();
+        }
+    }
+
+    @Test
+    void projectPodPhasesUseStrictProjectLabelValidationAndExcludeOtherProjectInSameNamespace() {
+        EmbeddedDatabase database = createProjectSchema();
+        try {
+            JdbcTemplate db = new JdbcTemplate(database);
+            PrometheusService prom = mock(PrometheusService.class);
+            ReflectionTestUtils.setField(service, "db", db);
+            ReflectionTestUtils.setField(service, "prometheusService", prom);
+
+            Project unmappedProject = new Project("unmapped", "", null, owner, "ACTIVE");
+            unmappedProject.setId(12L);
+            when(projects.findById(12L)).thenReturn(Optional.of(unmappedProject));
+
+            // Both projects share the same namespace in user-configurable integrations and recorded pods.
+            db.execute("insert into integrations(id, project_id, provider, status, configuration) values(1, 10, 'KUBERNETES', 'CONNECTED', '{\"namespace\":\"shared-ns\"}')");
+            db.execute("insert into integrations(id, project_id, provider, status, configuration) values(2, 11, 'KUBERNETES', 'CONNECTED', '{\"namespace\":\"shared-ns\"}')");
+            db.execute("insert into deployments(id, project_id, status, source, deployed_at) values(5, 10, 'SUCCESS', 'MANUAL', current_timestamp)");
+            db.execute("insert into deployments(id, project_id, status, source, deployed_at) values(6, 11, 'SUCCESS', 'MANUAL', current_timestamp)");
+            db.execute("insert into containers(container_id, deployment_id) values(1, 5), (2, 6)");
+            db.execute("insert into pods(pod_id, container_id, pod_name, namespace, pod_status, cpu_usage, memory_usage) values(1, 1, 'payments-db-pod', 'shared-ns', 'Running', '100m', '128Mi')");
+            db.execute("insert into pods(pod_id, container_id, pod_name, namespace, pod_status, cpu_usage, memory_usage) values(2, 2, 'billing-db-pod', 'shared-ns', 'Failed', '50m', '64Mi')");
+
+            when(prom.isAvailable()).thenReturn(true);
+            when(prom.queryVector("kube_pod_status_phase{project=\"10\"} == 1")).thenReturn(List.of(
+                    new PrometheusService.PrometheusResult(Map.of("project", "10", "namespace", "shared-ns", "pod", "payments-api-1", "phase", "Failed"), 1.0),
+                    new PrometheusService.PrometheusResult(Map.of("project", "10", "namespace", "shared-ns", "pod", "payments-api-1", "phase", "Failed"), 1.0),
+                    new PrometheusService.PrometheusResult(Map.of("project", "10", "namespace", "shared-ns", "pod", "payments-worker-1", "phase", "Running"), 1.0),
+                    new PrometheusService.PrometheusResult(Map.of("project", "10", "namespace", "shared-ns", "pod", "payments-init-1", "phase", "Pending"), 1.0),
+                    new PrometheusService.PrometheusResult(Map.of("project", "10", "namespace", "shared-ns", "pod", "payments-stale-1", "phase", "Unknown"), 0.0),
+                    new PrometheusService.PrometheusResult(Map.of("project", "10", "namespace", "", "pod", "blank-ns-pod", "phase", "Failed"), 1.0),
+                    new PrometheusService.PrometheusResult(Map.of("project", "10", "namespace", "shared-ns", "pod", " ", "phase", "Failed"), 1.0),
+                    new PrometheusService.PrometheusResult(Map.of("project", "10", "namespace", "shared-ns", "pod", "blank-phase-pod", "phase", " "), 1.0),
+                    new PrometheusService.PrometheusResult(Map.of("project", "11", "namespace", "shared-ns", "pod", "billing-secret-pod", "phase", "Failed"), 1.0),
+                    new PrometheusService.PrometheusResult(Map.of("namespace", "shared-ns", "pod", "unlabeled-pod", "phase", "Failed"), 1.0)
+            ));
+
+            assertThrows(ForbiddenException.class,
+                    () -> service.diagnose(new AiQueryRequest("Which pods are unhealthy in project #10?", null), stranger));
+            verifyNoInteractions(prom);
+
+            AiDiagnosisResponse scoped = service.diagnose(
+                    new AiQueryRequest("Which pods are unhealthy in project #10?", null), owner);
+            assertEquals(10L, scoped.getProjectId());
+            assertTrue(scoped.getSummary().contains("3 pod(s) observed"));
+            assertTrue(scoped.getSummary().contains("2 in Failed/Pending/Unknown phase"));
+            assertTrue(scoped.getSummary().contains("Running phase does not confirm container readiness"));
+            assertTrue(scoped.getSummary().contains("shared-ns/payments-api-1"));
+            assertTrue(scoped.getSummary().contains("shared-ns/payments-init-1"));
+            assertTrue(scoped.getSummary().contains("Recorded pod (DB) `shared-ns/payments-db-pod`"));
+            assertFalse(scoped.getSummary().contains("billing-secret-pod"));
+            assertFalse(scoped.getSummary().contains("billing-db-pod"));
+            assertFalse(scoped.getSummary().contains("unlabeled-pod"));
+            assertFalse(scoped.getSummary().contains("payments-stale-1"));
+            assertFalse(scoped.getSummary().contains("blank-ns-pod"));
+            assertFalse(scoped.getSummary().contains("blank-phase-pod"));
+            assertFalse(scoped.getSummary().contains("kube_pod_status_phase"));
+            assertTrue(scoped.getLinks().stream().anyMatch(l -> l.path().equals("/kubernetes")));
+            assertTrue(scoped.getLinks().stream().anyMatch(l -> l.path().equals("/kubernetes/logs")));
+            verify(prom, never()).getLastError();
+
+            // Unhealthy pod phase list is capped when many pods are failing.
+            List<PrometheusService.PrometheusResult> manyUnhealthy = new ArrayList<>();
+            for (int i = 1; i <= 10; i++) {
+                manyUnhealthy.add(new PrometheusService.PrometheusResult(
+                        Map.of("project", "10", "namespace", "shared-ns", "pod", "fail-pod-" + i, "phase", "Unknown"), 1.0));
+            }
+            when(prom.queryVector("kube_pod_status_phase{project=\"10\"} == 1")).thenReturn(manyUnhealthy);
+            AiDiagnosisResponse capped = service.diagnose(
+                    new AiQueryRequest("Which pods are unhealthy in project #10?", null), owner);
+            assertTrue(capped.getSummary().contains("10 pod(s) observed (10 in Failed/Pending/Unknown phase"));
+            assertTrue(capped.getSummary().contains("... and 2 more pod(s) in Failed/Pending/Unknown phase."));
+
+            // Project with missing pod phase metrics reports unavailable explicitly.
+            when(prom.queryVector("kube_pod_status_phase{project=\"12\"} == 1")).thenReturn(List.of());
+            AiDiagnosisResponse missing = service.diagnose(
+                    new AiQueryRequest("Which pods are unhealthy in project #12?", null), owner);
+            assertTrue(missing.getSummary().contains("unavailable (no matching project-scoped pod phase metrics)"));
+            assertFalse(missing.getSummary().contains("billing-secret-pod"));
+        } finally {
+            database.shutdown();
+        }
+    }
+
+    @Test
+    void pipelineQueryAuthorizesExactProjectIncludingCrossProjectAndRedactsSecrets() {
+        PipelineRunRepository pipelineRepo = mock(PipelineRunRepository.class);
+        ReflectionTestUtils.setField(service, "pipelineRunRepository", pipelineRepo);
+
+        Project project10 = projects.findById(10L).orElseThrow();
+        PipelineRunEntity run7 = new PipelineRunEntity(
+                project10, "workflow_run", "main", "abcdef1234567", "Fix auth", "dev", "FAILED");
+        run7.setRunId(7L);
+        run7.setExitCode(1);
+        run7.setWorkflowName("CI Build");
+        run7.setRepoUrl("https://x-access-token:ghp_urlSecretToken999@github.com/acme/payments.git");
+        run7.setBuildLogs("""
+                2026-12-16T10:00:00Z Authorization: Bearer super_secret_bearer_token_123
+                2026-12-16T10:00:01Z Exporting GITHUB_TOKEN=ghp_buildLogSecretValue123456
+                2026-12-16T10:00:02Z password=myDbPassword99
+                2026-12-16T10:00:03Z ERROR: AssertionError: expected 200 but got 500
+                """);
+        when(pipelineRepo.findById(7L)).thenReturn(Optional.of(run7));
+
+        PipelineRunEntity crossProjectRun8 = new PipelineRunEntity(
+                null, "workflow_run", "release", "1234567890abc", "Release job", "ci", "FAILED");
+        crossProjectRun8.setRunId(8L);
+        crossProjectRun8.setExitCode(137);
+        crossProjectRun8.setBuildLogs("ERROR: container OOMKilled exit code 137");
+        when(pipelineRepo.findById(8L)).thenReturn(Optional.of(crossProjectRun8));
+
+        // Cross-project unauthorized developer cannot inspect project #10 pipeline or project-less pipeline #8.
+        assertThrows(ForbiddenException.class,
+                () -> service.diagnose(new AiQueryRequest("Why did pipeline #7 fail?", null), stranger));
+        assertThrows(ForbiddenException.class,
+                () -> service.diagnose(new AiQueryRequest("Why did pipeline #8 fail?", null), stranger));
+
+        // DEVOPS/ADMIN user can inspect cross-project standalone pipeline #8.
+        User devops = user(3L, "DEVOPS");
+        AiDiagnosisResponse crossResp = service.diagnose(new AiQueryRequest("Why did pipeline #8 fail?", null), devops);
+        assertEquals(8L, crossResp.getPipelineRunId());
+        assertNull(crossResp.getProjectId());
+        assertTrue(crossResp.getRootCause().contains("KUBERNETES_OOM_KILLED"));
+        assertTrue(crossResp.getLinks().stream().anyMatch(l -> l.path().equals("/pipelines/8")));
+
+        // Owner gets redacted deterministic evidence when AI service is unavailable.
+        AiDiagnosisResponse ownerResp = service.diagnose(new AiQueryRequest("Why did pipeline #7 fail?", null), owner);
+        assertEquals(7L, ownerResp.getPipelineRunId());
+        assertEquals(10L, ownerResp.getProjectId());
+        assertTrue(ownerResp.getSummary().contains("AssertionError"));
+        assertFalse(ownerResp.getSummary().contains("super_secret_bearer_token_123"));
+        assertFalse(ownerResp.getSummary().contains("ghp_buildLogSecretValue123456"));
+        assertFalse(ownerResp.getSummary().contains("ghp_urlSecretToken999"));
+        assertFalse(ownerResp.getSummary().contains("myDbPassword99"));
+        assertTrue(ownerResp.getSummary().contains("[REDACTED]"));
+        assertTrue(ownerResp.getLinks().stream().anyMatch(l -> l.path().equals("/pipelines/7")));
+        assertTrue(ownerResp.getLinks().stream().anyMatch(l -> l.path().equals("/projects/10/logs")));
+    }
+
+    @Test
+    void failsClosedOnAmbiguousMultiTargetMismatchedAndUnscopedLivePrompts() {
+        PrometheusService prom = mock(PrometheusService.class);
+        PipelineRunRepository pipelineRepo = mock(PipelineRunRepository.class);
+        ReflectionTestUtils.setField(service, "prometheusService", prom);
+        ReflectionTestUtils.setField(service, "pipelineRunRepository", pipelineRepo);
+
+        Project project10 = projects.findById(10L).orElseThrow();
+        Project project11OwnedByOwner = new Project("orders", "", null, owner, "ACTIVE");
+        project11OwnedByOwner.setId(11L);
+        when(projects.findById(11L)).thenReturn(Optional.of(project11OwnedByOwner));
+
+        Project project13OwnedByStranger = new Project("stranger-proj", "", null, stranger, "ACTIVE");
+        project13OwnedByStranger.setId(13L);
+        when(projects.findById(13L)).thenReturn(Optional.of(project13OwnedByStranger));
+
+        PipelineRunEntity run7 = new PipelineRunEntity(project10, "workflow_run", "main", "abc1234", "msg", "dev", "FAILED");
+        run7.setRunId(7L);
+        when(pipelineRepo.findById(7L)).thenReturn(Optional.of(run7));
+
+        // Ambiguous multi-target prompts fail closed before telemetry/evidence/model.
+        assertThrows(IllegalArgumentException.class,
+                () -> service.diagnose(new AiQueryRequest("Compare project #10 and project #11", null), owner));
+        assertThrows(IllegalArgumentException.class,
+                () -> service.diagnose(new AiQueryRequest("Why did pipeline #7 and pipeline #8 fail?", null), owner));
+        assertThrows(IllegalArgumentException.class,
+                () -> service.diagnose(new AiQueryRequest("Why did pipeline #7 and #8 fail?", null), owner));
+        assertThrows(IllegalArgumentException.class,
+                () -> service.diagnose(new AiQueryRequest("Check incident #5 and pipeline #7", null), owner));
+        assertThrows(IllegalArgumentException.class,
+                () -> service.diagnose(new AiQueryRequest("Diagnose deployment #6", 5L), owner));
+
+        // Mismatched project + pipeline fails closed for authorized owner of both.
+        assertThrows(IllegalArgumentException.class,
+                () -> service.diagnose(new AiQueryRequest("Why did pipeline #7 fail in project #11?", null), owner));
+
+        // Mismatched project + pipeline where user lacks access to pipeline's actual project throws ForbiddenException.
+        assertThrows(ForbiddenException.class,
+                () -> service.diagnose(new AiQueryRequest("Why did pipeline #7 fail in project #13?", null), stranger));
+
+        // Unscoped live questions never query global Prometheus or Kubernetes.
+        AiDiagnosisResponse unscopedCpu = service.diagnose(new AiQueryRequest("How is CPU and memory?", null), owner);
+        assertTrue(unscopedCpu.getSummary().contains("Specify a project #"));
+        AiDiagnosisResponse unscopedPods = service.diagnose(new AiQueryRequest("Which pods are unhealthy?", null), owner);
+        assertTrue(unscopedPods.getSummary().contains("Specify a project #"));
+
+        verifyNoInteractions(prom);
+    }
+
+    @Test
+    void chatRoutesThroughAuthorizedDiagnoseAndRejectsUnauthorizedUsers() {
+        assertThrows(ForbiddenException.class, () -> service.chat("Why did #5 fail?", null, stranger));
+        assertThrows(ForbiddenException.class, () -> service.chat("check", 5L, stranger));
+        assertThrows(ForbiddenException.class, () -> service.chat("explain pod crash", null, null));
+
+        Map<String, Object> allowed = service.chat("check", 5L, owner);
+        assertTrue(allowed.get("reply") instanceof String && !((String) allowed.get("reply")).isBlank());
+        assertFalse(((String) allowed.get("reply")).contains("kubectl get pods -A"));
+        assertTrue(allowed.containsKey("model"));
+        assertTrue(allowed.containsKey("inferenceTimeMs"));
+    }
+
+    @Test
+    void missingLogsDoNotProduceUnsupportedHealthyConclusions() {
+        AiDiagnosisResponse response = service.diagnose(new AiQueryRequest("check", 5L), owner);
+        assertFalse(response.getRootCause().toLowerCase().contains("operating normally"));
+        assertFalse(response.getSuggestedRemediation().toLowerCase().contains("healthy"));
+        assertTrue(response.getSummary().contains("health cannot be confirmed from logs alone"));
+    }
+
+    private static EmbeddedDatabase createProjectSchema() {
+        EmbeddedDatabase database = new EmbeddedDatabaseBuilder()
+                .generateUniqueName(true)
+                .setType(EmbeddedDatabaseType.H2)
+                .build();
+        JdbcTemplate db = new JdbcTemplate(database);
+        db.execute("create table deployments(id bigint, project_id bigint, status varchar, source varchar, deployed_at timestamp)");
+        db.execute("create table incidents(id bigint, project_id bigint, severity varchar, status varchar, pipeline_run_id bigint, created_at timestamp)");
+        db.execute("create table logs(log_id bigint, project_id bigint, deployment_id bigint, timestamp timestamp, log_level varchar, source_service varchar, message varchar)");
+        db.execute("create table resources(id bigint, project_id bigint, provider varchar, resource_type varchar, name varchar, status varchar, metadata varchar, updated_at timestamp)");
+        db.execute("create table integrations(id bigint, project_id bigint, provider varchar, status varchar, configuration varchar)");
+        db.execute("create table containers(container_id bigint, deployment_id bigint)");
+        db.execute("create table pods(pod_id bigint, container_id bigint, pod_name varchar, namespace varchar, pod_status varchar, cpu_usage varchar, memory_usage varchar)");
+        db.execute("create table alerts(id bigint, project_id bigint, event_type varchar, severity varchar, resource varchar, message varchar, status varchar, created_at timestamp)");
+        db.execute("create table pipeline_runs(run_id bigint, project_id bigint, event_type varchar, branch varchar, commit_sha varchar, commit_message varchar, author varchar, status varchar, exit_code int, build_logs varchar, duration_ms bigint, repo_url varchar, workflow_name varchar, html_url varchar, jobs_summary_json varchar, ai_error_category varchar, ai_root_cause varchar, ai_remediation varchar, created_at timestamp)");
+        return database;
     }
 }

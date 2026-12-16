@@ -26,7 +26,7 @@ import {
   Moon,
 } from 'lucide-react';
 import { GoogleLogin, type CredentialResponse } from '@react-oauth/google';
-import { OpsPilotLogo, OpsPilotMark } from '../components/OpsPilotLogo';
+import { OpsPilotMark } from '../components/OpsPilotLogo';
 import { useOpsPilotTheme } from '../lib/theme';
 import '../styles/auth.css';
 
@@ -76,15 +76,12 @@ const Field: React.FC<{ icon: React.ReactNode; index: number; children: React.Re
   <div style={indexStyle(index)} className="auth-field-group">
     <label htmlFor={inputId} className="auth-field-label">{label}</label>
     <div className={`auth-field${error ? ' auth-field--invalid' : ''}`}>
-      <div className="pl-2 text-gray-500">{icon}</div>
+      <span className="auth-field-icon" aria-hidden="true">{icon}</span>
       {children}
     </div>
     {error && <p id={errorId} className="auth-field-error" role="status" aria-live="polite">{error}</p>}
   </div>
 );
-
-const inputClass =
-  'w-full bg-transparent px-3 py-2.5 text-sm font-medium text-black placeholder-gray-500 focus:outline-none';
 
 const RevealButton: React.FC<{ shown: boolean; onToggle: () => void }> = ({ shown, onToggle }) => (
   <button
@@ -94,7 +91,7 @@ const RevealButton: React.FC<{ shown: boolean; onToggle: () => void }> = ({ show
     aria-pressed={shown}
     className="auth-password-toggle"
   >
-    {shown ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+    {shown ? <EyeOff size={17} /> : <Eye size={17} />}
   </button>
 );
 
@@ -391,7 +388,7 @@ export const AuthPage: React.FC = () => {
             className="auth-brand-home"
             aria-label="OpsPilot home"
           >
-            <OpsPilotLogo size={27} variant="monochrome" />
+            <OpsPilotMark size={24} />
             <span>OpsPilot</span>
           </button>
 
@@ -481,251 +478,225 @@ export const AuthPage: React.FC = () => {
             )}
           </div>
 
-          {/* Right Column: Architectural Stage & Form Card matching PlatformSection */}
           <div className="auth-form-col">
-            <div className="auth-stage-grid" aria-hidden="true" />
             <div ref={cardRef} className="auth-form-stage">
-              {/* Form Card */}
-              <div className="auth-form-card">
-                <div className="auth-card-body">
-                {mode === 'login' && location.state?.registrationComplete && !error && (
-                  <div role="status" className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs font-medium text-emerald-700">
-                    Account created. Sign in to continue.
-                  </div>
-                )}
-                {error && !showRoleSelection && (
-                  <div
-                    role="alert"
-                    className="mb-4 flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-xs font-medium text-red-700"
-                  >
-                    <AlertCircle className="h-4 w-4 shrink-0 text-red-500" />
-                    <span>{error}</span>
-                  </div>
-                )}
+              {mode === 'login' && location.state?.registrationComplete && !error && (
+                <div role="status" className="auth-notice auth-notice--success">
+                  Account created. Sign in to continue.
+                </div>
+              )}
+              {error && !showRoleSelection && (
+                <div
+                  role="alert"
+                  className="auth-notice auth-notice--error"
+                >
+                  <AlertCircle className="h-4 w-4 shrink-0" />
+                  <span>{error}</span>
+                </div>
+              )}
 
-                <div ref={panelsRef} className="auth-panels">
-                  {/* Login Form */}
-                  <div
-                    ref={loginPanelRef}
-                    data-active={mode === 'login'}
-                    inert={mode !== 'login'}
-                    aria-hidden={mode !== 'login'}
-                    className="auth-panel auth-panel--login"
-                  >
-                    <h2 className="auth-form-title">Sign in to OpsPilot</h2>
-                    <p className="auth-form-description">Pick up where you left off.</p>
-                    <form onSubmit={handleLogin} noValidate aria-busy={loading} className="auth-fields">
-                      <Field icon={<Mail className="h-4 w-4" />} index={1} error={mode === 'login' ? fieldErrors.email : undefined} inputId="email-login" label="Work email" errorId="email-login-error">
+              <div ref={panelsRef} className="auth-panels">
+                {/* Login Form */}
+                <div
+                  ref={loginPanelRef}
+                  data-active={mode === 'login'}
+                  inert={mode !== 'login'}
+                  aria-hidden={mode !== 'login'}
+                  className="auth-panel auth-panel--login"
+                >
+                  <h2 className="auth-form-title">Sign in to OpsPilot</h2>
+                  <p className="auth-form-description">Pick up where you left off.</p>
+                  <form onSubmit={handleLogin} noValidate aria-busy={loading} className="auth-fields">
+                    <Field icon={<Mail className="h-4 w-4" />} index={1} error={mode === 'login' ? fieldErrors.email : undefined} inputId="email-login" label="Work email" errorId="email-login-error">
+                      <input
+                        id="email-login"
+                        name="email"
+                        autoComplete="username"
+                        autoCapitalize="none"
+                        spellCheck={false}
+                        inputMode="email"
+                        type="email"
+                        placeholder="you@company.com"
+                        value={email}
+                        onChange={(e) => { setEmail(e.target.value); clearFieldError('email'); }}
+                        {...focusProps('email')}
+                        aria-invalid={Boolean(mode === 'login' && fieldErrors.email)}
+                        aria-describedby={mode === 'login' && fieldErrors.email ? 'email-login-error' : undefined}
+                        required
+                      />
+                    </Field>
+
+                    <div className="relative">
+                      <Field icon={<Lock className="h-4 w-4" />} index={2} error={mode === 'login' ? fieldErrors.password : undefined} inputId="password-login" label="Password" errorId="password-login-error">
                         <input
-                          id="email-login"
-                          name="email"
-                          autoComplete="username"
-                          autoCapitalize="none"
-                          spellCheck={false}
-                          inputMode="email"
-                          type="email"
-                          placeholder="Work Email"
-                          value={email}
-                          onChange={(e) => { setEmail(e.target.value); clearFieldError('email'); }}
-                          {...focusProps('email')}
-                          className={inputClass}
-                          aria-invalid={Boolean(mode === 'login' && fieldErrors.email)}
-                          aria-describedby={mode === 'login' && fieldErrors.email ? 'email-login-error' : undefined}
+                          id="password-login"
+                          name="password"
+                          autoComplete="current-password"
+                          type={showPassword ? 'text' : 'password'}
+                          placeholder="Enter your password"
+                          value={password}
+                          onChange={(e) => { setPassword(e.target.value); clearFieldError('password'); }}
+                          {...focusProps('password')}
+                          aria-invalid={Boolean(mode === 'login' && fieldErrors.password)}
+                          aria-describedby={mode === 'login' && fieldErrors.password ? 'password-login-error' : undefined}
                           required
                         />
+                        <RevealButton
+                          shown={showPassword}
+                          onToggle={() => setShowPassword(!showPassword)}
+                        />
                       </Field>
+                    </div>
 
-                      <div className="relative">
-                        <Field icon={<Lock className="h-4 w-4" />} index={2} error={mode === 'login' ? fieldErrors.password : undefined} inputId="password-login" label="Password" errorId="password-login-error">
-                          <input
-                            id="password-login"
-                            name="password"
-                            autoComplete="current-password"
-                            type={showPassword ? 'text' : 'password'}
-                            placeholder="Password"
-                            value={password}
-                            onChange={(e) => { setPassword(e.target.value); clearFieldError('password'); }}
-                            {...focusProps('password')}
-                            className={inputClass}
-                            aria-invalid={Boolean(mode === 'login' && fieldErrors.password)}
-                            aria-describedby={mode === 'login' && fieldErrors.password ? 'password-login-error' : undefined}
-                            required
-                          />
-                          <RevealButton
-                            shown={showPassword}
-                            onToggle={() => setShowPassword(!showPassword)}
-                          />
-                        </Field>
-                      </div>
+                    <button
+                      type="submit"
+                      disabled={loading}
+                      className="auth-submit-btn"
+                    >
+                      <span>{loading ? 'Authenticating...' : 'Sign In'}</span>
+                      {loading ? <LoaderCircle className="auth-loading-icon h-4 w-4" aria-hidden="true" /> : <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />}
+                    </button>
+                    <p className="auth-inline-switch">
+                      New to OpsPilot? <Link to="/signup">Register</Link>
+                    </p>
+                  </form>
+                </div>
 
-                      <button
-                        type="submit"
-                        disabled={loading}
-                        className="auth-submit-btn"
+                {/* Signup Form */}
+                <div
+                  ref={signupPanelRef}
+                  data-active={mode === 'signup'}
+                  inert={mode !== 'signup'}
+                  aria-hidden={mode !== 'signup'}
+                  className="auth-panel auth-panel--signup"
+                >
+                  <h2 className="auth-form-title">Create your account</h2>
+                  <p className="auth-form-description">Your workspace starts here.</p>
+                  <form onSubmit={handleSignup} noValidate aria-busy={loading} className="auth-fields">
+                    <Field icon={<UserIcon className="h-4 w-4" />} index={1} error={fieldErrors.name} inputId="signup-name" label="Full name" errorId="signup-name-error">
+                      <input
+                        id="signup-name"
+                        name="name"
+                        autoComplete="name"
+                        type="text"
+                        placeholder="Alex Morgan"
+                        value={name}
+                        onChange={(e) => { setName(e.target.value); clearFieldError('name'); }}
+                        {...focusProps('name')}
+                        aria-invalid={Boolean(fieldErrors.name)}
+                        aria-describedby={fieldErrors.name ? 'signup-name-error' : undefined}
+                        required
+                      />
+                    </Field>
+
+                    <Field icon={<Mail className="h-4 w-4" />} index={2} error={mode === 'signup' ? fieldErrors.email : undefined} inputId="email-signup" label="Work email" errorId="email-signup-error">
+                      <input
+                        id="email-signup"
+                        name="email"
+                        autoComplete="email"
+                        autoCapitalize="none"
+                        spellCheck={false}
+                        inputMode="email"
+                        type="email"
+                        placeholder="you@company.com"
+                        value={email}
+                        onChange={(e) => { setEmail(e.target.value); clearFieldError('email'); }}
+                        {...focusProps('email')}
+                        aria-invalid={Boolean(mode === 'signup' && fieldErrors.email)}
+                        aria-describedby={mode === 'signup' && fieldErrors.email ? 'email-signup-error' : undefined}
+                        required
+                      />
+                    </Field>
+
+                    <div className="auth-password-pair">
+                      <Field icon={<Lock className="h-4 w-4" />} index={3} error={mode === 'signup' ? fieldErrors.password : undefined} inputId="password-signup" label="Password" errorId="password-signup-error">
+                        <input
+                          id="password-signup"
+                          name="password"
+                          autoComplete="new-password"
+                          type={showPassword ? 'text' : 'password'}
+                          placeholder="8+ characters"
+                          value={password}
+                          onChange={(e) => { setPassword(e.target.value); clearFieldError('password'); }}
+                          {...focusProps('password')}
+                          aria-invalid={Boolean(mode === 'signup' && fieldErrors.password)}
+                          aria-describedby={fieldErrors.password ? 'signup-password-hint password-signup-error' : 'signup-password-hint'}
+                          required
+                        />
+                        <RevealButton
+                          shown={showPassword}
+                          onToggle={() => setShowPassword(!showPassword)}
+                        />
+                      </Field>
+                      <ul id="signup-password-hint" className="auth-password-requirements" aria-label="Password requirements">
+                        {PASSWORD_REQUIREMENTS.map(({ label, test }) => {
+                          const met = test(password);
+                          return <li key={label} data-met={met}><Check className="h-3.5 w-3.5" aria-hidden="true" /><span className="sr-only">{met ? 'Met: ' : 'Needed: '}</span>{label}</li>;
+                        })}
+                      </ul>
+                      <Field icon={<Lock className="h-4 w-4" />} index={4} error={fieldErrors.confirm} inputId="signup-confirm" label="Confirm password" errorId="signup-confirm-error">
+                        <input
+                          id="signup-confirm"
+                          name="confirmPassword"
+                          autoComplete="new-password"
+                          type={showConfirmPassword ? 'text' : 'password'}
+                          placeholder="Repeat password"
+                          aria-label="Confirm password"
+                          value={confirmPassword}
+                          onChange={(e) => { setConfirmPassword(e.target.value); clearFieldError('confirm'); }}
+                          {...focusProps('confirm')}
+                          aria-invalid={Boolean(fieldErrors.confirm)}
+                          aria-describedby={fieldErrors.confirm ? 'signup-confirm-error' : undefined}
+                          required
+                        />
+                        <RevealButton
+                          shown={showConfirmPassword}
+                          onToggle={() => setShowConfirmPassword(!showConfirmPassword)}
+                        />
+                      </Field>
+                    </div>
+
+                    <Field icon={<Shield className="h-4 w-4" />} index={5} inputId="signup-role" label="Workspace role" error={fieldErrors.role} errorId="signup-role-error">
+                      <select
+                        id="signup-role"
+                        name="role"
+                        aria-label="Workspace role"
+                        value={role}
+                        onChange={(e) => { setRole(e.target.value); clearFieldError('role'); }}
+                        {...focusProps('role')}
+                        aria-invalid={Boolean(fieldErrors.role)}
+                        aria-describedby={fieldErrors.role ? 'signup-role-error' : undefined}
                       >
-                        <span>{loading ? 'Authenticating...' : 'Sign In'}</span>
-                        {loading ? <LoaderCircle className="auth-loading-icon h-4 w-4" aria-hidden="true" /> : <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />}
-                      </button>
-                      <p className="auth-inline-switch">
-                        New to OpsPilot? <Link to="/signup">Register</Link>
-                      </p>
-                    </form>
-                  </div>
+                        <option value="Developer">Developer</option>
+                        <option value="DevOps">DevOps</option>
+                      </select>
+                    </Field>
 
-                  {/* Signup Form */}
-                  <div
-                    ref={signupPanelRef}
-                    data-active={mode === 'signup'}
-                    inert={mode !== 'signup'}
-                    aria-hidden={mode !== 'signup'}
-                    className="auth-panel auth-panel--signup"
-                  >
-                    <h2 className="auth-form-title">Create your account</h2>
-                    <p className="auth-form-description">Your workspace starts here.</p>
-                    <form onSubmit={handleSignup} noValidate aria-busy={loading} className="auth-fields">
-                      <Field icon={<UserIcon className="h-4 w-4" />} index={1} error={fieldErrors.name} inputId="signup-name" label="Full name" errorId="signup-name-error">
-                        <input
-                          id="signup-name"
-                          name="name"
-                          autoComplete="name"
-                          type="text"
-                          placeholder="Full Name"
-                          value={name}
-                          onChange={(e) => { setName(e.target.value); clearFieldError('name'); }}
-                          {...focusProps('name')}
-                          className={inputClass}
-                          aria-invalid={Boolean(fieldErrors.name)}
-                          aria-describedby={fieldErrors.name ? 'signup-name-error' : undefined}
-                          required
-                        />
-                      </Field>
-
-                      <Field icon={<Mail className="h-4 w-4" />} index={2} error={mode === 'signup' ? fieldErrors.email : undefined} inputId="email-signup" label="Work email" errorId="email-signup-error">
-                        <input
-                          id="email-signup"
-                          name="email"
-                          autoComplete="email"
-                          autoCapitalize="none"
-                          spellCheck={false}
-                          inputMode="email"
-                          type="email"
-                          placeholder="Work Email"
-                          value={email}
-                          onChange={(e) => { setEmail(e.target.value); clearFieldError('email'); }}
-                          {...focusProps('email')}
-                          className={inputClass}
-                          aria-invalid={Boolean(mode === 'signup' && fieldErrors.email)}
-                          aria-describedby={mode === 'signup' && fieldErrors.email ? 'email-signup-error' : undefined}
-                          required
-                        />
-                      </Field>
-
-                      <div className="relative">
-                        <Field icon={<Lock className="h-4 w-4" />} index={3} error={mode === 'signup' ? fieldErrors.password : undefined} inputId="password-signup" label="Password" errorId="password-signup-error">
-                          <input
-                            id="password-signup"
-                            name="password"
-                            autoComplete="new-password"
-                            type={showPassword ? 'text' : 'password'}
-                            placeholder="Password"
-                            value={password}
-                            onChange={(e) => { setPassword(e.target.value); clearFieldError('password'); }}
-                            {...focusProps('password')}
-                            className={inputClass}
-                            aria-invalid={Boolean(mode === 'signup' && fieldErrors.password)}
-                            aria-describedby={fieldErrors.password ? 'signup-password-hint password-signup-error' : 'signup-password-hint'}
-                            required
-                          />
-                          <RevealButton
-                            shown={showPassword}
-                            onToggle={() => setShowPassword(!showPassword)}
-                          />
-                        </Field>
-                        <ul id="signup-password-hint" className="auth-password-requirements" aria-label="Password requirements">
-                          {PASSWORD_REQUIREMENTS.map(({ label, test }) => {
-                            const met = test(password);
-                            return <li key={label} data-met={met}><Check className="h-3.5 w-3.5" aria-hidden="true" /><span className="sr-only">{met ? 'Met: ' : 'Needed: '}</span>{label}</li>;
-                          })}
-                        </ul>
-                      </div>
-
-                      <div className="relative">
-                        <Field icon={<Lock className="h-4 w-4" />} index={4} error={fieldErrors.confirm} inputId="signup-confirm" label="Confirm password" errorId="signup-confirm-error">
-                          <input
-                            id="signup-confirm"
-                            name="confirmPassword"
-                            autoComplete="new-password"
-                            type={showConfirmPassword ? 'text' : 'password'}
-                            placeholder="Confirm"
-                            aria-label="Confirm password"
-                            value={confirmPassword}
-                            onChange={(e) => { setConfirmPassword(e.target.value); clearFieldError('confirm'); }}
-                            {...focusProps('confirm')}
-                            className={inputClass}
-                            aria-invalid={Boolean(fieldErrors.confirm)}
-                            aria-describedby={fieldErrors.confirm ? 'signup-confirm-error' : undefined}
-                            required
-                          />
-                          <RevealButton
-                            shown={showConfirmPassword}
-                            onToggle={() => setShowConfirmPassword(!showConfirmPassword)}
-                          />
-                        </Field>
-                      </div>
-
-                      <Field icon={<Shield className="h-4 w-4" />} index={5} inputId="signup-role" label="Workspace role" error={fieldErrors.role} errorId="signup-role-error">
-                        <select
-                          id="signup-role"
-                          name="role"
-                          aria-label="Workspace role"
-                          value={role}
-                          onChange={(e) => { setRole(e.target.value); clearFieldError('role'); }}
-                          {...focusProps('role')}
-                          aria-invalid={Boolean(fieldErrors.role)}
-                          aria-describedby={fieldErrors.role ? 'signup-role-error' : undefined}
-                          className={inputClass}
-                        >
-                          <option value="Developer">Role: Developer</option>
-                          <option value="DevOps">Role: DevOps</option>
-                        </select>
-                      </Field>
-
-                      <button
-                        type="submit"
-                        disabled={loading}
-                        className="auth-submit-btn"
-                      >
-                        <span>{loading ? 'Creating...' : 'Create Account'}</span>
-                        {loading ? <LoaderCircle className="auth-loading-icon h-4 w-4" aria-hidden="true" /> : <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />}
-                      </button>
-                      <p className="auth-inline-switch">
-                        Already registered? <Link to="/login">Sign in</Link>
-                      </p>
-                    </form>
-                  </div>
+                    <button
+                      type="submit"
+                      disabled={loading}
+                      className="auth-submit-btn"
+                    >
+                      <span>{loading ? 'Creating...' : 'Create Account'}</span>
+                      {loading ? <LoaderCircle className="auth-loading-icon h-4 w-4" aria-hidden="true" /> : <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />}
+                    </button>
+                    <p className="auth-inline-switch">
+                      Already registered? <Link to="/login">Sign in</Link>
+                    </p>
+                  </form>
                 </div>
+              </div>
 
-                {/* Google Sign In Divider */}
-                <div className="relative my-4">
-                  <div className="absolute inset-0 flex items-center">
-                    <span className="w-full border-t border-gray-200" />
-                  </div>
-                  <div className="relative flex justify-center text-xs font-tech-mono">
-                    <span className="auth-divider-label bg-white px-3">Or continue with</span>
-                  </div>
-                </div>
-
-                <div data-testid="google-login" className="auth-google-login flex justify-center" inert={loading}>
-                  <GoogleLogin
-                    onSuccess={handleGoogleSuccess}
-                    onError={() => fail('Google Authentication failed')}
-                    theme={theme === 'dark' ? 'filled_black' : 'outline'}
-                    shape="pill"
-                    size="large"
-                    text={mode === 'login' ? 'signin_with' : 'signup_with'}
-                  />
-                </div>
-                </div>
+              <div className="auth-divider">Or continue with</div>
+              <div data-testid="google-login" className="auth-google-login" inert={loading}>
+                <GoogleLogin
+                  onSuccess={handleGoogleSuccess}
+                  onError={() => fail('Google Authentication failed')}
+                  theme={theme === 'dark' ? 'filled_black' : 'outline'}
+                  shape="pill"
+                  size="large"
+                  text={mode === 'login' ? 'signin_with' : 'signup_with'}
+                />
               </div>
             </div>
           </div>
@@ -748,11 +719,11 @@ export const AuthPage: React.FC = () => {
 
       {/* Role Selection Modal for Google Login */}
       {createPortal(
-        <dialog ref={roleDialogRef} className={`auth-role-dialog${theme === 'dark' ? ' auth-role-dialog--dark' : ''}`} aria-labelledby="role-selection-title" onCancel={closeRoleSelection}>
-          <h3 id="role-selection-title" className="text-base font-medium tracking-tight text-black">
+        <dialog ref={roleDialogRef} className="auth-role-dialog" data-theme={theme} aria-labelledby="role-selection-title" onCancel={closeRoleSelection}>
+          <h3 id="role-selection-title" className="text-base font-medium tracking-tight">
             Select your role
           </h3>
-          <p className="mt-1.5 text-xs text-neutral-600">
+          <p className="mt-1.5 text-sm auth-form-description">
             Please choose a workspace role to finalize your Google registration.
           </p>
           {error && showRoleSelection && <p role="alert" className="auth-field-error mt-3">{error}</p>}
@@ -762,10 +733,9 @@ export const AuthPage: React.FC = () => {
                 aria-label="Workspace role"
                 value={selectedRole}
                 onChange={(e) => setSelectedRole(e.target.value)}
-                className={inputClass}
               >
-                <option value="Developer">Role: Developer</option>
-                <option value="DevOps">Role: DevOps</option>
+                <option value="Developer">Developer</option>
+                <option value="DevOps">DevOps</option>
               </select>
             </div>
             <button type="submit" disabled={loading} className="auth-submit-btn cursor-pointer">

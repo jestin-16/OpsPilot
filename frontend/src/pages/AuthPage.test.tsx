@@ -55,8 +55,8 @@ describe('AuthPage', () => {
     expect(loginPanel).toBeInTheDocument();
 
     expect(screen.getByText('Platform Access')).toBeInTheDocument();
-    expect(within(loginPanel).getByPlaceholderText('Work Email')).toBeInTheDocument();
-    expect(within(loginPanel).getByPlaceholderText('Password')).toBeInTheDocument();
+    expect(within(loginPanel).getByLabelText('Work email')).toBeInTheDocument();
+    expect(within(loginPanel).getByLabelText('Password')).toBeInTheDocument();
     expect(within(loginPanel).getByRole('button', { name: /Sign In/i })).toBeInTheDocument();
   });
 
@@ -66,10 +66,10 @@ describe('AuthPage', () => {
     expect(signupPanel).toBeInTheDocument();
 
     expect(screen.getByText('Platform Registration')).toBeInTheDocument();
-    expect(within(signupPanel).getByPlaceholderText('Full Name')).toBeInTheDocument();
-    expect(within(signupPanel).getByPlaceholderText('Work Email')).toBeInTheDocument();
-    expect(within(signupPanel).getByPlaceholderText('Password')).toBeInTheDocument();
-    expect(within(signupPanel).getByPlaceholderText('Confirm')).toBeInTheDocument();
+    expect(within(signupPanel).getByLabelText('Full name')).toBeInTheDocument();
+    expect(within(signupPanel).getByLabelText('Work email')).toBeInTheDocument();
+    expect(within(signupPanel).getByLabelText('Password')).toBeInTheDocument();
+    expect(within(signupPanel).getByLabelText('Confirm password')).toBeInTheDocument();
     expect(within(signupPanel).getByRole('button', { name: /Create Account/i })).toBeInTheDocument();
 
     // Verify Admin is NOT an option in role selector (security hardening)
@@ -98,8 +98,8 @@ describe('AuthPage', () => {
     const { container } = renderWithRouter('/login');
     const loginPanel = container.querySelector('.auth-panel--login') as HTMLElement;
 
-    const emailInput = within(loginPanel).getByPlaceholderText('Work Email');
-    const passwordInput = within(loginPanel).getByPlaceholderText('Password');
+    const emailInput = within(loginPanel).getByLabelText('Work email');
+    const passwordInput = within(loginPanel).getByLabelText('Password');
     const submitBtn = within(loginPanel).getByRole('button', { name: /Sign In/i });
 
     await user.type(emailInput, 'user@opspilot.io');
@@ -123,8 +123,8 @@ describe('AuthPage', () => {
     const { container } = renderWithRouter('/login');
     const loginPanel = container.querySelector('.auth-panel--login') as HTMLElement;
 
-    const emailInput = within(loginPanel).getByPlaceholderText('Work Email');
-    const passwordInput = within(loginPanel).getByPlaceholderText('Password');
+    const emailInput = within(loginPanel).getByLabelText('Work email');
+    const passwordInput = within(loginPanel).getByLabelText('Password');
     const submitBtn = within(loginPanel).getByRole('button', { name: /Sign In/i });
 
     await user.type(emailInput, 'user@opspilot.io');
@@ -149,8 +149,8 @@ describe('AuthPage', () => {
     const devButton = screen.getByRole('button', { name: /Developer/i });
     await user.click(devButton);
 
-    const emailInput = within(loginPanel).getByPlaceholderText('Work Email');
-    const passwordInput = within(loginPanel).getByPlaceholderText('Password');
+    const emailInput = within(loginPanel).getByLabelText('Work email');
+    const passwordInput = within(loginPanel).getByLabelText('Password');
 
     expect(emailInput).toHaveValue('developer@opspilot.io');
     expect(passwordInput).toHaveValue('Password123!');
@@ -161,10 +161,10 @@ describe('AuthPage', () => {
     const { container } = renderWithRouter('/signup');
     const signupPanel = container.querySelector('.auth-panel--signup') as HTMLElement;
 
-    await user.type(within(signupPanel).getByPlaceholderText('Full Name'), 'Alice Doe');
-    await user.type(within(signupPanel).getByPlaceholderText('Work Email'), 'alice@opspilot.io');
-    await user.type(within(signupPanel).getByPlaceholderText('Password'), 'Password123!');
-    await user.type(within(signupPanel).getByPlaceholderText('Confirm'), 'Mismatched123!');
+    await user.type(within(signupPanel).getByLabelText('Full name'), 'Alice Doe');
+    await user.type(within(signupPanel).getByLabelText('Work email'), 'alice@opspilot.io');
+    await user.type(within(signupPanel).getByLabelText('Password'), 'Password123!');
+    await user.type(within(signupPanel).getByLabelText('Confirm password'), 'Mismatched123!');
     await user.click(within(signupPanel).getByRole('button', { name: /Create Account/i }));
 
     expect(screen.getByText('Passwords do not match')).toBeInTheDocument();
@@ -182,10 +182,10 @@ describe('AuthPage', () => {
     const { container } = renderWithRouter('/signup');
     const signupPanel = container.querySelector('.auth-panel--signup') as HTMLElement;
 
-    await user.type(within(signupPanel).getByPlaceholderText('Full Name'), 'New User');
-    await user.type(within(signupPanel).getByPlaceholderText('Work Email'), 'newuser@opspilot.io');
-    await user.type(within(signupPanel).getByPlaceholderText('Password'), 'SecurePass123!');
-    await user.type(within(signupPanel).getByPlaceholderText('Confirm'), 'SecurePass123!');
+    await user.type(within(signupPanel).getByLabelText('Full name'), 'New User');
+    await user.type(within(signupPanel).getByLabelText('Work email'), 'newuser@opspilot.io');
+    await user.type(within(signupPanel).getByLabelText('Password'), 'SecurePass123!');
+    await user.type(within(signupPanel).getByLabelText('Confirm password'), 'SecurePass123!');
     await user.click(within(signupPanel).getByRole('button', { name: /Create Account/i }));
 
     await waitFor(() => {

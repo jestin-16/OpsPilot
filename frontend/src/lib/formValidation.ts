@@ -94,7 +94,13 @@ export const DeploymentFormSchema = z.object({
     .regex(/^[A-Za-z0-9_][A-Za-z0-9_.+-]*$/, 'Use a version tag such as v1.0.0, a build number or a commit hash'),
   environment: z.enum(['Production', 'Staging', 'QA']),
   status: z.enum(['Succeeded', 'Failed', 'In progress']),
+  service: z.string().trim()
+    .max(100, 'Service name must be 100 characters or fewer')
+    .refine(v => !v || RESOURCE_NAME_PATTERN.test(v), 'Service name must start with a letter or number and use letters, numbers, spaces, periods, underscores, apostrophes, parentheses or hyphens')
+    .optional(),
 });
+
+export const DeploymentCheckSchema = DeploymentFormSchema.omit({ status: true });
 
 export const IncidentFormSchema = z.object({
   projectId: z.number().int().positive('Select a project'),

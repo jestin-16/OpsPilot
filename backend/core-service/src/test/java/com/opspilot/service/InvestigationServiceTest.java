@@ -79,7 +79,7 @@ class InvestigationServiceTest {
         assertEquals(2,history.size());
         assertTrue(history.get(0).finding().contains("memory"));
         assertFalse(history.toString().contains("sensitive"));
-        assertEquals(first.evidence(),history.get(1).evidence());
+        assertEquals(first, history.get(1));
         sql.execute("delete from incidents");
         assertTrue(service.history(7L,owner).isEmpty());
     }

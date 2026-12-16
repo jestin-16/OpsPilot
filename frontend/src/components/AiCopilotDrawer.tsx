@@ -1,8 +1,9 @@
-import React, { useState, useRef, useEffect, useCallback } from 'react';
+import React, { useState, useRef, useEffect, useCallback, useContext } from 'react';
 import { Sparkles, X, Send, Copy, Check, Terminal, Shield, RotateCcw } from 'lucide-react';
-import { api, type AiDiagnosisResponse } from '../services/api';
+import { api, type AiDeepLink, type AiDiagnosisResponse } from '../services/api';
 import { OPEN_COPILOT_EVENT, TOGGLE_COPILOT_EVENT, type OpenCopilotDetail } from '../lib/copilotEvents';
 import { RichInlineText } from './git/PipelineLogInspector';
+import { ProjectContext } from '../context/ProjectContext';
 
 interface AiCopilotDrawerProps {
   hideFloatingTrigger?: boolean;
@@ -19,7 +20,38 @@ interface Message {
   projectId?: number | null;
   incidentId?: number | null;
   deploymentId?: number | null;
+  pipelineRunId?: number | null;
+  links?: AiDeepLink[];
   timestamp: string;
+}
+
+function buildMessageLinks(msg: Message): AiDeepLink[] {
+  const seen = new Set<string>();
+  const out: AiDeepLink[] = [];
+  const add = (label: string, path: string) => {
+    if (!path || seen.has(path)) return;
+    seen.add(path);
+    out.push({ label, path });
+  };
+
+  for (const link of msg.links ?? []) {
+    if (link?.label && link?.path) {
+      add(link.label, link.path);
+    }
+  }
+  if (msg.projectId) {
+    add('Project timeline', `/operations?project=${msg.projectId}`);
+  }
+  if (msg.incidentId && msg.projectId) {
+    add(`Incident #${msg.incidentId}`, `/incidents?incident=${msg.incidentId}&project=${msg.projectId}`);
+  }
+  if (msg.deploymentId) {
+    add(`Deployment #${msg.deploymentId}`, `/deployments/${msg.deploymentId}`);
+  }
+  if (msg.pipelineRunId) {
+    add(`Pipeline #${msg.pipelineRunId}`, `/pipelines/${msg.pipelineRunId}`);
+  }
+  return out;
 }
 
 const QUICK_PROMPTS = [
@@ -93,6 +125,15 @@ export const AiCopilotDrawer: React.FC<AiCopilotDrawerProps> = ({ hideFloatingTr
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [messages, setMessages] = useState<Message[]>([INITIAL_WELCOME]);
 
+  const projectCtx = useContext(ProjectContext);
+  const starterPrompts = projectCtx?.currentProjectId != null
+    ? [
+        `How is CPU and memory for project #${projectCtx.currentProjectId}?`,
+        `Which pods are unhealthy in project #${projectCtx.currentProjectId}?`,
+        ...QUICK_PROMPTS.slice(0, 2),
+      ]
+    : QUICK_PROMPTS;
+
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
@@ -131,6 +172,8 @@ export const AiCopilotDrawer: React.FC<AiCopilotDrawerProps> = ({ hideFloatingTr
         projectId: response.projectId,
         incidentId: response.incidentId,
         deploymentId: response.correlatedDeploymentId,
+        pipelineRunId: response.pipelineRunId,
+        links: response.links,
         rootCause: response.rootCause,
         remediation: response.suggestedRemediation,
         engineModel: response.engineModel || 'OpsPilot-NeuralTransformer-v2 (ONNX-INT8)',
@@ -139,12 +182,18 @@ export const AiCopilotDrawer: React.FC<AiCopilotDrawerProps> = ({ hideFloatingTr
       };
 
       setMessages((prev) => [...prev, assistantMessage]);
-    } catch {
+    } catch (err: unknown) {
+      const httpErr = err as { response?: { status?: number; data?: { message?: string } } };
+      const status = httpErr?.response?.status;
+      const serverMsg = httpErr?.response?.data?.message;
+      const isPolicyOrScopeError = Boolean(serverMsg && (status === 400 || status === 403 || status === 404));
       const errorMessage: Message = {
         id: `err-${Date.now()}`,
         sender: 'assistant',
-        text: 'Unable to query local neural engine. Verify `ai-service` is online on `http://localhost:8086`.',
-        engineModel: 'Fallback Engine',
+        text: isPolicyOrScopeError
+          ? serverMsg!
+          : 'Unable to query local neural engine. Verify `ai-service` is online on `http://localhost:8086`.',
+        engineModel: isPolicyOrScopeError ? 'Scope & Access Policy' : 'Fallback Engine',
         latencyMs: 0,
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       };
@@ -310,11 +359,19 @@ export const AiCopilotDrawer: React.FC<AiCopilotDrawerProps> = ({ hideFloatingTr
                   ) : (
                     <div className="w-full rounded-2xl rounded-bl-sm border border-op-border bg-op-raised/65 px-4 py-3 text-op-fg">
                       <CopilotMarkdown content={msg.text} />
-                      <div className="flex flex-wrap gap-3 text-xs font-semibold underline">
-                        {msg.projectId && <a href={'/operations?project=' + msg.projectId}>Project timeline</a>}
-                        {msg.incidentId && msg.projectId && <a href={`/incidents?incident=${msg.incidentId}&project=${msg.projectId}`}>Incident #{msg.incidentId}</a>}
-                        {msg.deploymentId && <a href={'/deployments/' + msg.deploymentId}>Deployment #{msg.deploymentId}</a>}
-                      </div>
+                      {(() => {
+                        const links = buildMessageLinks(msg);
+                        if (links.length === 0) return null;
+                        return (
+                          <div className="mt-2.5 flex flex-wrap gap-3 text-xs font-semibold underline">
+                            {links.map((link) => (
+                              <a key={link.path} href={link.path} className="text-op-accent hover:opacity-80">
+                                {link.label}
+                              </a>
+                            ))}
+                          </div>
+                        );
+                      })()}
 
                       {msg.engineModel && (
                         <div className="mt-3 flex items-center justify-between gap-2 border-t border-op-border pt-2 text-[10px] font-mono text-op-subtle">
@@ -358,7 +415,7 @@ export const AiCopilotDrawer: React.FC<AiCopilotDrawerProps> = ({ hideFloatingTr
                     Suggested Diagnostics
                   </span>
                   <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
-                    {QUICK_PROMPTS.map((prompt) => (
+                    {starterPrompts.map((prompt) => (
                       <button
                         key={prompt}
                         type="button"

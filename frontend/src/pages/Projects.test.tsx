@@ -9,7 +9,8 @@ vi.mock('../services/api', () => ({
   api: {
     getProjects: vi.fn(),
     getDeployments: vi.fn(),
-    getDeploymentRisk: vi.fn().mockResolvedValue({level:'Medium',score:35,strategy:'Use a canary',utilization:{cpu:0},completed:1,failed:0,resources:1,unhealthy:1,alerts:0,severe:0}),
+    getDeploymentRisk: vi.fn().mockResolvedValue({level:'Medium',score:35,strategy:'Use a canary',utilization:{cpu:0},completed:1,failed:0,resources:1,unhealthy:1,alerts:0,severe:0,calibration:[]}),
+    saveDeploymentRiskCheck: vi.fn(),
     recordDeployment: vi.fn(),
     deleteProject: vi.fn(),
   },
@@ -190,5 +191,111 @@ describe('Projects - Deployments Dialog', () => {
     await waitFor(() => {
       expect(screen.queryByText(/Deployments of/i)).not.toBeInTheDocument();
     });
+  });
+
+  it('wires optional trimmed service into risk preview, submission and history display', async () => {
+    const user = userEvent.setup();
+    (api.getDeployments as ReturnType<typeof vi.fn>)
+      .mockResolvedValueOnce(mockDeployments)
+      .mockResolvedValueOnce([
+        { ...mockDeployments[0], id: 503, version: 'v1.0.0', service: 'payments-api' },
+        mockDeployments[0],
+      ]);
+    renderComponent();
+
+    await waitFor(() => {
+      expect(screen.getByText('Order Service')).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole('button', { name: /Deployments/i }));
+    await waitFor(() => {
+      expect(api.getDeploymentRisk).toHaveBeenCalledWith(101, 'Production');
+      expect(screen.getByText('—')).toBeInTheDocument();
+    });
+
+    const serviceInput = screen.getByLabelText(/Service \(optional\)/i);
+    await user.type(serviceInput, '  payments-api  ');
+
+    await waitFor(() => {
+      expect(api.getDeploymentRisk).toHaveBeenCalledWith(101, 'Production', 'payments-api');
+      expect(screen.getByText(/Production · payments-api/)).toBeInTheDocument();
+      expect(screen.getByText(/0 of 1 completed releases failed \(payments-api\)/)).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole('button', { name: /Record deployment/i }));
+
+    await waitFor(() => {
+      expect(api.recordDeployment).toHaveBeenCalledWith(101, {
+        version: 'v1.0.0',
+        environment: 'Production',
+        status: 'Succeeded',
+        service: 'payments-api',
+      });
+      expect(screen.getByText('payments-api')).toBeInTheDocument();
+    });
+
+    await user.clear(serviceInput);
+    await waitFor(() => {
+      expect(api.getDeploymentRisk).toHaveBeenLastCalledWith(101, 'Production');
+    });
+
+    await user.type(serviceInput, '<script>');
+    await user.click(screen.getByRole('button', { name: /Record deployment/i }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/Service name/i);
+    expect(api.recordDeployment).toHaveBeenCalledTimes(1);
+  });
+
+  it('saves pre-deploy check explicitly with current form values and shows confirmation or errors', async () => {
+    const user = userEvent.setup();
+    (api.saveDeploymentRiskCheck as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+      id: 91,
+      projectId: 101,
+      version: 'v2.4.0',
+      environment: 'Staging',
+      service: 'payments-api',
+      score: 35,
+      level: 'Medium',
+      strategy: 'Use a canary',
+      completed: 1,
+      failed: 0,
+      alerts: 0,
+      severe: 0,
+      resources: 1,
+      unhealthy: 1,
+      checkedAt: '2026-12-16T10:00:00',
+    });
+
+    renderComponent();
+    await waitFor(() => {
+      expect(screen.getByText('Order Service')).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole('button', { name: /Deployments/i }));
+    await screen.findByText('Use a canary');
+    expect(api.saveDeploymentRiskCheck).not.toHaveBeenCalled();
+
+    const versionInput = screen.getByDisplayValue('v1.0.0');
+    await user.clear(versionInput);
+    await user.type(versionInput, '  v2.4.0  ');
+    await user.selectOptions(screen.getByDisplayValue('Production'), 'Staging');
+    await user.type(screen.getByLabelText(/Service \(optional\)/i), '  payments-api  ');
+
+    // Changing fields must not trigger automatic pre-deploy check writes.
+    expect(api.saveDeploymentRiskCheck).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', { name: /Save pre-deploy check/i }));
+
+    await waitFor(() => {
+      expect(api.saveDeploymentRiskCheck).toHaveBeenCalledWith(101, {
+        version: 'v2.4.0',
+        environment: 'Staging',
+        service: 'payments-api',
+      });
+    });
+    expect(await screen.findByText(/Saved pre-deploy check for v2\.4\.0 \(Staging · payments-api\): Medium · 35\/100\./)).toBeInTheDocument();
+
+    (api.saveDeploymentRiskCheck as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new Error('Server error'));
+    await user.click(screen.getByRole('button', { name: /Save pre-deploy check/i }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/Server error/);
   });
 });

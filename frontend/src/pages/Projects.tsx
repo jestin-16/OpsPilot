@@ -10,7 +10,7 @@ import { DEPLOYMENT_SOURCE_LABEL, deployedBy, deploymentStatusVariant } from '..
 import { Badge } from '../components/Badge';
 import { FolderGit2, Plus, Rocket, Trash2, ExternalLink, AlertCircle, Play, Globe, FileText, XCircle, Activity, TriangleAlert } from 'lucide-react';
 import { errorMessage } from '../services/projectApi';
-import { DeploymentFormSchema, validationMessage } from '../lib/formValidation';
+import { DeploymentFormSchema, DeploymentCheckSchema, validationMessage } from '../lib/formValidation';
 
 export const Projects: React.FC = () => {
   const { user } = useAuth();
@@ -23,9 +23,13 @@ export const Projects: React.FC = () => {
   const [deployments, setDeployments] = useState<Deployment[]>([]);
   const [version, setVersion] = useState('v1.0.0');
   const [environment, setEnvironment] = useState('Production');
+  const [service, setService] = useState('');
   const [deploymentStatus, setDeploymentStatus] = useState<DeploymentStatus>('Succeeded');
   const [triggering, setTriggering] = useState(false);
   const [deploymentError, setDeploymentError] = useState('');
+  const [savingCheck, setSavingCheck] = useState(false);
+  const [checkMessage, setCheckMessage] = useState('');
+  const [checkError, setCheckError] = useState('');
   const [projectPendingDeletion, setProjectPendingDeletion] = useState<Project | null>(null);
   const [deletingProject, setDeletingProject] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -72,6 +76,9 @@ export const Projects: React.FC = () => {
 
   const openDeployModal = async (project: Project) => {
     setDeploymentError('');
+    setCheckError('');
+    setCheckMessage('');
+    setService('');
     setDeployments([]);
     setSelectedProject(project);
     try {
@@ -82,17 +89,55 @@ export const Projects: React.FC = () => {
     }
   };
 
+  const handleSaveRiskCheck = async () => {
+    if (!selectedProject || savingCheck || triggering) return;
+    const trimmedService = service.trim();
+    const result = DeploymentCheckSchema.safeParse({
+      version,
+      environment,
+      ...(trimmedService ? { service: trimmedService } : {}),
+    });
+    if (!result.success) {
+      setDeploymentError('');
+      setCheckMessage('');
+      setCheckError(validationMessage(result.error));
+      return;
+    }
+    setDeploymentError('');
+    setCheckError('');
+    setCheckMessage('');
+    setSavingCheck(true);
+    try {
+      const saved = await api.saveDeploymentRiskCheck(selectedProject.id, result.data);
+      const scopeLabel = saved.service ? `${saved.environment} · ${saved.service}` : saved.environment;
+      const scoreLabel = saved.level === 'Incomplete' ? saved.level : `${saved.level} · ${saved.score}/100`;
+      setCheckMessage(`Saved pre-deploy check for ${saved.version} (${scopeLabel}): ${scoreLabel}.`);
+    } catch (err) {
+      setCheckError(errorMessage(err, 'Failed to save pre-deploy check'));
+    } finally {
+      setSavingCheck(false);
+    }
+  };
+
   const handleTriggerDeployment = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedProject || triggering) return;
-    const result = DeploymentFormSchema.safeParse({ version, environment, status: deploymentStatus });
-    if (!result.success) { setDeploymentError(validationMessage(result.error)); return; }
+    if (!selectedProject || triggering || savingCheck) return;
+    const trimmedService = service.trim();
+    const result = DeploymentFormSchema.safeParse({
+      version,
+      environment,
+      status: deploymentStatus,
+      ...(trimmedService ? { service: trimmedService } : {}),
+    });
+    if (!result.success) { setCheckError(''); setDeploymentError(validationMessage(result.error)); return; }
     setDeploymentError('');
+    setCheckError('');
     setTriggering(true);
     try {
       await api.recordDeployment(selectedProject.id, result.data);
       const updatedHistory = await api.getDeployments(selectedProject.id);
       setDeployments(updatedHistory);
+      setCheckMessage('');
     } catch (err) {
       setDeploymentError(errorMessage(err, 'Failed to record deployment'));
     } finally {
@@ -334,20 +379,29 @@ export const Projects: React.FC = () => {
 
               <section className="space-y-2 rounded-xl border border-op-border bg-op-surface p-4">
                 <h3 className="font-semibold">Release risk assessment</h3>
-                <DeploymentRisk key={selectedProject.id + ':' + environment + ':' + deployments.length}
-                  project={selectedProject.id} environment={environment} />
+                <DeploymentRisk key={selectedProject.id + ':' + environment + ':' + service.trim() + ':' + deployments.length}
+                  project={selectedProject.id} environment={environment} service={service} />
               </section>
 
               {/* Trigger Form */}
-              <form onSubmit={handleTriggerDeployment} noValidate className="grid grid-cols-1 sm:grid-cols-4 gap-6 items-end bg-op-raised p-6 rounded-2xl border border-op-border">
-                {deploymentError && <p role="alert" className="sm:col-span-4 text-sm font-semibold text-rose-600 dark:text-rose-400">{deploymentError}</p>}
+              <form onSubmit={handleTriggerDeployment} noValidate className="grid grid-cols-1 sm:grid-cols-4 gap-4 items-end bg-op-raised p-6 rounded-2xl border border-op-border">
+                {(deploymentError || checkError) && (
+                  <p role="alert" className="sm:col-span-4 text-sm font-semibold text-rose-600 dark:text-rose-400">
+                    {deploymentError || checkError}
+                  </p>
+                )}
+                {checkMessage && (
+                  <p role="status" className="sm:col-span-4 text-sm font-semibold text-emerald-700 dark:text-emerald-400">
+                    {checkMessage}
+                  </p>
+                )}
                 <div>
                   <label className="block text-xs font-bold text-op-muted uppercase tracking-wider mb-2 ml-1">
                     Environment
                   </label>
                   <select
                     value={environment}
-                    onChange={(e) => setEnvironment(e.target.value)}
+                    onChange={(e) => { setEnvironment(e.target.value); setCheckMessage(''); setCheckError(''); }}
                     className="w-full px-4 py-3 bg-op-surface border border-op-border rounded-xl text-op-fg font-medium text-sm focus:outline-none focus:border-op-accent focus:ring-2 focus:ring-op-accent/20"
                   >
                     <option value="Production">Production</option>
@@ -364,10 +418,30 @@ export const Projects: React.FC = () => {
                     type="text"
                     required
                     value={version}
-                    onChange={(e) => setVersion(e.target.value)}
+                    onChange={(e) => { setVersion(e.target.value); setCheckMessage(''); setCheckError(''); }}
                     placeholder="v1.0.0"
                     className="w-full px-4 py-3 bg-op-surface border border-op-border rounded-xl text-op-fg font-medium text-sm focus:outline-none focus:border-op-accent focus:ring-2 focus:ring-op-accent/20"
                   />
+                </div>
+
+                <div>
+                  <label htmlFor="deployment-service" className="block text-xs font-bold text-op-muted uppercase tracking-wider mb-2 ml-1">
+                    Service (optional)
+                  </label>
+                  <input
+                    id="deployment-service"
+                    type="text"
+                    list="project-deployment-services"
+                    value={service}
+                    onChange={(e) => { setService(e.target.value); setCheckMessage(''); setCheckError(''); }}
+                    placeholder="e.g. payments-api"
+                    className="w-full px-4 py-3 bg-op-surface border border-op-border rounded-xl text-op-fg font-medium text-sm focus:outline-none focus:border-op-accent focus:ring-2 focus:ring-op-accent/20"
+                  />
+                  <datalist id="project-deployment-services">
+                    {[...new Set(deployments.map((d) => d.service).filter((s): s is string => Boolean(s)))].map((s) => (
+                      <option key={s} value={s} />
+                    ))}
+                  </datalist>
                 </div>
 
                 <div>
@@ -385,14 +459,24 @@ export const Projects: React.FC = () => {
                   </select>
                 </div>
 
-                <button
-                  type="submit"
-                  disabled={triggering}
-                  className="px-5 py-3 bg-op-accent hover:bg-op-accent-hover text-op-accent-fg font-bold text-sm rounded-xl shadow-op-sm flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 transition-colors h-[46px]"
-                >
-                  <Play className="w-4 h-4 fill-current" />
-                  <span>{triggering ? 'Recording...' : 'Record deployment'}</span>
-                </button>
+                <div className="sm:col-span-4 flex flex-wrap items-center justify-end gap-3">
+                  <button
+                    type="button"
+                    onClick={handleSaveRiskCheck}
+                    disabled={savingCheck || triggering}
+                    className="px-4 py-3 rounded-xl border border-op-border bg-op-surface hover:bg-op-raised text-op-fg font-bold text-sm cursor-pointer disabled:opacity-50 transition-colors h-[46px]"
+                  >
+                    {savingCheck ? 'Saving check…' : 'Save pre-deploy check'}
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={triggering || savingCheck}
+                    className="px-5 py-3 bg-op-accent hover:bg-op-accent-hover text-op-accent-fg font-bold text-sm rounded-xl shadow-op-sm flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 transition-colors h-[46px]"
+                  >
+                    <Play className="w-4 h-4 fill-current" />
+                    <span>{triggering ? 'Recording...' : 'Record deployment'}</span>
+                  </button>
+                </div>
               </form>
 
               {/* Deployment History Table */}
@@ -411,6 +495,7 @@ export const Projects: React.FC = () => {
                       <thead className="bg-op-raised text-op-muted uppercase text-xs font-bold tracking-wider border-b border-op-border sticky top-0 z-10">
                         <tr>
                           <th className="py-3 px-5">Version</th>
+                          <th className="py-3 px-5">Service</th>
                           <th className="py-3 px-5">Env</th>
                           <th className="py-3 px-5">Status</th>
                           <th className="py-3 px-5">Deployed By</th>
@@ -422,6 +507,7 @@ export const Projects: React.FC = () => {
                         {deployments.map((d) => (
                           <tr key={d.id} className="hover:bg-op-raised/60 transition-colors">
                             <td className="py-3 px-5 font-mono text-op-accent font-bold text-xs">{d.version}</td>
+                            <td className="py-3 px-5 font-mono text-op-muted text-xs">{d.service || '—'}</td>
                             <td className="py-3 px-5 font-semibold text-op-fg text-xs">{d.environment}</td>
                             <td className="py-3 px-5">
                               <Badge variant={deploymentStatusVariant(d.status)}>{d.status}</Badge>

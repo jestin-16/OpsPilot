@@ -121,8 +121,8 @@ function CopilotMarkdown({ content }: { content: string }) {
 const INITIAL_WELCOME: Message = {
   id: 'welcome-1',
   sender: 'assistant',
-  text: 'Welcome to **OpsPilot Sovereign AI Agent**.\n\nPowered by **Hybrid Local SLM + ONNX-INT8 Neural Tools** with RBAC-scoped access to your projects, pods, logs, incidents, pipelines, SLOs, and approval-gated remediations.\n\nAsk about your workspace (`hi`, `summarize project #1`), inspect unhealthy pods, or diagnose deployment and pipeline failures.',
-  engineModel: 'OpsPilot-HybridAgent (ONNX-INT8)',
+  text: 'Welcome to **OpsPilot Sovereign AI Agent**.\n\nPowered by **Hybrid Local SLM + Dual-Pooling Neural Transformer (ONNX-INT8)** with RBAC-scoped tools across your projects, pods, logs, incidents, pipelines, SLOs, and approval-gated remediations.\n\nAsk about your workspace (`hi`, `summarize project #1`), inspect unhealthy pods, or diagnose deployment and pipeline failures.',
+  engineModel: 'OpsPilot-NeuralTransformer-v2 (ONNX-INT8)',
   latencyMs: 1,
   timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
 };

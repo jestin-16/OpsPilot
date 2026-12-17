@@ -9,7 +9,7 @@ ENV PYTHONUNBUFFERED=1 \
 COPY requirements.txt .
 RUN pip install --no-cache-dir --extra-index-url https://download.pytorch.org/whl/cpu -r requirements.txt
 
-COPY model_def.py engine.py service.py dataset_generator.py fetch_real_datasets.py train_optimal_model.py train_remediation_model.py export_onnx.py retrain_job.py train_complete.py ./
+COPY model_def.py engine.py service.py agent.py dataset_generator.py fetch_real_datasets.py train_optimal_model.py train_remediation_model.py export_onnx.py retrain_job.py train_complete.py ./
 RUN mkdir -p /app/models
 COPY data/ ./data/
 

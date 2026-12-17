@@ -479,6 +479,68 @@ class AiAssistantServiceTest {
         }
     }
 
+    @Test
+    void greetingAndMultiStepAgentLoopEnforceProjectRbacAndReturnActionProposals() throws Exception {
+        EmbeddedDatabase database = createProjectSchema();
+        com.sun.net.httpserver.HttpServer mockAi = com.sun.net.httpserver.HttpServer.create(
+                new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        try {
+            JdbcTemplate db = new JdbcTemplate(database);
+            db.execute("create table incident_investigations(id bigint, incident_id bigint, project_id bigint, finding varchar, evidence varchar)");
+            db.execute("create table remediation_executions(id bigint, incident_id bigint, project_id bigint, action_type varchar, target_resource varchar, status varchar, approved_by_name varchar, outcome_message varchar)");
+            db.execute("insert into incidents(id, project_id, severity, status, created_at) values(5, 10, 'CRITICAL', 'OPEN', current_timestamp)");
+            db.execute("insert into incidents(id, project_id, severity, status, created_at) values(99, 13, 'HIGH', 'OPEN', current_timestamp)");
+
+            Project ownedProject = projects.findById(10L).orElseThrow();
+            Project strangerProject = new Project("secret-proj", "", null, stranger, "ACTIVE");
+            strangerProject.setId(13L);
+            when(projects.findById(13L)).thenReturn(Optional.of(strangerProject));
+            when(projects.findByOwner(owner)).thenReturn(List.of(ownedProject));
+
+            ReflectionTestUtils.setField(service, "db", db);
+
+            // 1. Offline greeting summarizes only owner's accessible projects
+            AiDiagnosisResponse greeting = service.diagnose(new AiQueryRequest("hi", null), owner);
+            assertTrue(greeting.getSummary().contains("Project #10 (payments)"));
+            assertFalse(greeting.getSummary().contains("secret-proj"));
+
+            // 2. Multi-step agent loop via /api/v1/ai/agent enforces RBAC on tool calls
+            mockAi.createContext("/api/v1/ai/agent", exchange -> {
+                String body = new String(exchange.getRequestBody().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+                byte[] resp;
+                if (!body.contains("\"tool\":\"get_incident_details\"")) {
+                    resp = """
+                            {"type":"tool_call","tool":"get_incident_details","arguments":{"incidentId":99},"thought":"Checking incident 99","engineModel":"OpsPilot-HybridAgent","inferenceTimeMs":1}
+                            """.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                } else {
+                    resp = """
+                            {"type":"final","reply":"Checked access policy for incident.","rootCause":"Access check","confidence":"Hybrid Agent","suggestedRemediation":"","engineModel":"qwen2.5:1.5b + ONNX-INT8","inferenceTimeMs":12,"proposals":[{"proposalId":"p-1","actionKind":"RUN_INVESTIGATION","title":"Run Automated Investigation","description":"Gather incident evidence","projectId":10,"incidentId":5,"payload":{"incidentId":5},"requiresApproval":true}]}
+                            """.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                }
+                exchange.getResponseHeaders().set("Content-Type", "application/json");
+                exchange.sendResponseHeaders(200, resp.length);
+                exchange.getResponseBody().write(resp);
+                exchange.close();
+            });
+            mockAi.start();
+            ReflectionTestUtils.setField(service, "aiServiceUrl", "http://127.0.0.1:" + mockAi.getAddress().getPort());
+
+            AiQueryRequest req = new AiQueryRequest("Check what is happening in my workspace", null);
+            req.setHistory(List.of(new AiQueryRequest.HistoryItem("user", "hi")));
+            AiDiagnosisResponse agentResp = service.diagnose(req, owner);
+
+            assertEquals("qwen2.5:1.5b + ONNX-INT8", agentResp.getEngineModel());
+            assertEquals(1, agentResp.getAgentSteps().size());
+            assertEquals("get_incident_details", agentResp.getAgentSteps().get(0).tool());
+            assertFalse(agentResp.getAgentSteps().get(0).ok());
+            assertEquals(1, agentResp.getActionProposals().size());
+            assertTrue(agentResp.getActionProposals().get(0).requiresApproval());
+        } finally {
+            mockAi.stop(0);
+            database.shutdown();
+        }
+    }
+
     private static EmbeddedDatabase createProjectSchema() {
         EmbeddedDatabase database = new EmbeddedDatabaseBuilder()
                 .generateUniqueName(true)

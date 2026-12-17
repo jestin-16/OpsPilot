@@ -3,14 +3,29 @@ package com.opspilot.dto;
 import com.opspilot.entity.LogEntity;
 
 import java.util.List;
+import java.util.Map;
 
 public class AiDiagnosisResponse {
     public record DeepLink(String label, String path) {}
+    public record AgentStep(String tool, String summary, boolean ok) {}
+    public record ActionProposal(
+            String proposalId,
+            String actionKind,
+            String title,
+            String description,
+            Long projectId,
+            Long incidentId,
+            Long pipelineRunId,
+            Map<String, Object> payload,
+            boolean requiresApproval
+    ) {}
 
     private Long projectId;
     private Long incidentId;
     private Long pipelineRunId;
     private List<DeepLink> links;
+    private List<AgentStep> agentSteps;
+    private List<ActionProposal> actionProposals;
     public Long getProjectId() { return projectId; }
     public void setProjectId(Long id) { projectId = id; }
     public Long getIncidentId() { return incidentId; }
@@ -19,6 +34,10 @@ public class AiDiagnosisResponse {
     public void setPipelineRunId(Long id) { pipelineRunId = id; }
     public List<DeepLink> getLinks() { return links; }
     public void setLinks(List<DeepLink> links) { this.links = links; }
+    public List<AgentStep> getAgentSteps() { return agentSteps; }
+    public void setAgentSteps(List<AgentStep> agentSteps) { this.agentSteps = agentSteps; }
+    public List<ActionProposal> getActionProposals() { return actionProposals; }
+    public void setActionProposals(List<ActionProposal> actionProposals) { this.actionProposals = actionProposals; }
 
     private String query;
     private String rootCause;

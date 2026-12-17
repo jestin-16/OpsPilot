@@ -29,6 +29,10 @@ public class ProjectAccess {
         return project;
     }
 
+    public ProjectRepository projectRepository() {
+        return projectRepository;
+    }
+
     public static boolean isPrivileged(User user) {
         if (user.getRoles() == null) return false;
         return user.getRoles().stream().anyMatch(role -> {

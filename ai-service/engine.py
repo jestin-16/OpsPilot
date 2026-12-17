@@ -1023,7 +1023,15 @@ class OpsPilotAiEngine:
                 f"Evaluated {len(batch_inputs)} grounded record(s); no acute neural log fault patterns flagged above threshold."
             )
 
-        p_lower = prompt.lower()
+        p_lower = prompt.lower().strip()
+
+        if p_lower in {"hi", "hello", "hey", "yo", "help", "good morning", "good afternoon", "good evening"} or p_lower.startswith(("hi ", "hello ", "hey ")):
+            return (
+                "### OpsPilot Sovereign AI Agent\n\n"
+                f"Online with `{self.engine_mode}` neural diagnostics and grounded platform tools.\n\n"
+                "- **Ask about a project**: `Summarize project #1`, `Which pods are unhealthy in project #1?`, `How is CPU and memory for project #1?`\n"
+                "- **Investigate failures**: `Review incident #5`, `Why did pipeline #7 fail?`, or paste a stack trace for root-cause analysis."
+            )
 
         # If prompt references GitHub Actions / CI/CD / PR / commit failure, run pipeline analyzer directly
         if any(k in p_lower for k in ["github action", "workflow", "ci/cd", "pipeline failed", "pull request", "npm err", "exit code", "compilation", "test failed"]):

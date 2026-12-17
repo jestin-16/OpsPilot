@@ -20,6 +20,11 @@ from engine import (
     ErrorAnalysisResponse,
     LogItem,
 )
+from agent import (
+    OpsPilotAgent,
+    AgentStepRequest,
+    AgentStepResponse,
+)
 
 app = FastAPI(
     title="OpsPilot Sovereign AIOps Engine",
@@ -36,6 +41,7 @@ app.add_middleware(
 )
 
 engine = OpsPilotAiEngine()
+agent = OpsPilotAgent(engine)
 
 class ChatRequest(BaseModel):
     prompt: str
@@ -70,6 +76,7 @@ class DriftCheckRequest(BaseModel):
 
 @app.get("/api/v1/ai/health")
 def health():
+    ollama = agent.get_ollama_status()
     return {
         "status": "UP",
         "service": "opspilot-ai-service",
@@ -77,6 +84,9 @@ def health():
         "remediation_ready": engine.is_remediation_ready,
         "device": engine.device,
         "engine_mode": engine.engine_mode,
+        "agent_mode": f"Ollama ({ollama['ollama_model']}) + {engine.engine_mode}" if ollama["ollama_ready"] else f"HybridAgent ({engine.engine_mode})",
+        "ollama_ready": ollama["ollama_ready"],
+        "ollama_model": ollama["ollama_model"],
         "classes": len(engine.classes),
         "warmup_ms": engine.warmup_ms,
         "model": "OpsPilot-NeuralTransformer-v2"
@@ -88,10 +98,14 @@ def model_info():
     macro_f1 = engine.model_metadata.get("macro_f1", 90.35)
     samples = engine.model_metadata.get("test_samples", 3278)
     total_approx = samples * 10 if samples > 3000 else 32769
+    ollama = agent.get_ollama_status()
     return {
         "model_name": "OpsPilot-NeuralTransformer-v2 (Deep Dual-Pooling)",
         "architecture": "Deep Transformer Encoder (8 Heads, 2 Layers, Dual-Pooling Fusion)",
         "remediation_model": "AIOpsSeq2SeqTransformer" if engine.is_remediation_ready else "Taxonomy-Fallback",
+        "agent_runtime": f"Ollama {ollama['ollama_model']} + Tool-Calling Loop" if ollama["ollama_ready"] else "Hybrid Tool-Calling Planner + ONNX INT8",
+        "ollama_ready": ollama["ollama_ready"],
+        "ollama_model": ollama["ollama_model"],
         "accuracy": f"{acc}% test accuracy ({macro_f1}% macro-F1) across {total_approx:,} multi-domain telemetry logs",
         "macro_f1": macro_f1,
         "classes": len(engine.classes),
@@ -146,6 +160,13 @@ def chat(request: ChatRequest):
         model=f"OpsPilot-NeuralTransformer-v2 ({engine.engine_mode})",
         inferenceTimeMs=max(elapsed, 1)
     )
+
+@app.post("/api/v1/ai/agent", response_model=AgentStepResponse)
+def agent_step(request: AgentStepRequest):
+    try:
+        return agent.step(request)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Agent step error: {str(e)}")
 
 @app.post("/api/v1/ai/classify", response_model=ClassifyResponse)
 def classify(request: ClassifyRequest):

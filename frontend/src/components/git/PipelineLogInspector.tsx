@@ -42,9 +42,9 @@ export interface LogSection {
 const ERROR_LINE_RE = /(##\[error\]|\berror\b[:\s]|\bfatal\b|exception|\bfailed\b|npm err!|assertionerror|traceback|exit code [1-9]|cannot find symbol|\berror ts\d+)/i;
 const WARN_LINE_RE = /(##\[warning\]|\bwarn(?:ing)?\b[:\s])/i;
 
-/** Renders lightweight **bold** and `inline code` tokens from AI diagnosis strings without raw markdown symbols. */
+/** Renders lightweight **bold**, *italic*, and `inline code` tokens from AI diagnosis strings without raw markdown symbols. */
 export const RichInlineText: React.FC<{ text: string; className?: string }> = ({ text, className = '' }) => {
-  const parts = text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
+  const parts = text.split(/(\*\*[^*]+\*\*|\*[^*\n]+\*|`[^`]+`)/g);
   return (
     <span className={className}>
       {parts.map((part, idx) => {
@@ -53,6 +53,13 @@ export const RichInlineText: React.FC<{ text: string; className?: string }> = ({
             <strong key={idx} className="font-semibold text-op-fg">
               {part.slice(2, -2)}
             </strong>
+          );
+        }
+        if (part.startsWith('*') && part.endsWith('*') && part.length > 2) {
+          return (
+            <em key={idx} className="italic text-op-fg/90">
+              {part.slice(1, -1)}
+            </em>
           );
         }
         if (part.startsWith('`') && part.endsWith('`') && part.length > 2) {

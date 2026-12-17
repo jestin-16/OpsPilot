@@ -1,6 +1,13 @@
 import React, { useState, useRef, useEffect, useCallback, useContext } from 'react';
-import { Sparkles, X, Send, Copy, Check, Terminal, Shield, RotateCcw, Cpu } from 'lucide-react';
-import { api, type AiDeepLink, type AiDiagnosisResponse } from '../services/api';
+import { Sparkles, X, Send, Copy, Check, Terminal, Shield, RotateCcw, Cpu, Wrench } from 'lucide-react';
+import {
+  api,
+  type AiActionProposal,
+  type AiAgentStep,
+  type AiDeepLink,
+  type AiDiagnosisResponse,
+  type AiHistoryItem,
+} from '../services/api';
 import { OPEN_COPILOT_EVENT, TOGGLE_COPILOT_EVENT, type OpenCopilotDetail } from '../lib/copilotEvents';
 import { RichInlineText } from './git/PipelineLogInspector';
 import { ProjectContext } from '../context/ProjectContext';
@@ -22,6 +29,8 @@ interface Message {
   deploymentId?: number | null;
   pipelineRunId?: number | null;
   links?: AiDeepLink[];
+  agentSteps?: AiAgentStep[];
+  actionProposals?: AiActionProposal[];
   timestamp: string;
 }
 
@@ -112,8 +121,8 @@ function CopilotMarkdown({ content }: { content: string }) {
 const INITIAL_WELCOME: Message = {
   id: 'welcome-1',
   sender: 'assistant',
-  text: 'Welcome to **OpsPilot Sovereign AIOps Copilot**.\n\nPowered by **Dual-Pooling Neural Transformer** running locally on-premise with sub-millisecond ONNX INT8 latency and zero cloud data egress.\n\nAsk me to diagnose deployment failures, inspect pipeline/pod errors, or generate step-by-step rescue commands.',
-  engineModel: 'OpsPilot-NeuralTransformer-v2 (ONNX-INT8)',
+  text: 'Welcome to **OpsPilot Sovereign AI Agent**.\n\nPowered by **Hybrid Local SLM + ONNX-INT8 Neural Tools** with RBAC-scoped access to your projects, pods, logs, incidents, pipelines, SLOs, and approval-gated remediations.\n\nAsk about your workspace (`hi`, `summarize project #1`), inspect unhealthy pods, or diagnose deployment and pipeline failures.',
+  engineModel: 'OpsPilot-HybridAgent (ONNX-INT8)',
   latencyMs: 1,
   timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
 };
@@ -124,11 +133,15 @@ export const AiCopilotDrawer: React.FC<AiCopilotDrawerProps> = ({ hideFloatingTr
   const [loading, setLoading] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [messages, setMessages] = useState<Message[]>([INITIAL_WELCOME]);
+  const [proposalStates, setProposalStates] = useState<Record<string, { status: 'idle' | 'running' | 'done' | 'error'; message?: string }>>({});
   const [aiHealth, setAiHealth] = useState<{
     status: string;
     ready: boolean;
     model: string;
     engine_mode?: string;
+    agent_mode?: string;
+    ollama_ready?: boolean;
+    ollama_model?: string | null;
     classes?: number;
     warmup_ms?: number;
   } | null>(null);
@@ -138,6 +151,9 @@ export const AiCopilotDrawer: React.FC<AiCopilotDrawerProps> = ({ hideFloatingTr
     accuracy: string;
     device: string;
     privacy: string;
+    agent_runtime?: string;
+    ollama_ready?: boolean;
+    ollama_model?: string | null;
     engine_mode?: string;
     classes?: number;
   } | null>(null);
@@ -160,6 +176,11 @@ export const AiCopilotDrawer: React.FC<AiCopilotDrawerProps> = ({ hideFloatingTr
     const promptToSend = (customPrompt || input).trim();
     if (!promptToSend || loading) return;
 
+    const priorHistory: AiHistoryItem[] = messages
+      .filter((m) => !m.id.startsWith('welcome-') && !m.id.startsWith('err-'))
+      .slice(-6)
+      .map((m) => ({ role: m.sender, content: m.text }));
+
     const userMessage: Message = {
       id: `user-${Date.now()}`,
       sender: 'user',
@@ -172,9 +193,19 @@ export const AiCopilotDrawer: React.FC<AiCopilotDrawerProps> = ({ hideFloatingTr
     setLoading(true);
 
     try {
-      const response: AiDiagnosisResponse = await api.queryAiAssistant({
-        prompt: promptToSend,
-      });
+      const payload: {
+        prompt: string;
+        projectId?: number;
+        history?: AiHistoryItem[];
+      } = { prompt: promptToSend };
+      if (projectCtx?.currentProjectId != null) {
+        payload.projectId = projectCtx.currentProjectId;
+      }
+      if (priorHistory.length > 0) {
+        payload.history = priorHistory;
+      }
+
+      const response: AiDiagnosisResponse = await api.queryAiAssistant(payload);
 
       let responseText = response.summary || response.rootCause || 'Analysis complete.';
       if (
@@ -193,6 +224,8 @@ export const AiCopilotDrawer: React.FC<AiCopilotDrawerProps> = ({ hideFloatingTr
         deploymentId: response.correlatedDeploymentId,
         pipelineRunId: response.pipelineRunId,
         links: response.links,
+        agentSteps: response.agentSteps,
+        actionProposals: response.actionProposals,
         rootCause: response.rootCause,
         remediation: response.suggestedRemediation,
         engineModel: response.engineModel || 'OpsPilot-NeuralTransformer-v2 (ONNX-INT8)',
@@ -206,13 +239,17 @@ export const AiCopilotDrawer: React.FC<AiCopilotDrawerProps> = ({ hideFloatingTr
       const status = httpErr?.response?.status;
       const serverMsg = httpErr?.response?.data?.message;
       const isPolicyOrScopeError = Boolean(serverMsg && (status === 400 || status === 403 || status === 404));
+      const isGatewayOrNetworkError = !httpErr?.response || status === 502 || status === 503 || status === 504;
+      const text = isPolicyOrScopeError
+        ? serverMsg!
+        : isGatewayOrNetworkError
+          ? 'Copilot backend (`observability-service`) is temporarily unreachable or starting up. Please retry in a few seconds.'
+          : serverMsg || 'Unable to query Copilot API (`observability-service`). Check backend service logs and retry.';
       const errorMessage: Message = {
         id: `err-${Date.now()}`,
         sender: 'assistant',
-        text: isPolicyOrScopeError
-          ? serverMsg!
-          : 'Unable to query local neural engine. Verify `ai-service` is online on `http://localhost:8086`.',
-        engineModel: isPolicyOrScopeError ? 'Scope & Access Policy' : 'Fallback Engine',
+        text,
+        engineModel: isPolicyOrScopeError ? 'Scope & Access Policy' : 'Service Unavailable',
         latencyMs: 0,
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       };
@@ -220,7 +257,55 @@ export const AiCopilotDrawer: React.FC<AiCopilotDrawerProps> = ({ hideFloatingTr
     } finally {
       setLoading(false);
     }
-  }, [input, loading]);
+  }, [input, loading, messages, projectCtx?.currentProjectId]);
+
+  const handleApproveProposal = useCallback(async (proposal: AiActionProposal) => {
+    const pid = proposal.proposalId;
+    setProposalStates((prev) => ({ ...prev, [pid]: { status: 'running' } }));
+    try {
+      const payload = proposal.payload ?? {};
+      const incidentId = proposal.incidentId ?? (typeof payload.incidentId === 'number' ? payload.incidentId : undefined);
+      if (proposal.actionKind === 'RUN_INVESTIGATION' && incidentId != null) {
+        const report = await api.investigate(incidentId);
+        setProposalStates((prev) => ({
+          ...prev,
+          [pid]: { status: 'done', message: `Investigation saved: ${report.finding || 'Completed'}` },
+        }));
+        return;
+      }
+      if (proposal.actionKind === 'EXECUTE_REMEDIATION' && incidentId != null) {
+        const rawParams = payload.parameters;
+        const parameters: Record<string, string> = {};
+        if (rawParams && typeof rawParams === 'object') {
+          for (const [k, v] of Object.entries(rawParams as Record<string, unknown>)) {
+            if (v != null) parameters[k] = String(v);
+          }
+        }
+        const record = await api.executeRemediation(incidentId, {
+          approved: true,
+          runbookId: String(payload.runbookId || 'MANUAL-ACTION'),
+          actionType: String(payload.actionType || 'K8S_RESTART_POD'),
+          targetProvider: String(payload.targetProvider || 'KUBERNETES'),
+          targetResource: String(payload.targetResource || 'workload-pod'),
+          parameters,
+        });
+        setProposalStates((prev) => ({
+          ...prev,
+          [pid]: { status: 'done', message: `${record.status}: ${record.outcomeMessage}` },
+        }));
+        return;
+      }
+      setProposalStates((prev) => ({
+        ...prev,
+        [pid]: { status: 'error', message: 'Unsupported action proposal payload.' },
+      }));
+    } catch {
+      setProposalStates((prev) => ({
+        ...prev,
+        [pid]: { status: 'error', message: 'Action failed or permission denied.' },
+      }));
+    }
+  }, []);
 
   useEffect(() => {
     if (isOpen) {
@@ -416,6 +501,11 @@ export const AiCopilotDrawer: React.FC<AiCopilotDrawerProps> = ({ hideFloatingTr
                 <p className="font-mono text-[10px] text-op-sage">
                   {aiModelInfo.accuracy} · {aiModelInfo.privacy}
                 </p>
+                {aiModelInfo.agent_runtime && (
+                  <p className="font-mono text-[10px] text-op-muted">
+                    Agent: {aiModelInfo.agent_runtime}
+                  </p>
+                )}
               </div>
             )}
 
@@ -432,7 +522,65 @@ export const AiCopilotDrawer: React.FC<AiCopilotDrawerProps> = ({ hideFloatingTr
                     </div>
                   ) : (
                     <div className="w-full rounded-2xl rounded-bl-sm border border-op-border bg-op-raised/65 px-4 py-3 text-op-fg">
+                      {msg.agentSteps && msg.agentSteps.length > 0 && (
+                        <div className="mb-2.5 flex flex-wrap gap-1.5">
+                          {msg.agentSteps.map((step, sIdx) => (
+                            <span
+                              key={`${msg.id}-step-${sIdx}`}
+                              title={step.summary}
+                              className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 font-mono text-[10px] ${
+                                step.ok
+                                  ? 'border-op-border bg-op-surface text-op-muted'
+                                  : 'border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-300'
+                              }`}
+                            >
+                              <Wrench className="h-2.5 w-2.5 text-op-sage" />
+                              <span>{step.tool}</span>
+                            </span>
+                          ))}
+                        </div>
+                      )}
+
                       <CopilotMarkdown content={msg.text} />
+
+                      {msg.actionProposals && msg.actionProposals.length > 0 && (
+                        <div className="mt-3 space-y-2 border-t border-op-border pt-2.5">
+                          <span className="block font-mono text-[10px] font-semibold uppercase tracking-wider text-op-subtle">
+                            Proposed Actions (Approval Required)
+                          </span>
+                          {msg.actionProposals.map((proposal) => {
+                            const state = proposalStates[proposal.proposalId] ?? { status: 'idle' };
+                            return (
+                              <div
+                                key={proposal.proposalId}
+                                className="rounded-xl border border-op-border bg-op-surface p-2.5 text-xs space-y-1.5"
+                              >
+                                <div className="font-semibold text-op-fg">{proposal.title}</div>
+                                <p className="text-[11px] text-op-muted">{proposal.description}</p>
+                                <div className="flex items-center justify-between gap-2 pt-0.5">
+                                  {state.status === 'done' ? (
+                                    <span className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
+                                      {state.message}
+                                    </span>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      disabled={state.status === 'running'}
+                                      onClick={() => void handleApproveProposal(proposal)}
+                                      className="rounded-lg bg-op-accent px-2.5 py-1 text-[11px] font-semibold text-op-accent-fg transition-colors hover:bg-op-accent-hover disabled:opacity-50"
+                                    >
+                                      {state.status === 'running' ? 'Executing...' : 'Approve & Execute'}
+                                    </button>
+                                  )}
+                                  {state.status === 'error' && (
+                                    <span className="text-[11px] text-rose-500">{state.message}</span>
+                                  )}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
                       {(() => {
                         const links = buildMessageLinks(msg);
                         if (links.length === 0) return null;

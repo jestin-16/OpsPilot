@@ -3,6 +3,8 @@ package com.opspilot.service;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.opspilot.dto.AiDiagnosisResponse;
+import com.opspilot.dto.AiDiagnosisResponse.ActionProposal;
+import com.opspilot.dto.AiDiagnosisResponse.AgentStep;
 import com.opspilot.dto.AiDiagnosisResponse.DeepLink;
 import com.opspilot.dto.AiQueryRequest;
 import com.opspilot.entity.Deployment;
@@ -16,6 +18,7 @@ import com.opspilot.projectlogs.ProjectAccess;
 import com.opspilot.repository.DeploymentRepository;
 import com.opspilot.repository.LogRepository;
 import com.opspilot.repository.PipelineRunRepository;
+import com.opspilot.repository.ProjectRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.PageRequest;
@@ -53,6 +56,9 @@ public class AiAssistantService {
 
     @Autowired(required = false)
     private PrometheusService prometheusService;
+
+    @Autowired(required = false)
+    private ProjectRepository projectRepository;
 
     @Value("${opspilot.ai.service-url:http://localhost:8086}")
     private String aiServiceUrl = "http://localhost:8086";
@@ -125,10 +131,7 @@ public class AiAssistantService {
                 return diagnoseDeployment(prompt, latest, currentUser);
             }
             if (!prompt.isBlank()) {
-                AiDiagnosisResponse sovereignChat = callSovereignAiChat(prompt);
-                if (sovereignChat != null) {
-                    return sovereignChat;
-                }
+                return runAgentLoop(request, currentUser);
             }
             return new AiDiagnosisResponse(
                     prompt,
@@ -142,17 +145,7 @@ public class AiAssistantService {
             );
         }
 
-        AiDiagnosisResponse reply = callSovereignAiChat(prompt);
-        return reply != null ? reply : new AiDiagnosisResponse(
-                prompt,
-                "No project selected",
-                "No live evidence",
-                "Include project #, incident #, pipeline # or deployment # followed by its ID to review operational data.",
-                "",
-                null,
-                null,
-                List.of()
-        );
+        return runAgentLoop(request, currentUser);
     }
 
     private AiDiagnosisResponse reviewDeployment(String prompt, User currentUser, long deploymentId, Long requestedProjectId) {
@@ -333,6 +326,7 @@ public class AiAssistantService {
         response.setProjectId(actualProjectId);
         response.setIncidentId(incidentId);
         response.setLinks(links);
+        response.setActionProposals(buildIncidentProposals(incidentId, actualProjectId, facts));
         return response;
     }
 
@@ -1057,5 +1051,247 @@ public class AiAssistantService {
                 "drift_status", "OFFLINE",
                 "recommendation", "AI service is currently offline."
         );
+    }
+
+    private AgentToolExecutor toolExecutor() {
+        return new AgentToolExecutor(
+                projectAccess,
+                projectRepository,
+                deploymentRepository,
+                logRepository,
+                pipelineRunRepository,
+                prometheusService,
+                db
+        );
+    }
+
+    private AiDiagnosisResponse runAgentLoop(AiQueryRequest request, User currentUser) {
+        String prompt = request != null && request.getPrompt() != null ? request.getPrompt() : "";
+        Long activeProjectId = request != null ? request.getProjectId() : null;
+        AgentToolExecutor executor = toolExecutor();
+        List<String> workspaceSummary = executor.buildWorkspaceSummary(currentUser);
+
+        if (aiServiceUrl != null && !aiServiceUrl.isBlank()) {
+            List<Map<String, Object>> history = new ArrayList<>();
+            if (request != null && request.getHistory() != null) {
+                for (AiQueryRequest.HistoryItem item : request.getHistory()) {
+                    if (item != null && item.getRole() != null && item.getContent() != null && !item.getContent().isBlank()) {
+                        history.add(Map.of("role", item.getRole(), "content", item.getContent()));
+                    }
+                }
+            }
+
+            List<Map<String, Object>> observations = new ArrayList<>();
+            List<AgentStep> steps = new ArrayList<>();
+            List<Map<String, Object>> schemas = executor.availableToolSchemas();
+            Long observedProjectId = activeProjectId;
+            Long observedIncidentId = null;
+            Long observedPipelineId = null;
+            int maxSteps = 4;
+
+            for (int step = 0; step < maxSteps; step++) {
+                try {
+                    Map<String, Object> payload = new HashMap<>();
+                    payload.put("prompt", prompt);
+                    payload.put("history", history);
+                    if (activeProjectId != null) payload.put("activeProjectId", activeProjectId);
+                    payload.put("workspaceSummary", workspaceSummary);
+                    payload.put("toolObservations", observations);
+                    payload.put("availableTools", schemas);
+                    payload.put("step", step);
+                    payload.put("maxSteps", maxSteps);
+
+                    String body = objectMapper.writeValueAsString(payload);
+                    String url = aiServiceUrl.replaceAll("/+$", "") + "/api/v1/ai/agent";
+                    HttpRequest req = HttpRequest.newBuilder()
+                            .uri(URI.create(url))
+                            .header("Content-Type", "application/json")
+                            .timeout(Duration.ofSeconds(16))
+                            .POST(HttpRequest.BodyPublishers.ofString(body))
+                            .build();
+
+                    HttpResponse<String> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
+                    if (resp.statusCode() != 200) {
+                        break;
+                    }
+                    JsonNode root = objectMapper.readTree(resp.body());
+                    String type = root.path("type").asText("final");
+                    if ("tool_call".equalsIgnoreCase(type) && step < maxSteps - 1) {
+                        String toolName = root.path("tool").asText("");
+                        @SuppressWarnings("unchecked")
+                        Map<String, Object> args = root.has("arguments") && root.get("arguments").isObject()
+                                ? objectMapper.convertValue(root.get("arguments"), Map.class)
+                                : Map.of();
+                        AgentToolExecutor.ToolResult toolResult = executor.execute(toolName, args, currentUser);
+                        if (toolResult.projectId() != null) observedProjectId = toolResult.projectId();
+                        if (toolResult.incidentId() != null) observedIncidentId = toolResult.incidentId();
+                        if (toolResult.pipelineRunId() != null) observedPipelineId = toolResult.pipelineRunId();
+
+                        Map<String, Object> obsEntry = new HashMap<>();
+                        obsEntry.put("tool", toolName);
+                        obsEntry.put("arguments", args);
+                        obsEntry.put("result", toolResult.output());
+                        obsEntry.put("ok", toolResult.ok());
+                        observations.add(obsEntry);
+                        steps.add(new AgentStep(toolName, toolResult.summary(), toolResult.ok()));
+                        continue;
+                    }
+
+                    String reply = root.path("reply").asText("");
+                    String rootCause = root.path("rootCause").asText("Sovereign AI Agent");
+                    String confidence = root.path("confidence").asText("Hybrid Agent");
+                    String suggestedRem = root.path("suggestedRemediation").asText("");
+                    String engineModel = root.path("engineModel").asText("OpsPilot-HybridAgent");
+                    int latencyMs = root.path("inferenceTimeMs").asInt(1);
+
+                    List<ActionProposal> proposals = parseProposals(root.path("proposals"));
+                    AiDiagnosisResponse response = new AiDiagnosisResponse(
+                            prompt,
+                            rootCause,
+                            confidence,
+                            reply,
+                            suggestedRem,
+                            null,
+                            null,
+                            List.of(),
+                            engineModel,
+                            latencyMs
+                    );
+                    response.setProjectId(observedProjectId);
+                    response.setIncidentId(observedIncidentId);
+                    response.setPipelineRunId(observedPipelineId);
+                    response.setAgentSteps(steps);
+                    response.setActionProposals(proposals);
+                    response.setLinks(buildAgentLinks(observedProjectId, observedIncidentId, observedPipelineId));
+                    return response;
+                } catch (Exception ignored) {
+                    break;
+                }
+            }
+        }
+
+        // Offline / deterministic agent fallback
+        String lower = prompt.trim().toLowerCase(Locale.ROOT);
+        boolean isGreeting = lower.matches("^(hi+|hello+|hey+|yo|help|good\\s+(morning|afternoon|evening)|what\\s+can\\s+you\\s+do)[!?. ]*$");
+        if (isGreeting) {
+            StringBuilder sb = new StringBuilder("### OpsPilot Sovereign AI Agent\n\n");
+            if (workspaceSummary.isEmpty()) {
+                sb.append("No projects are currently assigned to your account. Open **Projects** to create or connect a service.");
+            } else {
+                sb.append("**Accessible Workspace Snapshot**:\n");
+                for (String line : workspaceSummary) {
+                    sb.append("- ").append(line).append("\n");
+                }
+                sb.append("\nAsk about any `project #<id>`, `incident #<id>`, or `pipeline #<id>`.");
+            }
+            AiDiagnosisResponse greetingResp = new AiDiagnosisResponse(
+                    prompt,
+                    "OpsPilot Sovereign AI Agent Ready",
+                    "Workspace-scoped deterministic agent",
+                    sb.toString().trim(),
+                    "",
+                    null,
+                    null,
+                    List.of(),
+                    "OpsPilot-DeterministicAgent",
+                    1
+            );
+            greetingResp.setProjectId(activeProjectId);
+            greetingResp.setLinks(buildAgentLinks(activeProjectId, null, null));
+            return greetingResp;
+        }
+
+        String fallbackSummary = workspaceSummary.isEmpty()
+                ? "Include project #, incident #, pipeline # or deployment # followed by its ID to review operational data."
+                : "Accessible projects:\n" + String.join("\n", workspaceSummary.stream().map(s -> "- " + s).toList())
+                        + "\n\nInclude `project #<id>`, `incident #<id>`, or `pipeline #<id>` to investigate live telemetry.";
+        return new AiDiagnosisResponse(
+                prompt,
+                "No project selected",
+                "No live evidence",
+                fallbackSummary,
+                "",
+                null,
+                null,
+                List.of()
+        );
+    }
+
+    private List<ActionProposal> parseProposals(JsonNode node) {
+        List<ActionProposal> out = new ArrayList<>();
+        if (node == null || !node.isArray()) return out;
+        for (JsonNode item : node) {
+            @SuppressWarnings("unchecked")
+            Map<String, Object> payload = item.has("payload") && item.get("payload").isObject()
+                    ? objectMapper.convertValue(item.get("payload"), Map.class)
+                    : Map.of();
+            out.add(new ActionProposal(
+                    item.path("proposalId").asText(""),
+                    item.path("actionKind").asText(""),
+                    item.path("title").asText(""),
+                    item.path("description").asText(""),
+                    item.hasNonNull("projectId") ? item.get("projectId").asLong() : null,
+                    item.hasNonNull("incidentId") ? item.get("incidentId").asLong() : null,
+                    item.hasNonNull("pipelineRunId") ? item.get("pipelineRunId").asLong() : null,
+                    payload,
+                    item.path("requiresApproval").asBoolean(true)
+            ));
+        }
+        return out;
+    }
+
+    private List<ActionProposal> buildIncidentProposals(long incidentId, Long projectId, List<String> facts) {
+        List<ActionProposal> out = new ArrayList<>();
+        String joined = String.join("\n", facts).toLowerCase(Locale.ROOT);
+        if (joined.contains("no saved investigation yet")) {
+            out.add(new ActionProposal(
+                    "investigate-" + incidentId,
+                    "RUN_INVESTIGATION",
+                    "Run Automated Investigation (Incident #" + incidentId + ")",
+                    "Gather correlated logs, deployments, and metric anomalies for Incident #" + incidentId + ".",
+                    projectId,
+                    incidentId,
+                    null,
+                    Map.of("incidentId", incidentId),
+                    true
+            ));
+        }
+        if (joined.contains("open") || joined.contains("investigating")) {
+            if (joined.contains("oom") || joined.contains("crashloop") || joined.contains("pod")) {
+                out.add(new ActionProposal(
+                        "remediate-" + incidentId + "-K8S_POD_RESTART",
+                        "EXECUTE_REMEDIATION",
+                        "Restart Failing Pod (Incident #" + incidentId + ")",
+                        "Execute `K8S_RESTART_POD` via KUBERNETES. Requires explicit human approval.",
+                        projectId,
+                        incidentId,
+                        null,
+                        Map.of(
+                                "incidentId", incidentId,
+                                "runbookId", "K8S_POD_RESTART",
+                                "actionType", "K8S_RESTART_POD",
+                                "targetProvider", "KUBERNETES",
+                                "targetResource", "workload-pod"
+                        ),
+                        true
+                ));
+            }
+        }
+        return out;
+    }
+
+    private static List<DeepLink> buildAgentLinks(Long projectId, Long incidentId, Long pipelineId) {
+        List<DeepLink> links = new ArrayList<>();
+        if (incidentId != null && projectId != null) {
+            links.add(new DeepLink("Incident #" + incidentId, "/incidents?incident=" + incidentId + "&project=" + projectId));
+        }
+        if (pipelineId != null) {
+            links.add(new DeepLink("Pipeline #" + pipelineId, "/pipelines/" + pipelineId));
+        }
+        if (projectId != null) {
+            links.add(new DeepLink("Project timeline", "/operations?project=" + projectId));
+            links.add(new DeepLink("Project logs", "/projects/" + projectId + "/logs"));
+        }
+        return links;
     }
 }

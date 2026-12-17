@@ -309,3 +309,70 @@ class TestFastApiEndpoints:
         drifted = drift_res.json()
         assert drifted["oov_rate_pct"] >= 50.0
         assert drifted["drift_status"] == "DRIFT_DETECTED"
+
+    def test_agent_greeting_uses_workspace_summary_without_telemetry_boilerplate(self, client):
+        res = client.post("/api/v1/ai/agent", json={
+            "prompt": "hi",
+            "workspaceSummary": [
+                "Project #1 (payments-api) · ACTIVE · 1 open incident(s)",
+            ],
+            "availableTools": [
+                {"name": "list_projects", "description": "List projects", "parameters": {}},
+            ],
+            "step": 0,
+            "maxSteps": 4,
+        })
+        assert res.status_code == 200
+        data = res.json()
+        assert data["type"] == "final"
+        assert "Project #1 (payments-api)" in data["reply"]
+        assert "0 active telemetry events" not in data["reply"]
+
+    def test_agent_requests_tool_and_synthesizes_action_proposals(self, client):
+        step0 = client.post("/api/v1/ai/agent", json={
+            "prompt": "Which pods are unhealthy?",
+            "activeProjectId": 10,
+            "workspaceSummary": ["Project #10 (payments) · ACTIVE"],
+            "availableTools": [
+                {"name": "get_project_pods", "description": "Check pods", "parameters": {}},
+                {"name": "get_incident_details", "description": "Inspect incident", "parameters": {}},
+            ],
+            "step": 0,
+            "maxSteps": 4,
+        })
+        assert step0.status_code == 200
+        d0 = step0.json()
+        assert d0["type"] == "tool_call"
+        assert d0["tool"] == "get_project_pods"
+        assert d0["arguments"]["projectId"] == 10
+
+        step1 = client.post("/api/v1/ai/agent", json={
+            "prompt": "Inspect Incident #5 and suggest remediation",
+            "activeProjectId": 10,
+            "workspaceSummary": ["Project #10 (payments) · ACTIVE"],
+            "toolObservations": [
+                {
+                    "tool": "get_incident_details",
+                    "arguments": {"incidentId": 5},
+                    "result": (
+                        "Incident #5 · CRITICAL · OPEN\n"
+                        "cgroup out of memory: Killed process 412 (java)\n"
+                        "Runbook available: runbookId=K8S_POD_RESTART · actionType=K8S_RESTART_POD · provider=KUBERNETES · target=payments-web-1 · title=Restart OOM pod"
+                    ),
+                    "ok": True,
+                }
+            ],
+            "availableTools": [
+                {"name": "get_incident_details", "description": "Inspect incident", "parameters": {}},
+            ],
+            "step": 1,
+            "maxSteps": 4,
+        })
+        assert step1.status_code == 200
+        d1 = step1.json()
+        assert d1["type"] == "final"
+        assert "KUBERNETES_OOM_KILLED" in d1["reply"]
+        assert len(d1["proposals"]) == 1
+        assert d1["proposals"][0]["actionKind"] == "EXECUTE_REMEDIATION"
+        assert d1["proposals"][0]["requiresApproval"] is True
+        assert d1["proposals"][0]["payload"]["actionType"] == "K8S_RESTART_POD"

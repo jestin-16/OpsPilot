@@ -11,6 +11,8 @@ vi.mock('../services/api', () => ({
     queryAiAssistant: vi.fn(),
     getAiHealth: vi.fn(),
     getAiModelInfo: vi.fn(),
+    executeRemediation: vi.fn(),
+    investigate: vi.fn(),
   },
 }));
 
@@ -175,6 +177,24 @@ describe('AiCopilotDrawer Component', () => {
     expect(screen.queryByText(/Unable to query local neural engine/i)).not.toBeInTheDocument();
   });
 
+  it('reports gateway/startup unavailability without referencing localhost:8086 on 502 errors', async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.queryAiAssistant).mockRejectedValueOnce({
+      response: {
+        status: 502,
+      },
+    });
+
+    render(<AiCopilotDrawer />);
+    await user.click(screen.getByRole('button', { name: /open ai copilot/i }));
+    await user.type(screen.getByPlaceholderText(/ask sovereign model/i), 'hi');
+    await user.click(screen.getByRole('button', { name: /send query/i }));
+
+    expect(await screen.findByText(/temporarily unreachable or starting up/i)).toBeInTheDocument();
+    expect(screen.queryByText(/localhost:8086/i)).not.toBeInTheDocument();
+    expect(screen.getByText('Service Unavailable')).toBeInTheDocument();
+  });
+
   it('offers project-scoped SLO and AWS billing starter prompts when a project is active', async () => {
     const user = userEvent.setup();
     render(
@@ -226,5 +246,102 @@ describe('AiCopilotDrawer Component', () => {
     await user.click(specsButton);
     expect(screen.getByText(/Deep Transformer Encoder/i)).toBeInTheDocument();
     expect(screen.getByText(/99\.57% test accuracy/i)).toBeInTheDocument();
+  });
+
+  it('forwards active projectId, renders tool trace and italic text, and executes approved action proposals', async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.queryAiAssistant).mockResolvedValueOnce({
+      query: 'Check pods and propose rescue',
+      rootCause: 'Pod OOMKilled',
+      confidence: 'Hybrid Agent',
+      summary: 'Inspected *payments-web-1* and detected `KUBERNETES_OOM_KILLED`.',
+      suggestedRemediation: '',
+      projectId: 12,
+      incidentId: 5,
+      correlatedDeploymentId: null,
+      correlatedDeploymentVersion: null,
+      correlatedLogs: [],
+      agentSteps: [
+        { tool: 'get_project_pods', summary: 'Inspected pods for Project #12', ok: true },
+      ],
+      actionProposals: [
+        {
+          proposalId: 'remediate-5-K8S_POD_RESTART',
+          actionKind: 'EXECUTE_REMEDIATION',
+          title: 'Restart Failing Pod (Incident #5)',
+          description: 'Execute K8S_RESTART_POD on payments-web-1.',
+          projectId: 12,
+          incidentId: 5,
+          payload: {
+            incidentId: 5,
+            runbookId: 'K8S_POD_RESTART',
+            actionType: 'K8S_RESTART_POD',
+            targetProvider: 'KUBERNETES',
+            targetResource: 'payments-web-1',
+          },
+          requiresApproval: true,
+        },
+      ],
+      engineModel: 'qwen2.5:1.5b + ONNX-INT8',
+      inferenceLatencyMs: 14,
+    });
+    vi.mocked(api.executeRemediation).mockResolvedValueOnce({
+      id: 1,
+      incidentId: 5,
+      projectId: 12,
+      runbookId: 'K8S_POD_RESTART',
+      actionType: 'K8S_RESTART_POD',
+      targetProvider: 'KUBERNETES',
+      targetResource: 'payments-web-1',
+      expectedImpact: 'Restarts pod',
+      requiredRole: 'OWNER',
+      approved: true,
+      approvedById: 1,
+      approvedByName: 'Jestin',
+      status: 'SUCCEEDED',
+      beforeState: 'CrashLoopBackOff',
+      afterState: 'Running',
+      outcomeMessage: 'Pod restarted cleanly',
+      executedAt: new Date().toISOString(),
+    });
+
+    render(
+      <ProjectContext.Provider value={{
+        projects: [],
+        projectsLoading: false,
+        projectsError: false,
+        currentProject: null,
+        currentProjectId: 12,
+        selectProject: vi.fn(),
+        refreshProjects: vi.fn(),
+      }}>
+        <AiCopilotDrawer />
+      </ProjectContext.Provider>
+    );
+
+    await user.click(screen.getByRole('button', { name: /open ai copilot/i }));
+    await user.type(screen.getByPlaceholderText(/ask sovereign model/i), 'Check pods and propose rescue');
+    await user.click(screen.getByRole('button', { name: /send query/i }));
+
+    await waitFor(() => {
+      expect(api.queryAiAssistant).toHaveBeenCalledWith({
+        prompt: 'Check pods and propose rescue',
+        projectId: 12,
+      });
+    });
+
+    expect(await screen.findByText('get_project_pods')).toBeInTheDocument();
+    expect(screen.getByText('payments-web-1')).toBeInTheDocument();
+    expect(screen.queryByText(/\*payments-web-1\*/)).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /approve & execute/i }));
+    await waitFor(() => {
+      expect(api.executeRemediation).toHaveBeenCalledWith(5, expect.objectContaining({
+        approved: true,
+        actionType: 'K8S_RESTART_POD',
+        targetResource: 'payments-web-1',
+      }));
+    });
+    expect(await screen.findByText(/SUCCEEDED: Pod restarted cleanly/i)).toBeInTheDocument();
   });
 });

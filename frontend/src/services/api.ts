@@ -587,11 +587,36 @@ export interface AiDeepLink {
   path: string;
 }
 
+export interface AiAgentStep {
+  tool: string;
+  summary: string;
+  ok: boolean;
+}
+
+export interface AiActionProposal {
+  proposalId: string;
+  actionKind: string;
+  title: string;
+  description: string;
+  projectId?: number | null;
+  incidentId?: number | null;
+  pipelineRunId?: number | null;
+  payload?: Record<string, unknown>;
+  requiresApproval: boolean;
+}
+
+export interface AiHistoryItem {
+  role: 'user' | 'assistant';
+  content: string;
+}
+
 export interface AiDiagnosisResponse {
   incidentId?: number | null;
   projectId?: number | null;
   pipelineRunId?: number | null;
   links?: AiDeepLink[];
+  agentSteps?: AiAgentStep[];
+  actionProposals?: AiActionProposal[];
   query: string;
   rootCause: string;
   confidence: string;
@@ -1486,7 +1511,12 @@ export const api = {
   },
 
   // AI Assistant
-  queryAiAssistant: async (data: { prompt: string; deploymentId?: number }): Promise<AiDiagnosisResponse> => {
+  queryAiAssistant: async (data: {
+    prompt: string;
+    deploymentId?: number;
+    projectId?: number;
+    history?: AiHistoryItem[];
+  }): Promise<AiDiagnosisResponse> => {
     const res = await axiosInstance.post<AiDiagnosisResponse>('/ai/query', data);
     return res.data;
   },
@@ -1512,6 +1542,9 @@ export const api = {
     ready: boolean;
     model: string;
     engine_mode?: string;
+    agent_mode?: string;
+    ollama_ready?: boolean;
+    ollama_model?: string | null;
     classes?: number;
     warmup_ms?: number;
   }> => {
@@ -1525,6 +1558,9 @@ export const api = {
     device: string;
     privacy: string;
     remediation_model?: string;
+    agent_runtime?: string;
+    ollama_ready?: boolean;
+    ollama_model?: string | null;
     macro_f1?: number;
     engine_mode?: string;
     classes?: number;

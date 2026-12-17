@@ -90,15 +90,19 @@ public class AlertEvaluator implements EventSubscriber {
     }
 
     public void triggerAlert(AlertRule rule, Long projectId, String resource) {
-        recordAlert(rule, projectId, resource, false);
+        recordAlert(rule, projectId, resource, null, null, false);
     }
 
     // Observability runs in a different JVM from the incident and notification listeners.
     public void queueAlert(AlertRule rule, Long projectId, String resource) {
-        recordAlert(rule, projectId, resource, true);
+        recordAlert(rule, projectId, resource, null, null, true);
     }
 
-    private void recordAlert(AlertRule rule, Long projectId, String resource, boolean queueForCore) {
+    public void queueAlert(AlertRule rule, Long projectId, String resource, String environment, String service) {
+        recordAlert(rule, projectId, resource, environment, service, true);
+    }
+
+    private void recordAlert(AlertRule rule, Long projectId, String resource, String environment, String service, boolean queueForCore) {
         // Deduplication & Cooldown: Same project + same resource + same alert type
         List<Alert> activeAlerts = alertRepository.findMatchingAlerts(
                 projectId, 
@@ -133,6 +137,12 @@ public class AlertEvaluator implements EventSubscriber {
         alert.setAlertRuleId(rule.getId());
         alert.setProjectId(projectId);
         alert.setResource(resource);
+        if (environment != null && !environment.isBlank()) {
+            alert.setEnvironment(environment.trim());
+        }
+        if (service != null && !service.isBlank()) {
+            alert.setService(service.trim());
+        }
         alert.setEventType(rule.getEventType());
         alert.setSeverity(rule.getSeverity());
         alert.setStatus("ACTIVE");

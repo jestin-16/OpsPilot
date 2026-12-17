@@ -1,11 +1,19 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { api, type ReliabilityHistory, type ReliabilitySource } from '../services/api'
+import { api, type ReliabilityHistory, type ReliabilitySource, type SloObjectiveStatus } from '../services/api'
 
 export function SourceReliability({ project }: { project: number }) {
   const [open,setOpen] = useState(false)
   const [sources,setSources] = useState<ReliabilitySource[] | null>()
+  const [slos,setSlos] = useState<SloObjectiveStatus[]>([])
   const [id,setId] = useState('')
+  const [sloName,setSloName] = useState('')
+  const [sloService,setSloService] = useState('')
+  const [sloEnv,setSloEnv] = useState('Production')
+  const [sloAvail,setSloAvail] = useState('99.9')
+  const [sloLatency,setSloLatency] = useState('500')
+  const [sloStatus,setSloStatus] = useState('')
+
   useEffect(() => {
     if (!open || sources) return
     let active = true
@@ -13,9 +21,47 @@ export function SourceReliability({ project }: { project: number }) {
       if (!active) return
       setSources(items)
       setId(items[0]?.id ?? '')
+      if (items[0]) {
+        setSloService(prev => prev || items[0].name)
+        setSloEnv(items[0].environment || 'Production')
+      }
     }).catch(() => { if (active) setSources(null) })
+    api.getSlos?.(project).then(items => {
+      if (active && items) setSlos(items)
+    }).catch(() => {})
     return () => { active = false }
   },[project,open,sources])
+
+  async function addSlo() {
+    if (!sloName.trim() || !sloService.trim()) return
+    setSloStatus('Saving objective…')
+    try {
+      const created = await api.createSlo(project, {
+        name: sloName.trim(),
+        service: sloService.trim(),
+        environment: sloEnv.trim() || 'Production',
+        sourceId: id || null,
+        availabilityTarget: Number(sloAvail),
+        latencyTargetMs: Number(sloLatency),
+        windowHours: 168,
+      })
+      setSlos(prev => [...prev, created])
+      setSloName('')
+      setSloStatus('Objective saved')
+    } catch {
+      setSloStatus('Could not save objective.')
+    }
+  }
+
+  async function removeSlo(sloId: number) {
+    try {
+      await api.deleteSlo(project, sloId)
+      setSlos(prev => prev.filter(s => s.id !== sloId))
+    } catch {
+      setSloStatus('Could not remove objective.')
+    }
+  }
+
   const selected = sources?.find(s => s.id === id)
   return <div className="border-t border-op-border pt-3 space-y-3">
     <button type="button" aria-expanded={open} className="font-semibold" onClick={() => setOpen(!open)}>
@@ -29,6 +75,75 @@ export function SourceReliability({ project }: { project: number }) {
         </select>}
       {selected && <SourceDetails key={id} project={project} source={selected}
         saved={target => setSources(items => items?.map(s => s.id === id ? {...s,target} : s))} />}
+
+      <div className="border-t border-op-border/60 pt-3 space-y-3 text-xs">
+        <h3 className="text-sm font-semibold">Persistent SLO objectives &amp; breach attribution</h3>
+        <form className="grid gap-2 sm:grid-cols-6 items-end" onSubmit={e => { e.preventDefault(); void addSlo() }}>
+          <label className="block sm:col-span-2">Objective name
+            <input type="text" required placeholder="Checkout API Latency & Availability" value={sloName}
+              onChange={e => { setSloName(e.target.value); setSloStatus('') }}
+              className="mt-1 w-full rounded border border-op-border bg-op-surface p-1.5" />
+          </label>
+          <label className="block">Service
+            <input type="text" required placeholder="checkout" value={sloService}
+              onChange={e => setSloService(e.target.value)}
+              className="mt-1 w-full rounded border border-op-border bg-op-surface p-1.5" />
+          </label>
+          <label className="block">Availability (%)
+            <input type="number" required min="0.001" max="99.999" step="0.001" value={sloAvail}
+              onChange={e => setSloAvail(e.target.value)}
+              className="mt-1 w-full rounded border border-op-border bg-op-surface p-1.5" />
+          </label>
+          <label className="block">Latency (ms)
+            <input type="number" required min="1" max="120000" value={sloLatency}
+              onChange={e => setSloLatency(e.target.value)}
+              className="mt-1 w-full rounded border border-op-border bg-op-surface p-1.5" />
+          </label>
+          <button className="rounded bg-op-accent px-3 py-1.5 font-semibold text-op-accent-fg">Add SLO</button>
+        </form>
+        {sloStatus && <p role="status">{sloStatus}</p>}
+
+        {slos.length > 0 && (
+          <div className="grid gap-3 md:grid-cols-2">
+            {slos.map(slo => (
+              <div key={slo.id} className={`rounded-lg border p-3 space-y-1.5 ${slo.breaching ? 'border-rose-500/60 bg-rose-500/5' : 'border-op-border'}`}>
+                <div className="flex items-center justify-between gap-2 font-semibold">
+                  <span>{slo.name} · {slo.service} ({slo.environment})</span>
+                  <button type="button" onClick={() => void removeSlo(slo.id)} className="text-op-muted hover:text-rose-500">Remove</button>
+                </div>
+                <p className="text-op-muted">
+                  Target: ≥{slo.availabilityTarget}% avail · ≤{slo.latencyTargetMs}ms latency · window {slo.windowHours}h
+                </p>
+                <p className={slo.breaching ? 'font-semibold text-rose-500' : ''}>
+                  {slo.telemetryAvailable
+                    ? `${slo.currentAvailabilityPct?.toFixed(3) ?? '—'}% avail · ${slo.currentLatencyMs?.toFixed(1) ?? '—'}ms avg · ${slo.burnRate?.toFixed(2) ?? '—'}× burn${slo.breaching ? ' · BREACHING' : ''}`
+                    : 'Waiting for request telemetry'}
+                </p>
+                {slo.recentBreaches.length > 0 && (
+                  <div className="space-y-1 border-t border-op-border/60 pt-1.5">
+                    {slo.recentBreaches.slice(0, 3).map(b => (
+                      <div key={b.id} className="space-y-0.5">
+                        <p className="text-rose-500 font-medium">
+                          {b.breachType} breach ({b.observedValue} vs {b.targetValue}) · {b.burnRate}× burn
+                        </p>
+                        <p className="text-op-muted">{b.attributionSummary}</p>
+                        <div className="flex gap-3">
+                          {b.attributedDeploymentId && (
+                            <Link className="underline" to={`/deployments/${b.attributedDeploymentId}`}>Inspect deployment #{b.attributedDeploymentId}</Link>
+                          )}
+                          {b.attributedIncidentId && (
+                            <Link className="underline" to={`/incidents?incident=${b.attributedIncidentId}&project=${project}`}>Inspect incident #{b.attributedIncidentId}</Link>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
     </>}
   </div>
 }

@@ -228,4 +228,27 @@ class MetricDetectorTest {
                 n.getIncidentId() == 18L && n.getProjectId() == 5L), eq("Store"), eq("Prometheus"),
                 eq(finding.detail()));
     }
+
+    @Test
+    void inspectsProjectSignalsWithLearnedBaselinesAndSaturationEta() {
+        add("8", "memory", 50, 70.0, 76.0, 78.0, 80.0, 82.0, 84.0);
+        add("8", "cpu", 50, 25.0, 24.0, 25.0, 25.0, 26.0, 25.0);
+        add("9", "cpu", 50, 95.0, 96.0, 96.0, 96.0, 96.0, 96.0);
+
+        var snapshots = MetricDetector.inspect(series, 3600, 8L);
+        assertEquals(2, snapshots.size());
+        var mem = snapshots.get(0);
+        assertEquals("memory", mem.signal());
+        assertEquals(84.0, mem.current());
+        assertEquals(70.0, mem.baselineMean());
+        assertEquals(80.0, mem.threshold());
+        assertEquals(2.0, mem.slopePerMin());
+        assertEquals(5.5, mem.etaToSaturationMinutes());
+        assertEquals(MetricDetector.Condition.FORECAST, mem.activeCondition());
+
+        var cpu = snapshots.get(1);
+        assertEquals("cpu", cpu.signal());
+        assertNull(cpu.activeCondition());
+        assertNull(cpu.etaToSaturationMinutes());
+    }
 }

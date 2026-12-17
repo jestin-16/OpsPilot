@@ -6,6 +6,7 @@ import com.opspilot.security.ProjectScope;
 import com.opspilot.service.IncidentService;
 import com.opspilot.service.InvestigationService;
 import com.opspilot.service.InvestigationService.Report;
+import com.opspilot.service.RemediationService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -27,6 +28,21 @@ public class IncidentController {
 
     @Autowired
     private InvestigationService investigations;
+
+    @Autowired(required = false)
+    private RemediationService remediations;
+
+    @GetMapping("/{id}/remediations")
+    public RemediationService.RemediationOverview remediations(@PathVariable Long id, @AuthenticationPrincipal User user) {
+        return remediations.overview(id, user);
+    }
+
+    @PostMapping("/{id}/remediations/execute")
+    public RemediationService.ExecutionRecord executeRemediation(@PathVariable Long id,
+                                                                 @RequestBody RemediationService.ExecuteRequest request,
+                                                                 @AuthenticationPrincipal User user) {
+        return remediations.execute(id, request, user);
+    }
 
     @GetMapping("/{id}/investigations")
     public List<Report> history(@PathVariable Long id, @AuthenticationPrincipal User user) {

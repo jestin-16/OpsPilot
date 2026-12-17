@@ -1,3 +1,6 @@
+import { AlertCorrelationPanel } from './AlertCorrelationPanel'
+import { CapacityCostPanel } from './CapacityCostPanel'
+import { PredictiveAnomalyPanel } from './PredictiveAnomalyPanel'
 import { SourceReliability } from './SourceReliability'
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
@@ -85,6 +88,8 @@ export function OperationalInsights({ data, incomplete }: { data: Snapshot; inco
   const [environment,setEnvironment] = useState('')
   const [service,setService] = useState('')
   const [hours,setHours] = useState('24')
+  const [corrWindow,setCorrWindow] = useState(15)
+  const [criticalServices,setCriticalServices] = useState<string[]>([])
   const samples = useClusterMetrics()
   const current = samples.at(-1)
   const rows = timeline(data)
@@ -98,8 +103,8 @@ export function OperationalInsights({ data, incomplete }: { data: Snapshot; inco
   const incident = visible.find(r => r.kind === 'Incident' && r.project)
   const leads = incident ? investigation(scoped, incident) : []
   const release = leads.find(r => r.kind === 'Release')
-  const alerts = data.alerts.filter(a => !project || a.projectId === Number(project))
-  const groups = clusters(alerts)
+  const alerts = data.alerts.filter(a => (!project || a.projectId === Number(project)) && (!environment || a.environment === environment))
+  const groups = clusters(alerts, { windowMinutes: corrWindow, criticalServices })
   const field = 'rounded-lg border border-op-border bg-op-surface px-3 py-2 max-w-full'
   return <section className="rounded-2xl border border-op-border bg-op-surface p-5 text-sm text-op-fg space-y-4">
     <div className="flex flex-wrap items-center justify-between gap-3">
@@ -153,14 +158,18 @@ export function OperationalInsights({ data, incomplete }: { data: Snapshot; inco
         <p className="text-xs text-op-muted">Prometheus · {samples.length} session samples · 30s interval · up to 60 samples</p>
       </div>
       <div className="space-y-2 max-h-52 overflow-auto"><h3 className="font-semibold">Open alert groups · {groups.length}</h3>
-        <p className="text-xs text-op-muted">Project-wide · 15-minute groups · read-only guidance for DevOps review</p>
+        <p className="text-xs text-op-muted">Project &amp; environment scoped · {corrWindow}-minute cross-tool groups</p>
         {groups.map(g => <details key={g[0].id}>
-          <summary className="cursor-pointer">{g[0].resource || 'Unassigned'} · {g[0].eventType} × {g.length}</summary>
+          <summary className="cursor-pointer">{[g[0].environment, g[0].service || g[0].resource || 'Unassigned', g[0].eventType].filter(Boolean).join(' · ')} × {g.length}</summary>
           <p>{g[0].message}</p>
           <ol className="list-decimal pl-5">{guide(g[0].eventType + ' ' + g[0].message).map(step => <li key={step}>{step}</li>)}</ol>
         </details>)}
       </div>
     </div>
+    {project && <PredictiveAnomalyPanel key={'anom-' + project} project={Number(project)} />}
+    {project && <AlertCorrelationPanel key={'corr-' + project} project={Number(project)}
+      onConfigLoaded={(w, c) => { setCorrWindow(w); setCriticalServices(c) }} />}
+    {project && <CapacityCostPanel key={'cost-' + project} project={Number(project)} />}
     {project && <SourceReliability key={project} project={Number(project)} />}
   </section>
 }

@@ -1,45 +1,71 @@
-import React from 'react';
+import React, { useId } from 'react';
 
 interface MetricSparklineProps {
   type: 'wave' | 'gauge' | 'radar' | 'bars';
   value?: number;
+  series?: number[];
   color?: string;
   className?: string;
+}
+
+function buildWavePaths(series: number[] | undefined): { linePath: string; areaPath: string; endYPercent: number } {
+  if (!series || series.length < 2) {
+    return {
+      linePath: 'M0,33 C25,31 42,21 68,24 C95,27 118,12 140,14 C149,15 155,11 160,10',
+      areaPath: 'M0,33 C25,31 42,21 68,24 C95,27 118,12 140,14 C149,15 155,11 160,10 L160,40 L0,40 Z',
+      endYPercent: 25,
+    };
+  }
+  const min = Math.min(...series);
+  const max = Math.max(...series);
+  const span = Math.max(max - min, 1);
+  const pts = series.map((v, i) => {
+    const x = (i / (series.length - 1)) * 160;
+    const normalized = (v - min) / span;
+    const y = 33 - normalized * 23;
+    return [Number(x.toFixed(1)), Number(y.toFixed(1))] as const;
+  });
+  const linePath = pts.map(([x, y], i) => `${i === 0 ? 'M' : 'L'}${x},${y}`).join(' ');
+  const areaPath = `${linePath} L160,40 L0,40 Z`;
+  const lastY = pts[pts.length - 1][1];
+  return { linePath, areaPath, endYPercent: Math.round((lastY / 40) * 100) };
 }
 
 export const MetricSparkline: React.FC<MetricSparklineProps> = ({
   type,
   value = 100,
+  series,
   color = '#526c57',
   className = '',
 }) => {
+  const gradientId = useId().replace(/:/g, '');
+
   if (type === 'wave') {
-    // Flowing smooth SVG sparkline with full-bleed area gradient
+    const { linePath, areaPath, endYPercent } = buildWavePaths(series);
+    const waveGradId = `op-wave-grad-${gradientId}`;
     return (
       <div className={`relative h-8 w-full ${className}`} aria-hidden="true">
         <svg viewBox="0 0 160 40" className="h-full w-full overflow-visible" preserveAspectRatio="none">
           <defs>
-            <linearGradient id="op-wave-grad" x1="0" y1="0" x2="0" y2="1">
+            <linearGradient id={waveGradId} x1="0" y1="0" x2="0" y2="1">
               <stop offset="0%" stopColor={color} stopOpacity="0.18" />
               <stop offset="100%" stopColor={color} stopOpacity="0.0" />
             </linearGradient>
           </defs>
+          <path d={areaPath} fill={`url(#${waveGradId})`} />
           <path
-            d="M0,33 C25,31 42,21 68,24 C95,27 118,12 140,14 C149,15 155,11 160,10 L160,40 L0,40 Z"
-            fill="url(#op-wave-grad)"
-          />
-          <path
-            d="M0,33 C25,31 42,21 68,24 C95,27 118,12 140,14 C149,15 155,11 160,10"
+            d={linePath}
             fill="none"
             stroke={color}
             strokeWidth="1.75"
             strokeLinecap="round"
+            strokeLinejoin="round"
             vectorEffect="non-scaling-stroke"
           />
         </svg>
         <span
-          className="absolute right-0 top-[25%] -translate-y-1/2 h-2 w-2 rounded-full ring-2 ring-op-surface"
-          style={{ backgroundColor: color }}
+          className="absolute right-0 -translate-y-1/2 h-2 w-2 rounded-full ring-2 ring-op-surface"
+          style={{ top: `${endYPercent}%`, backgroundColor: color }}
         />
       </div>
     );
@@ -112,23 +138,24 @@ export const MetricSparkline: React.FC<MetricSparklineProps> = ({
   }
 
   if (type === 'bars') {
-    // Micro pipeline throughput bars
-    const heights = [40, 65, 85, 60, 95, 75, 100, 90];
-    const hasData = value > 0;
-    const scale = hasData ? Math.min(100, Math.max(35, value)) / 100 : 0.45;
+    const rawHeights = series && series.length > 0 ? series.slice(-8) : [40, 65, 85, 60, 95, 75, 100, 90];
+    const hasData = series ? series.some((v) => v > 0) : value > 0;
+    const scale = series ? 1 : hasData ? Math.min(100, Math.max(35, value)) / 100 : 0.45;
     return (
       <div className={`flex items-end gap-1 h-5 shrink-0 ${className}`} aria-hidden="true">
-        {heights.map((h, i) => (
+        {rawHeights.map((h, i) => (
           <div
             key={i}
             className="w-1 min-h-[4px] rounded-full transition-all duration-500"
             style={{
-              height: `${Math.max(25, Math.round(h * scale))}%`,
+              height: `${Math.max(25, Math.min(100, Math.round(h * scale)))}%`,
               backgroundColor: !hasData
                 ? 'var(--color-op-border-strong)'
-                : i === heights.length - 1
-                  ? color
-                  : `${color}66`,
+                : h <= 30 && series
+                  ? '#e11d48'
+                  : i === rawHeights.length - 1
+                    ? color
+                    : `${color}66`,
             }}
           />
         ))}

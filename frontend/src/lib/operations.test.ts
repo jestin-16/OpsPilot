@@ -39,3 +39,16 @@ it('counts slow and unsuccessful probes once each', () => {
   expect(budget([],90,500)).toBeNull()
   expect(budget(samples,100,500)).toBeNull()
 })
+
+it('groups cross-tool alerts by environment and prioritizes critical services', () => {
+  const base = Date.UTC(2026, 11, 16, 10, 0)
+  const items: Alert[] = [
+    { id: 1, projectId: 1, resource: 'checkout', service: 'checkout', environment: 'Production', eventType: 'POD_CRASHED', severity: 'HIGH', status: 'OPEN', createdAt: new Date(base).toISOString() },
+    { id: 2, projectId: 1, resource: 'checkout', service: 'checkout', environment: 'Production', eventType: 'BLACKBOX_DOWN', severity: 'HIGH', status: 'OPEN', createdAt: new Date(base + 60000).toISOString() },
+    { id: 3, projectId: 1, resource: 'checkout', service: 'checkout', environment: 'Staging', eventType: 'POD_CRASHED', severity: 'CRITICAL', status: 'OPEN', createdAt: new Date(base + 60000).toISOString() },
+  ]
+  const grouped = clusters(items, { windowMinutes: 15, criticalServices: ['checkout'] })
+  expect(grouped.map(g => g.length)).toEqual([1, 2])
+  expect(grouped[0][0].environment).toBe('Staging')
+  expect(grouped[1][0].environment).toBe('Production')
+})

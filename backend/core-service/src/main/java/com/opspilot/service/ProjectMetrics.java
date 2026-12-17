@@ -72,6 +72,59 @@ public class ProjectMetrics {
 
     public record Reliability(List<String> capacity, Map<String,Double> success, int observedHours) {}
 
+    public record SloSnapshot(boolean telemetryAvailable, Double availabilityPct, Double errorRatePct, Double avgLatencyMs, double totalRequests) {}
+
+    public SloSnapshot sloSnapshot(long project, String source, String environment, int hours) {
+        if (!enabled) return new SloSnapshot(false, null, null, null, 0);
+        int window = Math.max(1, Math.min(hours, 720));
+        StringBuilder labels = new StringBuilder("project=\"" + project + "\"");
+        if (environment != null && !environment.isBlank()) {
+            labels.append(",environment=").append(quote(environment.trim()));
+        }
+        if (source != null && !source.isBlank()) {
+            labels.append(",source=").append(quote(source.trim()));
+        }
+        String req = "http_server_requests_seconds_count{" + labels;
+        String sum = "http_server_requests_seconds_sum{" + labels + "}";
+        String range = "[" + window + "h]";
+        String expression = "label_replace(sum(increase(" + req + "}" + range + ")),\"signal\",\"total\",\"\",\".*\")" +
+                " or label_replace(sum(increase(" + req + ",status!~\"5..\",status!=\"\"}" + range + ")),\"signal\",\"ok\",\"\",\".*\")" +
+                " or label_replace(sum(increase(" + req + ",status=~\"5..\"}" + range + ")),\"signal\",\"failed\",\"\",\".*\")" +
+                " or label_replace(1000 * sum(increase(" + sum + range + ")),\"signal\",\"latency_ms_sum\",\"\",\".*\")";
+        try {
+            var root = client.get().uri("/api/v1/query?query={query}", expression).retrieve().body(JsonNode.class);
+            if (root != null && "success".equals(root.path("status").asText())) {
+                return summarizeSlo(root.path("data").path("result"));
+            }
+        } catch (RuntimeException ignored) {
+            return new SloSnapshot(false, null, null, null, 0);
+        }
+        return new SloSnapshot(false, null, null, null, 0);
+    }
+
+    static SloSnapshot summarizeSlo(JsonNode rows) {
+        double total = 0, ok = 0, failed = 0, latMsSum = 0;
+        boolean hasTotal = false, hasOk = false, hasFailed = false, hasLat = false;
+        for (var row : rows) {
+            String signal = row.path("metric").path("signal").asText();
+            double value = row.path("value").path(1).asDouble(Double.NaN);
+            if (!Double.isFinite(value) || value < 0) continue;
+            switch (signal) {
+                case "total" -> { total = value; hasTotal = true; }
+                case "ok" -> { ok = value; hasOk = true; }
+                case "failed" -> { failed = value; hasFailed = true; }
+                case "latency_ms_sum" -> { latMsSum = value; hasLat = true; }
+            }
+        }
+        if (!hasTotal || total <= 0) {
+            return new SloSnapshot(false, null, null, null, 0);
+        }
+        Double avail = hasOk ? Math.min(100.0, 100.0 * ok / total) : (hasFailed ? Math.max(0.0, 100.0 * (1.0 - failed / total)) : null);
+        Double err = hasFailed ? Math.min(100.0, 100.0 * failed / total) : (avail != null ? Math.max(0.0, 100.0 - avail) : null);
+        Double lat = hasLat ? latMsSum / total : null;
+        return new SloSnapshot(true, avail, err, lat, total);
+    }
+
     private static String quote(String value) {
         return "\"" + value.replace("\\","\\\\").replace("\"","\\\"").replace("\n","\\n") + "\"";
     }
@@ -145,21 +198,42 @@ public class ProjectMetrics {
         return new Reliability(capacity,success,observed);
     }
 
+    public record PredictiveSeries(boolean telemetryAvailable, List<MetricDetector.SignalSnapshot> signals) {}
+
+    private static String anomalyExpression(String projectMatcher) {
+        return """
+                label_replace(100 - 100 * avg by(project)(rate(node_cpu_seconds_total{%s,mode="idle"}[5m])), "signal","cpu","",".*") or
+                label_replace(100 * (1 - sum by(project)(node_memory_MemAvailable_bytes{%s}) / sum by(project)(node_memory_MemTotal_bytes{%s})), "signal","memory","",".*") or
+                label_replace(max by(project)(100 * rate(node_network_transmit_bytes_total{%s,device!="lo"}[5m]) / (node_network_speed_bytes{%s} > 0)), "signal","egress","",".*") or
+                label_replace(100 * sum by(project)(rate(http_server_requests_seconds_count{%s,status=~"5.."}[5m])) / sum by(project)(rate(http_server_requests_seconds_count{%s}[5m])), "signal","errors","",".*") or
+                label_replace(1000 * sum by(project)(rate(http_server_requests_seconds_sum{%s}[5m])) / sum by(project)(rate(http_server_requests_seconds_count{%s}[5m])), "signal","latency","",".*")
+                """.formatted(projectMatcher, projectMatcher, projectMatcher, projectMatcher,
+                projectMatcher, projectMatcher, projectMatcher, projectMatcher, projectMatcher);
+    }
+
     // One bounded range request for all labelled projects. Never aggregate across project labels.
     public List<MetricDetector.Finding> anomalies() {
         if (!enabled) return List.of();
         long end = java.time.Instant.now().getEpochSecond() / 60 * 60;
-        String expression = """
-                label_replace(100 - 100 * avg by(project)(rate(node_cpu_seconds_total{project!="",mode="idle"}[5m])), "signal","cpu","",".*") or
-                label_replace(100 * (1 - sum by(project)(node_memory_MemAvailable_bytes{project!=""}) / sum by(project)(node_memory_MemTotal_bytes{project!=""})), "signal","memory","",".*") or
-                label_replace(max by(project)(100 * rate(node_network_transmit_bytes_total{project!="",device!="lo"}[5m]) / (node_network_speed_bytes{project!=""} > 0)), "signal","egress","",".*") or
-                label_replace(100 * sum by(project)(rate(http_server_requests_seconds_count{project!="",status=~"5.."}[5m])) / sum by(project)(rate(http_server_requests_seconds_count{project!=""}[5m])), "signal","errors","",".*") or
-                label_replace(1000 * sum by(project)(rate(http_server_requests_seconds_sum{project!=""}[5m])) / sum by(project)(rate(http_server_requests_seconds_count{project!=""}[5m])), "signal","latency","",".*")
-                """;
         var root = client.get().uri("/api/v1/query_range?query={query}&start={start}&end={end}&step=60",
-                expression, end - 3600, end).retrieve().body(JsonNode.class);
+                anomalyExpression("project!=\"\""), end - 3600, end).retrieve().body(JsonNode.class);
         if (root == null || !"success".equals(root.path("status").asText())) return List.of();
         return MetricDetector.detect(root.path("data").path("result"), end);
+    }
+
+    public PredictiveSeries projectAnomalies(long project) {
+        if (!enabled) return new PredictiveSeries(false, List.of());
+        long end = java.time.Instant.now().getEpochSecond() / 60 * 60;
+        try {
+            var root = client.get().uri("/api/v1/query_range?query={query}&start={start}&end={end}&step=60",
+                    anomalyExpression("project=\"" + project + "\""), end - 3600, end).retrieve().body(JsonNode.class);
+            if (root == null || !"success".equals(root.path("status").asText())) {
+                return new PredictiveSeries(false, List.of());
+            }
+            return new PredictiveSeries(true, MetricDetector.inspect(root.path("data").path("result"), end, project));
+        } catch (RuntimeException unavailable) {
+            return new PredictiveSeries(false, List.of());
+        }
     }
 
     public List<String> history(long project, LocalDateTime onset) {

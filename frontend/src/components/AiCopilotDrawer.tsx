@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect, useCallback, useContext } from 'react';
-import { Sparkles, X, Send, Copy, Check, Terminal, Shield, RotateCcw } from 'lucide-react';
+import { Sparkles, X, Send, Copy, Check, Terminal, Shield, RotateCcw, Cpu } from 'lucide-react';
 import { api, type AiDeepLink, type AiDiagnosisResponse } from '../services/api';
 import { OPEN_COPILOT_EVENT, TOGGLE_COPILOT_EVENT, type OpenCopilotDetail } from '../lib/copilotEvents';
 import { RichInlineText } from './git/PipelineLogInspector';
@@ -124,13 +124,32 @@ export const AiCopilotDrawer: React.FC<AiCopilotDrawerProps> = ({ hideFloatingTr
   const [loading, setLoading] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [messages, setMessages] = useState<Message[]>([INITIAL_WELCOME]);
+  const [aiHealth, setAiHealth] = useState<{
+    status: string;
+    ready: boolean;
+    model: string;
+    engine_mode?: string;
+    classes?: number;
+    warmup_ms?: number;
+  } | null>(null);
+  const [aiModelInfo, setAiModelInfo] = useState<{
+    model_name: string;
+    architecture: string;
+    accuracy: string;
+    device: string;
+    privacy: string;
+    engine_mode?: string;
+    classes?: number;
+  } | null>(null);
+  const [showModelDetails, setShowModelDetails] = useState(false);
 
   const projectCtx = useContext(ProjectContext);
   const starterPrompts = projectCtx?.currentProjectId != null
     ? [
         `How is CPU and memory for project #${projectCtx.currentProjectId}?`,
         `Which pods are unhealthy in project #${projectCtx.currentProjectId}?`,
-        ...QUICK_PROMPTS.slice(0, 2),
+        `What is the SLO and error budget status for project #${projectCtx.currentProjectId}?`,
+        `What is our AWS billing cost for project #${projectCtx.currentProjectId}?`,
       ]
     : QUICK_PROMPTS;
 
@@ -209,6 +228,22 @@ export const AiCopilotDrawer: React.FC<AiCopilotDrawerProps> = ({ hideFloatingTr
       messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
     }
   }, [isOpen, messages]);
+
+  useEffect(() => {
+    if (!isOpen || aiHealth) return;
+    let active = true;
+    Promise.all([
+      Promise.resolve(api.getAiHealth?.()).catch(() => null),
+      Promise.resolve(api.getAiModelInfo?.()).catch(() => null),
+    ]).then(([healthData, modelData]) => {
+      if (!active) return;
+      if (healthData) setAiHealth(healthData);
+      if (modelData) setAiModelInfo(modelData);
+    });
+    return () => {
+      active = false;
+    };
+  }, [isOpen, aiHealth]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -301,18 +336,44 @@ export const AiCopilotDrawer: React.FC<AiCopilotDrawerProps> = ({ hideFloatingTr
                     <h2 className="truncate text-sm font-semibold text-op-fg">
                       OpsPilot Sovereign Copilot
                     </h2>
-                    <span className="git-badge-pass shrink-0 rounded-full px-1.5 py-0.5 font-mono text-[9.5px] font-semibold uppercase">
-                      LIVE
+                    <span
+                      className={`shrink-0 rounded-full px-1.5 py-0.5 font-mono text-[9.5px] font-semibold uppercase ${
+                        aiHealth && !aiHealth.ready
+                          ? 'bg-amber-500/15 text-amber-600 dark:text-amber-300 border border-amber-500/30'
+                          : 'git-badge-pass'
+                      }`}
+                    >
+                      {aiHealth && !aiHealth.ready
+                        ? 'FALLBACK'
+                        : aiHealth?.engine_mode
+                          ? `${aiHealth.engine_mode} · LIVE`
+                          : 'LIVE'}
                     </span>
                   </div>
                   <p className="mt-0.5 flex items-center gap-1.5 text-[11px] text-op-muted">
                     <Shield className="h-3 w-3 shrink-0 text-op-sage" />
-                    <span className="truncate">On-Premise SLM · Zero Cloud Egress</span>
+                    <span className="truncate">
+                      {aiModelInfo?.engine_mode && aiModelInfo.engine_mode !== 'Offline'
+                        ? `${aiModelInfo.engine_mode} · ${aiModelInfo.classes ?? 15} Fault Classes`
+                        : 'On-Premise SLM · Zero Cloud Egress'}
+                    </span>
                   </p>
                 </div>
               </div>
 
               <div className="flex shrink-0 items-center gap-1">
+                {aiModelInfo && (
+                  <button
+                    type="button"
+                    onClick={() => setShowModelDetails((prev) => !prev)}
+                    aria-expanded={showModelDetails}
+                    className="rounded-lg p-1.5 text-op-muted transition-colors hover:bg-op-raised hover:text-op-fg"
+                    title="Inspect Sovereign Model Specs"
+                    aria-label="Inspect Sovereign Model Specs"
+                  >
+                    <Cpu className="h-4 w-4" />
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() =>
@@ -344,6 +405,19 @@ export const AiCopilotDrawer: React.FC<AiCopilotDrawerProps> = ({ hideFloatingTr
                 </button>
               </div>
             </header>
+
+            {showModelDetails && aiModelInfo && (
+              <div className="border-b border-op-border bg-op-raised/60 px-5 py-2.5 text-[11px] text-op-muted space-y-1">
+                <div className="flex items-center justify-between gap-2 font-mono text-op-fg">
+                  <span className="truncate font-semibold">{aiModelInfo.model_name}</span>
+                  <span>{aiModelInfo.device}</span>
+                </div>
+                <p className="truncate">{aiModelInfo.architecture}</p>
+                <p className="font-mono text-[10px] text-op-sage">
+                  {aiModelInfo.accuracy} · {aiModelInfo.privacy}
+                </p>
+              </div>
+            )}
 
             {/* Messages Thread */}
             <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4">

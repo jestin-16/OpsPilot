@@ -111,6 +111,48 @@ public class KubernetesConnector implements IntegrationConnector {
         }
     }
 
+    public record ActionResult(String beforeState, String afterState, String message) { }
+
+    public ActionResult deletePod(ConnectorConfig config, String namespace, String podName) {
+        if (podName == null || podName.isBlank()) {
+            throw new IllegalArgumentException("Pod name is required");
+        }
+        String ns = (namespace == null || namespace.isBlank()) ? config.setting("namespace", "default") : namespace.trim();
+        String pod = podName.trim();
+        try {
+            Api api = api(config);
+            String path = "/api/v1/namespaces/" + enc(ns) + "/pods/" + enc(pod);
+            String before = "phase=" + JSON.readTree(api.get(path)).path("status").path("phase").asText("Unknown");
+            api.delete(path);
+            return new ActionResult(before, "Terminating",
+                    "Deleted pod '" + pod + "' in namespace '" + ns + "' for controller recreation.");
+        } catch (Exception e) {
+            throw new IllegalStateException(describe(e), e);
+        }
+    }
+
+    public ActionResult scaleDeployment(ConnectorConfig config, String namespace, String deploymentName, int replicas) {
+        if (deploymentName == null || deploymentName.isBlank()) {
+            throw new IllegalArgumentException("Deployment name is required");
+        }
+        if (replicas < 1 || replicas > 20) {
+            throw new IllegalArgumentException("Replica count must be between 1 and 20");
+        }
+        String ns = (namespace == null || namespace.isBlank()) ? config.setting("namespace", "default") : namespace.trim();
+        String name = deploymentName.trim();
+        try {
+            Api api = api(config);
+            String path = "/apis/apps/v1/namespaces/" + enc(ns) + "/deployments/" + enc(name) + "/scale";
+            int current = JSON.readTree(api.get(path)).path("spec").path("replicas").asInt(-1);
+            String before = "replicas=" + current;
+            api.patch(path, "application/merge-patch+json", "{\"spec\":{\"replicas\":" + replicas + "}}");
+            return new ActionResult(before, "replicas=" + replicas,
+                    "Scaled Kubernetes deployment '" + name + "' in namespace '" + ns + "' from " + current + " to " + replicas + " replicas.");
+        } catch (Exception e) {
+            throw new IllegalStateException(describe(e), e);
+        }
+    }
+
     @Override
     public Flux<LogEntry> streamLogs(ConnectorConfig config, LogFilters filters) {
         Api api;
@@ -223,6 +265,14 @@ public class KubernetesConnector implements IntegrationConnector {
     private record Api(HttpClient client, URI base, Map<String, String> headers) {
         String get(String path) throws IOException {
             return ConnectorHttp.get(client, base.resolve(path), headers);
+        }
+
+        String patch(String path, String contentType, String body) throws IOException {
+            return ConnectorHttp.patch(client, base.resolve(path), headers, contentType, body);
+        }
+
+        String delete(String path) throws IOException {
+            return ConnectorHttp.delete(client, base.resolve(path), headers);
         }
 
         InputStream open(String path) throws IOException {

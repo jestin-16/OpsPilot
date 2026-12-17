@@ -33,4 +33,11 @@ public class GlobalDeploymentController {
                                                                               @org.springframework.security.core.annotation.AuthenticationPrincipal com.opspilot.entity.User currentUser) {
         return ResponseEntity.ok(deploymentService.getDeploymentLogs(id, currentUser));
     }
+
+    @GetMapping("/{id}/insights")
+    public ResponseEntity<DeploymentService.DeploymentInsights> getDeploymentInsights(
+            @org.springframework.web.bind.annotation.PathVariable Long id,
+            @org.springframework.security.core.annotation.AuthenticationPrincipal com.opspilot.entity.User currentUser) {
+        return ResponseEntity.ok(deploymentService.getDeploymentInsights(id, currentUser));
+    }
 }

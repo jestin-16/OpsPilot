@@ -189,6 +189,29 @@ export interface DeploymentInput {
   url?: string;
 }
 
+export interface DeploymentInsights {
+  riskCheck?: { id: number; score: number; level: string; strategy: string; checkedAt?: string | null } | null;
+  sloBreaches: Array<{
+    id: number;
+    sloId: number;
+    sloName: string;
+    breachType: string;
+    observedValue: number;
+    targetValue: number;
+    burnRate: number;
+    attributionSummary: string;
+    detectedAt?: string | null;
+  }>;
+  incidents: Array<{
+    id: number;
+    title: string;
+    severity: string;
+    status: string;
+    environment?: string | null;
+    blastRadius?: string | null;
+  }>;
+}
+
 export interface Pod {
   podId: number;
   podName?: string;
@@ -622,6 +645,21 @@ export interface RiskLevelCalibration {
   failed: number;
 }
 
+export interface RiskFactor {
+  factor: string;
+  points: number;
+  detail: string;
+}
+
+export interface RiskCalibrationSummary {
+  totalLinked: number;
+  totalFailed: number;
+  observedFailureRatePct: number | null;
+  calibratedFailureRatePct: number | null;
+  calibrated: boolean;
+  guidance: string;
+}
+
 export interface RiskAssessment {
   score: number;
   level: 'Low' | 'Medium' | 'High' | 'Incomplete';
@@ -634,6 +672,8 @@ export interface RiskAssessment {
   unhealthy: number;
   utilization: Partial<Record<'cpu' | 'memory' | 'egress', number>>;
   calibration?: RiskLevelCalibration[];
+  factors?: RiskFactor[];
+  calibrationSummary?: RiskCalibrationSummary;
 }
 
 export interface SavedRiskCheck {
@@ -660,10 +700,82 @@ export interface TimelinePage {
   more: boolean;
 }
 
+export interface PredictiveSignalSnapshot {
+  project: number;
+  signal: string;
+  label: string;
+  unit: string;
+  current: number;
+  baselineMean: number;
+  stddev: number;
+  threshold: number;
+  slopePerMin: number;
+  etaToSaturationMinutes: number | null;
+  baselineSamples: number;
+  recentSamples: number;
+  activeCondition: 'SPIKE' | 'FORECAST' | 'SUSTAINED' | null;
+  detail: string | null;
+}
+
+export interface PersistedAnomalySignal {
+  incidentId: number;
+  incidentTitle: string;
+  incidentStatus: string;
+  signal: string;
+  condition: string;
+  detail: string;
+  updatedAt: string | null;
+}
+
+export interface PredictiveAnomalyOverview {
+  projectId: number;
+  telemetryAvailable: boolean;
+  signals: PredictiveSignalSnapshot[];
+  activeSignals: PersistedAnomalySignal[];
+}
+
 export interface InvestigationReport {
   recordedAt: string;
   finding: string;
   evidence: string[];
+}
+
+export interface RemediationRunbook {
+  runbookId: string;
+  title: string;
+  actionType: string;
+  targetProvider: string;
+  targetResource: string;
+  expectedImpact: string;
+  requiredRole: string;
+  integrationConfigured: boolean;
+  steps: string[];
+  defaultParameters: Record<string, string>;
+}
+
+export interface RemediationExecutionRecord {
+  id: number;
+  incidentId: number;
+  projectId: number;
+  runbookId: string;
+  actionType: string;
+  targetProvider: string;
+  targetResource: string;
+  expectedImpact: string;
+  requiredRole: string;
+  approved: boolean;
+  approvedById?: number | null;
+  approvedByName?: string | null;
+  status: string;
+  beforeState?: string | null;
+  afterState?: string | null;
+  outcomeMessage: string;
+  executedAt: string;
+}
+
+export interface RemediationOverview {
+  runbooks: RemediationRunbook[];
+  history: RemediationExecutionRecord[];
 }
 
 export interface Incident {
@@ -675,6 +787,9 @@ export interface Incident {
   project?: Pick<Project, 'id' | 'projectName'> | null;
   affectedService?: string | null;
   affectedResources?: string | null;
+  environment?: string | null;
+  blastRadius?: string | null;
+  blastRadiusScore?: number | null;
   alertCount?: number | null;
   createdAt: string;
   startedAt?: string | null;
@@ -700,12 +815,109 @@ export interface Alert {
   alertRuleId?: number | null;
   projectId?: number | null;
   resource?: string | null;
+  environment?: string | null;
+  service?: string | null;
   eventType: string;
   message?: string | null;
   severity: string;
   status: string;
   createdAt: string;
   resolvedAt?: string | null;
+}
+
+export interface AlertCorrelationConfig {
+  windowMinutes: number;
+  blastRadiusWeight: number;
+  criticalServices: string[];
+}
+
+export interface AlertClusterSummary {
+  incidentId: number;
+  title: string;
+  severity: string;
+  status: string;
+  environment?: string | null;
+  affectedService?: string | null;
+  affectedResources?: string | null;
+  blastRadius: string;
+  blastRadiusScore: number;
+  alertCount: number;
+  startedAt?: string | null;
+}
+
+export interface AlertRecurrenceStat {
+  environment: string;
+  target: string;
+  eventType: string;
+  occurrenceCount: number;
+  incidentCount: number;
+  lastSeenAt?: string | null;
+}
+
+export interface AlertCorrelationSummary {
+  config: AlertCorrelationConfig;
+  activeClusters: AlertClusterSummary[];
+  recurrenceStats: AlertRecurrenceStat[];
+}
+
+export interface AwsServiceSpend {
+  serviceName: string;
+  totalUsd: number;
+  currency: string;
+  latestEnd: string;
+}
+
+export interface CapacityCostRecommendation {
+  severity: string;
+  title: string;
+  detail: string;
+  estimatedMonthlySavingsUsd?: number | null;
+}
+
+export interface CapacityCostSummary {
+  awsIntegrationConnected: boolean;
+  awsIntegrationId?: number | null;
+  billingDataAvailable: boolean;
+  total30dUsd: number;
+  projectedMonthlyUsd: number;
+  observedBillingDays: number;
+  serviceBreakdown: AwsServiceSpend[];
+  utilizationSignals: string[];
+  recommendations: CapacityCostRecommendation[];
+}
+
+export interface SloBreachAttribution {
+  id: number;
+  sloId: number;
+  breachType: string;
+  observedValue: number;
+  targetValue: number;
+  burnRate: number;
+  attributedDeploymentId?: number | null;
+  attributedIncidentId?: number | null;
+  attributionSummary: string;
+  detectedAt: string;
+}
+
+export interface SloObjectiveStatus {
+  id: number;
+  projectId: number;
+  name: string;
+  service: string;
+  environment: string;
+  sourceId?: string | null;
+  probeUrl?: string | null;
+  availabilityTarget: number;
+  latencyTargetMs: number;
+  errorRateMaxPct: number;
+  windowHours: number;
+  telemetryAvailable: boolean;
+  currentAvailabilityPct?: number | null;
+  currentErrorRatePct?: number | null;
+  currentLatencyMs?: number | null;
+  burnRate?: number | null;
+  breaching: boolean;
+  recentBreaches: SloBreachAttribution[];
 }
 
 export interface InfrastructureEvent {
@@ -1286,12 +1498,65 @@ export const api = {
     const res = await axiosInstance.post<{ category: string; severity: string; confidence: number }>('/ai/classify', { logMessage });
     return res.data;
   },
-  getAiHealth: async (): Promise<{ status: string; service: string; ready: boolean; model: string }> => {
-    const res = await axiosInstance.get<{ status: string; service: string; ready: boolean; model: string }>('/ai/health');
+  classifyLogsBatch: async (logMessages: string[]): Promise<{
+    results: { category: string; severity: string; confidence: number }[];
+    engineMode: string;
+    inferenceTimeMs: number;
+  }> => {
+    const res = await axiosInstance.post('/ai/classify/batch', { logMessages });
     return res.data;
   },
-  getAiModelInfo: async (): Promise<{ model_name: string; architecture: string; accuracy: string; device: string; privacy: string }> => {
-    const res = await axiosInstance.get<{ model_name: string; architecture: string; accuracy: string; device: string; privacy: string }>('/ai/model-info');
+  getAiHealth: async (): Promise<{
+    status: string;
+    service: string;
+    ready: boolean;
+    model: string;
+    engine_mode?: string;
+    classes?: number;
+    warmup_ms?: number;
+  }> => {
+    const res = await axiosInstance.get('/ai/health');
+    return res.data;
+  },
+  getAiModelInfo: async (): Promise<{
+    model_name: string;
+    architecture: string;
+    accuracy: string;
+    device: string;
+    privacy: string;
+    remediation_model?: string;
+    macro_f1?: number;
+    engine_mode?: string;
+    classes?: number;
+    warmup_ms?: number;
+  }> => {
+    const res = await axiosInstance.get('/ai/model-info');
+    return res.data;
+  },
+  getAiMetrics: async (): Promise<{
+    engine_mode: string;
+    ready: boolean;
+    remediation_ready: boolean;
+    vocab_size: number;
+    classes: number;
+    warmup_ms?: number;
+    test_accuracy: number;
+    macro_f1: number;
+    benchmark?: {
+      onnxruntime_int8?: { mean_ms: number; p95_ms: number; throughput_req_per_sec: number; model_size_mb: number };
+    };
+  }> => {
+    const res = await axiosInstance.get('/ai/metrics');
+    return res.data;
+  },
+  checkAiDrift: async (data?: { projectId?: number; samples?: string[] }): Promise<{
+    sample_count: number;
+    oov_rate_pct: number;
+    avg_confidence_pct: number;
+    drift_status: string;
+    recommendation: string;
+  }> => {
+    const res = await axiosInstance.post('/ai/drift-check', data || {});
     return res.data;
   },
 
@@ -1338,6 +1603,11 @@ export const api = {
     return res.data;
   },
 
+  getProjectAnomalies: async (project: number): Promise<PredictiveAnomalyOverview> => {
+    const res = await axiosInstance.get<PredictiveAnomalyOverview>(`/projects/${project}/anomalies`);
+    return res.data;
+  },
+
   getInvestigations: async (id: number): Promise<InvestigationReport[]> => {
     const res = await axiosInstance.get<InvestigationReport[]>(`/incidents/${id}/investigations`);
     return res.data;
@@ -1350,6 +1620,26 @@ export const api = {
 
   investigate: async (id: number): Promise<InvestigationReport> => {
     const res = await axiosInstance.post<InvestigationReport>(`/incidents/${id}/investigations`);
+    return res.data;
+  },
+
+  getRemediations: async (id: number): Promise<RemediationOverview> => {
+    const res = await axiosInstance.get<RemediationOverview>(`/incidents/${id}/remediations`);
+    return res.data;
+  },
+
+  executeRemediation: async (
+    id: number,
+    payload: {
+      approved: boolean;
+      runbookId: string;
+      actionType: string;
+      targetProvider: string;
+      targetResource: string;
+      parameters?: Record<string, string>;
+    }
+  ): Promise<RemediationExecutionRecord> => {
+    const res = await axiosInstance.post<RemediationExecutionRecord>(`/incidents/${id}/remediations/execute`, payload);
     return res.data;
   },
 
@@ -1526,6 +1816,65 @@ export const api = {
   },
 
   // Generic methods
+  getAlertCorrelation: async (projectId: number): Promise<AlertCorrelationSummary> => {
+    const res = await axiosInstance.get<AlertCorrelationSummary>(`/projects/${projectId}/alert-correlation`);
+    return res.data;
+  },
+  updateAlertCorrelationConfig: async (projectId: number, config: AlertCorrelationConfig): Promise<AlertCorrelationConfig> => {
+    const res = await axiosInstance.put<AlertCorrelationConfig>(`/projects/${projectId}/alert-correlation/config`, config);
+    return res.data;
+  },
+  getCapacityCost: async (projectId: number): Promise<CapacityCostSummary> => {
+    const res = await axiosInstance.get<CapacityCostSummary>(`/projects/${projectId}/capacity-cost`);
+    return res.data;
+  },
+  syncAwsCosts: async (projectId: number, days: number = 30): Promise<CapacityCostSummary> => {
+    const res = await axiosInstance.post<CapacityCostSummary>(`/projects/${projectId}/capacity-cost/sync-aws`, { days });
+    return res.data;
+  },
+  importBillingCosts: async (
+    projectId: number,
+    entries: Array<{ periodStart: string; periodEnd: string; serviceName: string; usageType?: string; amountUsd: number; currency?: string }>
+  ): Promise<CapacityCostSummary> => {
+    const res = await axiosInstance.post<CapacityCostSummary>(`/projects/${projectId}/capacity-cost/import`, { entries });
+    return res.data;
+  },
+  getSlos: async (projectId: number): Promise<SloObjectiveStatus[]> => {
+    const res = await axiosInstance.get<SloObjectiveStatus[]>(`/projects/${projectId}/slos`);
+    return res.data;
+  },
+  createSlo: async (
+    projectId: number,
+    payload: {
+      name: string;
+      service: string;
+      environment: string;
+      sourceId?: string | null;
+      probeUrl?: string | null;
+      availabilityTarget: number;
+      latencyTargetMs: number;
+      errorRateMaxPct?: number;
+      windowHours?: number;
+    }
+  ): Promise<SloObjectiveStatus> => {
+    const res = await axiosInstance.post<SloObjectiveStatus>(`/projects/${projectId}/slos`, payload);
+    return res.data;
+  },
+  deleteSlo: async (projectId: number, sloId: number): Promise<void> => {
+    await axiosInstance.delete(`/projects/${projectId}/slos/${sloId}`);
+  },
+  evaluateProbeSlo: async (
+    projectId: number,
+    sloId: number,
+    samples: Array<{ success: number; latencyMs: number }>
+  ): Promise<SloObjectiveStatus> => {
+    const res = await axiosInstance.post<SloObjectiveStatus>(`/projects/${projectId}/slos/${sloId}/evaluate-probe`, { samples });
+    return res.data;
+  },
+  getDeploymentInsights: async (id: number): Promise<DeploymentInsights> => {
+    const res = await axiosInstance.get<DeploymentInsights>(`/deployments/${id}/insights`);
+    return res.data;
+  },
   get: async <T = unknown>(url: string, config?: AxiosRequestConfig): Promise<AxiosResponse<T>> => axiosInstance.get<T>(url, config),
   post: async <T = unknown, D = unknown>(url: string, data?: D, config?: AxiosRequestConfig<D>): Promise<AxiosResponse<T>> => axiosInstance.post<T>(url, data, config),
   put: async <T = unknown, D = unknown>(url: string, data?: D, config?: AxiosRequestConfig<D>): Promise<AxiosResponse<T>> => axiosInstance.put<T>(url, data, config),

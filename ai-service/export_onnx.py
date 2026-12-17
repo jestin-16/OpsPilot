@@ -45,8 +45,8 @@ def export_and_benchmark():
     model.eval()
     print(f"Loaded PyTorch Champion Checkpoint from {PYTORCH_MODEL_PATH}")
 
-    # 3. Export to ONNX FP32
-    dummy_input = torch.randint(0, vocab_size, (1, 64), dtype=torch.long)
+    # 3. Export to ONNX FP32 (batch=2 dummy prevents tracer from folding batch=1 constants)
+    dummy_input = torch.randint(0, vocab_size, (2, 64), dtype=torch.long)
     print(f"Exporting to ONNX FP32: {ONNX_FP32_PATH}...")
     torch.onnx.export(
         model,
@@ -59,7 +59,8 @@ def export_and_benchmark():
             "logits": {0: "batch_size"}
         },
         opset_version=17,
-        do_constant_folding=True
+        do_constant_folding=True,
+        dynamo=False,
     )
     fp32_size_mb = os.path.getsize(ONNX_FP32_PATH) / (1024 * 1024)
     print(f"ONNX FP32 export complete! File size: {fp32_size_mb:.2f} MB")
@@ -75,7 +76,7 @@ def export_and_benchmark():
     print(f"ONNX INT8 quantization complete! File size: {int8_size_mb:.2f} MB (Compression: {(1 - int8_size_mb/fp32_size_mb)*100:.1f}%)")
 
     # 5. Parity Check
-    sample_text = "FATAL: OutOfMemoryError in org.springframework.boot: java.lang.OutOfMemoryError Java heap space container killed"
+    sample_text = "cgroup out of memory: Killed process 412 (java) total-vm:4218920kB"
     sample_ids = tokenizer.encode(sample_text, max_len=64)
     sample_tensor = torch.tensor([sample_ids], dtype=torch.long)
 
@@ -97,6 +98,11 @@ def export_and_benchmark():
     print(f"  ONNX FP32 Prediction:   {pred_onnx} (Max diff from PyTorch: {max_diff_fp32:.6f})")
     print(f"  ONNX INT8 Prediction:   {pred_int8} (Top score: {float(np.max(onnx_int8_out)):.4f})")
     assert pred_pt == pred_onnx == pred_int8, f"Mismatch in predictions! {pred_pt} vs {pred_onnx} vs {pred_int8}"
+
+    batch_sample = np.array([sample_ids, sample_ids, sample_ids, sample_ids], dtype=np.int64)
+    batch_int8_out = sess_int8.run(None, {"input_ids": batch_sample})[0]
+    assert batch_int8_out.shape == (4, num_classes), f"Unexpected ONNX batch shape: {batch_int8_out.shape}"
+    print(f"  ONNX Dynamic Batch [4]: OK ({batch_int8_out.shape})")
 
     # 6. Latency Benchmarks
     print("\nRunning Inference Latency Benchmarks (200 iterations each on CPU)...")

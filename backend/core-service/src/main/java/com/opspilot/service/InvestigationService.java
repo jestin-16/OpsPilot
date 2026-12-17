@@ -113,11 +113,24 @@ public class InvestigationService {
         Long id = incident.getId();
         LocalDateTime end = incident.getStartedAt() != null ? incident.getStartedAt() : incident.getCreatedAt();
         String service = incident.getAffectedService();
-        if (service == null || service.isBlank()) service = incident.getAffectedResources();
+        String resources = incident.getAffectedResources();
+        if (service == null || service.isBlank()) service = resources;
         boolean scoped = service != null && !service.isBlank();
+        List<String> alertTargets = new ArrayList<>();
+        if (scoped) {
+            alertTargets.add(service.trim());
+            if (resources != null && !resources.isBlank()) {
+                for (String token : resources.split(",")) {
+                    String trimmed = token.trim();
+                    if (!trimmed.isEmpty() && !alertTargets.contains(trimmed)) alertTargets.add(trimmed);
+                }
+            }
+        }
         var args = new MapSqlParameterSource("project", incident.getProject().getId())
                 .addValue("id", id).addValue("start", end.minusMinutes(30))
-                .addValue("split", end.minusMinutes(5)).addValue("end", end).addValue("service", service);
+                .addValue("split", end.minusMinutes(5)).addValue("end", end)
+                .addValue("service", service)
+                .addValue("alertTargets", alertTargets.isEmpty() ? List.of("") : alertTargets);
         List<String> evidence = new ArrayList<>();
         evidence.add("Window " + end.minusMinutes(30) + " to " + end);
         evidence.add(scoped ? "Errors and alerts filtered by affected service or resource" : "Project-wide errors and alerts");
@@ -141,7 +154,7 @@ public class InvestigationService {
                     WHEN LOWER(event_type) LIKE '%crashloopbackoff%' OR LOWER(message) LIKE '%crashloopbackoff%' THEN 'CrashLoopBackOff'
                     ELSE 'Other alert' END
                 FROM alerts WHERE project_id = :project AND created_at BETWEEN :start AND :end
-                """ + (scoped ? " AND resource = :service" : ""), args, String.class);
+                """ + (scoped ? " AND resource IN (:alertTargets)" : ""), args, String.class);
         evidence.addAll(signals);
 
         var releases = db.query("""

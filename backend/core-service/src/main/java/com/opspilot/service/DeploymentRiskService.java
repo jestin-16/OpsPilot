@@ -35,9 +35,15 @@ public class DeploymentRiskService {
 
     public record LevelCalibration(String level, int completed, int failed) {}
 
+    public record RiskFactor(String factor, int points, String detail) {}
+
+    public record CalibrationSummary(int totalLinked, int totalFailed, Double observedFailureRatePct,
+                                     Double calibratedFailureRatePct, boolean calibrated, String guidance) {}
+
     public record Assessment(int score, String level, String strategy, int completed, int failed,
                              int alerts, int severe, int resources, int unhealthy, Map<String,Double> utilization,
-                             List<LevelCalibration> calibration) {}
+                             List<LevelCalibration> calibration, List<RiskFactor> factors,
+                             CalibrationSummary calibrationSummary) {}
 
     public record SavedCheck(Long id, long projectId, String version, String environment, String service,
                              int score, String level, String strategy, int completed, int failed,
@@ -74,12 +80,34 @@ public class DeploymentRiskService {
                 FROM resources WHERE project_id=:id AND (:env='' OR environment=:env)
                 """, args, (rs,n) -> new int[]{rs.getInt(1),rs.getInt(2)});
         var utilization = metrics.current(id,env);
-        int score = releases[0] == 0 ? 0 : (int)Math.round(50.0 * releases[1]/releases[0]);
-        score += alerts[1] > 0 ? 60 : alerts[0] > 0 ? 25 : 0;
-        if (health[1] > 0) score += 35;
-        if (utilization.values().stream().anyMatch(value -> value >= 90)) score += 30;
+        List<RiskFactor> factors = new java.util.ArrayList<>();
+        int releasePoints = releases[0] == 0 ? 0 : (int)Math.round(50.0 * releases[1]/releases[0]);
+        if (releasePoints > 0) {
+            factors.add(new RiskFactor("Historical release failures", releasePoints,
+                    releases[1] + " of " + releases[0] + " completed releases failed"));
+        }
+        int alertPoints = alerts[1] > 0 ? 60 : alerts[0] > 0 ? 25 : 0;
+        if (alertPoints > 0) {
+            factors.add(new RiskFactor("Active project alerts", alertPoints,
+                    alerts[1] > 0 ? alerts[1] + " high/critical alert(s) open" : alerts[0] + " open alert(s)"));
+        }
+        int resourcePoints = health[1] > 0 ? 35 : 0;
+        if (resourcePoints > 0) {
+            factors.add(new RiskFactor("Unhealthy resources", resourcePoints,
+                    health[1] + " of " + health[0] + " tracked resources unhealthy"));
+        }
+        int utilPoints = utilization.values().stream().anyMatch(value -> value >= 90) ? 30 : 0;
+        if (utilPoints > 0) {
+            factors.add(new RiskFactor("Saturation pressure", utilPoints,
+                    "At least one live metric is >= 90% utilization"));
+        }
+        int score = releasePoints + alertPoints + resourcePoints + utilPoints;
         boolean incomplete = releases[0] == 0 || health[0] == 0 ||
                 !utilization.keySet().containsAll(java.util.List.of("cpu","memory","egress"));
+        if (incomplete) {
+            factors.add(new RiskFactor("Incomplete telemetry", 0,
+                    "Missing full release, resource or CPU/memory/egress coverage"));
+        }
         String level = score >= 60 ? "High" : score >= 25 ? "Medium" : incomplete ? "Incomplete" : "Low";
         String strategy = switch (level) {
             case "High" -> "Delay rollout and review failures and active alerts.";
@@ -108,8 +136,38 @@ public class DeploymentRiskService {
                     ELSE 5
                 END
                 """, args, (rs, n) -> new LevelCalibration(rs.getString(1), rs.getInt(2), rs.getInt(3)));
+        CalibrationSummary calibrationSummary = summarizeCalibration(calibration, level);
         return new Assessment(Math.min(score,100),level,strategy,releases[0],releases[1],alerts[0],alerts[1],
-                health[0],health[1],utilization,calibration);
+                health[0],health[1],utilization,calibration,List.copyOf(factors),calibrationSummary);
+    }
+
+    private static CalibrationSummary summarizeCalibration(List<LevelCalibration> calibration, String currentLevel) {
+        int totalCompleted = calibration.stream().mapToInt(LevelCalibration::completed).sum();
+        int totalFailed = calibration.stream().mapToInt(LevelCalibration::failed).sum();
+        if (totalCompleted == 0) {
+            return new CalibrationSummary(0, 0, null, null, false,
+                    "No linked pre-deploy checks yet; save checks before manual deployments to calibrate thresholds.");
+        }
+        LevelCalibration levelBucket = calibration.stream()
+                .filter(c -> currentLevel.equals(c.level()))
+                .findFirst()
+                .orElse(null);
+        int scopedCompleted = levelBucket != null ? levelBucket.completed() : totalCompleted;
+        int scopedFailed = levelBucket != null ? levelBucket.failed() : totalFailed;
+        double rawRate = Math.round(1000.0 * totalFailed / totalCompleted) / 10.0;
+        double smoothedScopedRate = Math.round(1000.0 * (scopedFailed + 1.0) / (scopedCompleted + 2.0)) / 10.0;
+        boolean calibrated = totalCompleted >= 10;
+        String guidance;
+        if (!calibrated) {
+            guidance = "Sample size below 10 linked checks; heuristic points remain authoritative.";
+        } else if (levelBucket != null && "Low".equals(currentLevel) && smoothedScopedRate >= 25.0) {
+            guidance = "Empirical failures in Low tier exceed 25% smoothed rate; tighten canary guardrails.";
+        } else {
+            guidance = String.format(java.util.Locale.ROOT,
+                    "Calibrated on %d linked checks (%.1f%% empirical failure rate in %s tier).",
+                    totalCompleted, smoothedScopedRate, currentLevel);
+        }
+        return new CalibrationSummary(totalCompleted, totalFailed, rawRate, smoothedScopedRate, calibrated, guidance);
     }
 
     /** Explicitly saves a pre-deploy risk snapshot and supersedes earlier unconsumed checks for the same target. */

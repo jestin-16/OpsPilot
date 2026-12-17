@@ -36,7 +36,7 @@ graph TD
         ObsService[observability-service :8083<br/>Log Store, SSE Streamer, Ingest Webhooks, Telemetry Router, AI Proxy]
         AiService[ai-service :8086<br/>Sovereign Neural Transformer, INT8 ONNX Engine, FastAIOps API]
         WatcherService[log-watcher-service :8084<br/>Fabric8 K8s Pod Watcher & SSE Buffer]
-        SharedLib[shared-lib<br/>Flyway V1-V22, AES-256 Encryption, Connector Contracts]
+        SharedLib[shared-lib<br/>Flyway V1-V34, AES-256 Encryption, Connector Contracts]
     end
 
     subgraph "Telemetry, Observability & Persistence"
@@ -135,14 +135,18 @@ OpsPilot provides first-class native connectors with unified credential vaulting
   - **Grafana**: Service account authentication, dashboard discovery, datasource proxying, and alert rules.
 - **Encrypted Secret Storage**: All sensitive credentials (tokens, private keys, passwords) are encrypted at rest with **AES-256-GCM**.
 
-### 5. Sovereign AIOps Root-Cause Intelligence Engine & Global Copilot
+### 5. Sovereign AIOps Root-Cause Intelligence Engine & Phase 2 Workbench
 - **Zero Cloud Data Exfiltration**: Never transmits private server logs, API credentials, or stack traces to third-party public LLMs (OpenAI, Anthropic). 100% compliant with SOC2, GDPR, and HIPAA data residency requirements.
-- **Trained on 32k+ Real Production Logs**: Trained on a unified LogHub corpus of **32,769 real production telemetry records** across 15 failure and anomaly categories (Apache, Linux kernel, OpenStack, HDFS, Hadoop, OpenSSH, Spark, BGL, Kubernetes, and Spring Boot).
-- **Dual-Pooling Neural Transformer Architecture**: Proprietary 2-layer, 8-head Transformer with GELU activations and mean+max dual-pooling feature fusion achieving **99.57% test accuracy** and **99.54% weighted F1**.
-- **Sub-Millisecond ONNX INT8 Quantization**: Quantized with dynamic INT8 precision running in **0.72ms mean latency** on standard host CPUs (>1,380 inferences/second).
-- **Continuous Learning & Drift Adaptation**: Built-in vocabulary drift detector (`retrain_job.py`) and safety-gated fine-tuning pipeline with replay buffer regularization.
-- **Global AI Copilot Drawer & Event Bus**: Interactive slide-out conversational drawer on the React 19 frontend (`openAiCopilot(prompt)` custom event bus). Triggered anywhere with one-click diagnostic prompt chips, root-cause categorization badges, and prescriptive remediation execution plans.
-- **Automated Incident Root Cause Synthesis**: Connects directly to `IncidentService` and `NotificationDispatcher` to append AI-generated diagnostic summaries and actionable CLI fix commands directly into incoming incident alerts.
+- **Multi-Domain Neural Classification & Seq2Seq Remediation**: `OpsPilot-NeuralTransformer-v2` (2-layer, 8-head Transformer with GELU activations and mean+max dual-pooling fusion across 15 failure categories) achieves **99.88% test accuracy** and **99.72% macro-F1** on **5,141 evaluation records** ([evaluation_report.json](ai-service/models/evaluation_report.json)), paired with `AIOpsSeq2SeqTransformer` for remediation guidance.
+- **Sub-Millisecond ONNX INT8 Quantization**: Quantized with dynamic INT8 precision (`2.44 MB`), running in **1.32 ms mean latency** (**756.6 req/s**, **1.51× speedup** vs PyTorch FP32 in [onnx_benchmark_report.json](ai-service/models/onnx_benchmark_report.json)).
+- **Continuous Learning & Drift Adaptation**: Built-in vocabulary drift detector (`/api/v1/ai/drift-check`, `retrain_job.py`) and safety-gated fine-tuning pipeline with replay buffer regularization.
+- **Phase 2 AIOps Modules (Steps 1–9 — see [phase.md](phase.md))**:
+  - **Unified Notification Center & AI Error Mapping**: Tool-filtered inbox (`CI/CD`, `Kubernetes`, `Docker`, `Blackbox`, `Logs`, `Deployments`, `Metrics`) with inline root-cause explanation, rescue steps, and incident grouping.
+  - **Intelligent Incident Analysis & Operational Timeline**: Automated 30-minute pre-incident investigation reports (`InvestigationService`), paginated project timeline, and read-only recovery verification.
+  - **Deployment Intelligence & Pre-Deploy Risk Checks**: Itemized risk scoring (`0–100`), rollout strategy recommendations, and persisted pre-deploy check calibration.
+  - **Predictive Anomaly Monitoring & Alert Correlation**: Prometheus `3σ` baseline deviations, 10-minute linear saturation forecasts, cross-tool alert clustering, and blast-radius scoring (`SERVICE`, `ENVIRONMENT`, `PROJECT_WIDE`).
+  - **RBAC-Scoped AI Operations Copilot**: Grounded project/incident/pipeline/deployment queries with strict `ProjectAccess` enforcement, secret redaction, deterministic fallbacks, and deep links.
+  - **Guided Remediation, Capacity/AWS Cost & Persistent SLOs**: Human-approved runbook execution (`K8S_RESTART_POD`, `K8S_SCALE_DEPLOYMENT`, `DOCKER_RESTART_CONTAINER`, `PIPELINE_RERUN`, `DEPLOYMENT_ROLLBACK`) with audit trail, AWS Cost Explorer `GetCostAndUsage` sync/import, and availability/latency SLO breach attribution.
 
 ### 6. Official Node.js SDK (`@opspilot/logger`)
 - Instant log forwarding and console overriding for Node.js / Express / Next.js / Serverless apps with zero boilerplate.
@@ -151,7 +155,7 @@ OpsPilot provides first-class native connectors with unified credential vaulting
 
 ## 🗄️ Database Architecture & Flyway Migrations
 
-OpsPilot enforces strict Third Normal Form (3NF) relational integrity across PostgreSQL. Migrations are managed deterministically with **Flyway** (`V1` through `V22` in `shared-lib`):
+OpsPilot enforces strict Third Normal Form (3NF) relational integrity across PostgreSQL. Migrations are managed deterministically with **Flyway** (`V1` through `V34` in `shared-lib`):
 
 - **`Users`**: `(user_id PK, name, email UNIQUE, password_hash, created_at)`
 - **`Roles`**: `(role_id PK, role_name UNIQUE)` — Pre-seeded: `Admin`, `Developer`, `DevOps`
@@ -174,20 +178,38 @@ All endpoints are served under `/api/v1/` through the Edge Gateway.
 ### Sovereign AI Intelligence & Diagnostics
 | Method | Endpoint | Access | Description |
 |---|---|---|---|
-| `POST` | `/api/v1/ai/query` | Authenticated | Execute deep root-cause diagnosis for an incident or error trace |
-| `POST` | `/api/v1/ai/chat` | Authenticated | Conversational copilot assistant with active project and deployment context |
+| `POST` | `/api/v1/ai/query` | Authenticated | RBAC-scoped root-cause & telemetry query across projects, incidents, deployments, and pipelines |
+| `POST` | `/api/v1/ai/chat` | Authenticated | Conversational copilot assistant with project/deployment evidence context |
 | `POST` | `/api/v1/ai/classify` | Authenticated | Instant multi-class log classification (15 failure categories) |
+| `POST` | `/api/v1/ai/classify/batch` | Authenticated | Batch log classification (up to 100 log messages per request) |
+| `POST` | `/api/v1/ai/analyze-pipeline/{runId}` | Project Member | Analyze CI/CD workflow run failures and generate error/rescue insights |
+| `POST` | `/api/v1/ai/drift-check` | Project Member | Evaluate OOV rate and prediction confidence drift on recent project logs |
 | `GET` | `/api/v1/ai/health` | Authenticated | Sovereign inference engine health and CPU/ONNX runtime vitals |
-| `GET` | `/api/v1/ai/model-info` | Authenticated | Active neural transformer specs, INT8 quantization, and latency metrics |
+| `GET` | `/api/v1/ai/model-info` | Authenticated | Active neural transformer specs, INT8 quantization, and accuracy metadata |
+| `GET` | `/api/v1/ai/metrics` | Authenticated | Live classification metrics and PyTorch/ONNX benchmark snapshot |
 
-### Incident Management & Root-Cause Analysis
+### Incident Management, Investigations & Guided Remediation
 | Method | Endpoint | Access | Description |
 |---|---|---|---|
 | `GET` | `/api/v1/incidents` | Project Member | List incidents filtered by project workspace or accessible scope |
 | `GET` | `/api/v1/incidents/{id}` | Project Member | Retrieve detailed incident records, logs, and remediation plans |
 | `POST` | `/api/v1/incidents` | Project Member | File an operational incident and trigger correlation pipelines |
-| `PATCH` | `/api/v1/incidents/{id}/status` | Project Member | Update incident status (`OPEN`, `INVESTIGATING`, `RESOLVED`, `CLOSED`) |
-| `POST` | `/api/v1/incidents/{id}/diagnose` | Project Member | Trigger on-demand AI root cause diagnosis for the incident |
+| `PATCH` | `/api/v1/incidents/{id}/status` | Project Member | Update incident status (`OPEN`, `INVESTIGATING`, `MITIGATED`, `RESOLVED`, `CLOSED`) |
+| `GET` / `POST` | `/api/v1/incidents/{id}/investigations` | Project Member | Inspect stored investigation history (up to 20) or generate a fresh report |
+| `POST` | `/api/v1/incidents/{id}/verify-recovery` | Project Member | Run explicit-approval log-window recovery verification |
+| `GET` | `/api/v1/incidents/{id}/remediations` | Project Member | Retrieve symptom-matched runbooks and remediation audit history |
+| `POST` | `/api/v1/incidents/{id}/remediations/execute` | Owner, DevOps, Admin | Execute an explicitly approved remediation runbook with audit logging |
+
+### Phase 2 Project Operations, Risk, Anomalies, Cost & SLOs
+| Method | Endpoint | Access | Description |
+|---|---|---|---|
+| `GET` | `/api/v1/projects/{id}/timeline` | Project Member | Paginated unified operational timeline (deployments, commits, PRs, alerts, incidents, logs) |
+| `GET` / `POST` | `/api/v1/projects/{id}/deployments/risk` (`/checks`) | Project Member | Compute itemized deployment risk score & save pre-deploy calibration checks |
+| `GET` | `/api/v1/projects/{id}/anomalies` | Project Member | Retrieve Prometheus `3σ` baselines, saturation ETAs, and active anomaly signals |
+| `GET` / `PUT` | `/api/v1/projects/{id}/alert-correlation` (`/config`) | Project Member | Inspect blast-radius incident clusters, recurrence stats, and correlation settings |
+| `GET` / `POST` | `/api/v1/projects/{id}/capacity-cost` (`/sync-aws`, `/import`) | Project Member | Sync AWS Cost Explorer snapshots, import billing entries, and review right-sizing insights |
+| `GET` / `POST` / `PUT` / `DELETE` | `/api/v1/projects/{id}/slos` (`/{sloId}/evaluate-probe`) | Project Member | Manage persistent availability/latency/error-rate SLOs and evaluate probe samples |
+| `GET` / `POST` | `/api/v1/notifications` (`/{id}/analyze`) | Authenticated | List cross-tool notifications and trigger/refresh AI error & rescue mapping |
 
 ### Authentication & Single Sign-On
 | Method | Endpoint | Access | Description |
@@ -267,7 +289,7 @@ OpsPilot/
 │   ├── core-service/          # Auth, RBAC, projects, CI/CD, deployments, incidents & alerts
 │   ├── observability-service/ # High-throughput log ingest, Loki/Prometheus routing & AI proxy
 │   ├── log-watcher-service/   # Fabric8 Kubernetes pod watcher & SSE buffer
-│   └── shared-lib/            # Common domain entities, Flyway V1-V22, AES-256 secret vault
+│   └── shared-lib/            # Common domain entities, Flyway V1-V34, AES-256 secret vault
 ├── frontend/                  # React 19 + TypeScript + Tailwind CSS v4 SPA
 │   └── src/
 │       ├── components/        # Global AiCopilotDrawer, LogViewer, Metrics & Charts
@@ -412,34 +434,40 @@ The Vite development server will open at `http://localhost:5173`.
 ## 🧪 Automated Testing & Verification
 
 ### Frontend Test Suite
-Covers authentication forms, virtualized logs, SSE parser, deployment modals, project creation, Global AI Copilot Drawer, and all 14 integration types:
+Covers authentication forms, virtualized logs, SSE parser, deployment modals, Notification Center AI Rescue, Incident Investigations, Guided Remediation, Operational Timeline, Deployment Risk, and AI Copilot:
 ```bash
 cd frontend
 npm test
 ```
-*Result: 12 test suites, 158 passing tests.*
+*Verified result (2026-12-17): 33 test files, 228 passing tests.*
 
-### Frontend Production Build & Typecheck
+### Frontend Lint, Typecheck & Production Build
 ```bash
 cd frontend
-npm run build
+npm run lint && npm run build
 ```
-*Result: 66 production chunks built with zero type errors (`tsc -b && vite build`).*
+*Verified result (2026-12-17): `oxlint` 0 errors (2 warnings), `tsc -b && vite build` transformed 2,677 modules cleanly.*
 
 ### Backend Microservices Tests
-Runs unit tests with Flyway migrations against an in-memory test configuration across all microservices:
+Runs unit and integration tests across all Spring Boot modules:
 ```bash
 cd backend
 ./mvnw test
 ```
-*Result: 453+ passing tests (`shared-lib`: 189, `core-service`: 131, `observability-service`: 121, `log-watcher-service`: 20).*
+*Verified result (2026-12-17): 576 passing tests (`shared-lib`: 241, `core-service`: 179, `observability-service`: 136, `log-watcher-service`: 20).*
 
-### Sovereign AI Model Benchmarks & Retraining
+### Sovereign AI Model Benchmarks & Pytest Suite
 ```bash
 cd ai-service
-.venv/bin/python -m pytest test_ai_service.py -v
+.venv/bin/pytest -q
 ```
-*Result: 13/13 passing tests. Dual INT8 ONNX inference verified at 0.72ms mean latency (>1,380 inferences/sec).*
+*Verified result (2026-12-17): 20/20 passing tests. ONNX INT8 inference benchmarked at 1.32 ms mean latency (756.6 req/s, 2.44 MB model size).*
+
+### Phase 2 End-to-End Acceptance Check (PostgreSQL 15 + Prometheus + AI Service)
+```bash
+python3 verification/scripts/phase2_investigations.py
+```
+*Verified result (2026-12-17): Applies Flyway `V1`–`V34` on disposable PostgreSQL 15, validates scoped investigations, alert rollback/retry, Prometheus anomaly forecasts, deployment risk calibration, alert correlation config, remediation approval/RBAC, AWS billing import, persistent SLO probe attribution, and live ONNX INT8 neural/Copilot integration.*
 
 ---
 

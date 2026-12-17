@@ -37,6 +37,18 @@ public class Incident {
     @Column(name = "affected_resources")
     private String affectedResources;
 
+    @Column(name = "environment", length = 50)
+    private String environment;
+
+    @Column(name = "blast_radius", nullable = false, length = 32)
+    private String blastRadius = "SERVICE";
+
+    @Column(name = "blast_radius_score", nullable = false)
+    private Integer blastRadiusScore = 1;
+
+    @Column(name = "correlation_key", length = 255)
+    private String correlationKey;
+
     @Column(name = "alert_count", nullable = false)
     private Integer alertCount = 1;
 
@@ -107,6 +119,18 @@ public class Incident {
 
     public String getAffectedResources() { return affectedResources; }
     public void setAffectedResources(String affectedResources) { this.affectedResources = affectedResources; }
+
+    public String getEnvironment() { return environment; }
+    public void setEnvironment(String environment) { this.environment = environment; }
+
+    public String getBlastRadius() { return blastRadius; }
+    public void setBlastRadius(String blastRadius) { this.blastRadius = blastRadius; }
+
+    public Integer getBlastRadiusScore() { return blastRadiusScore; }
+    public void setBlastRadiusScore(Integer blastRadiusScore) { this.blastRadiusScore = blastRadiusScore; }
+
+    public String getCorrelationKey() { return correlationKey; }
+    public void setCorrelationKey(String correlationKey) { this.correlationKey = correlationKey; }
 
     public String getTimeline() { return timeline; }
     public void setTimeline(String timeline) { this.timeline = timeline; }

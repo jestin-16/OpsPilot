@@ -95,4 +95,26 @@ describe('Dashboard Cinematic Components', () => {
     fireEvent.click(clearBtn);
     expect(onSelect).toHaveBeenCalledWith('ALL');
   });
+
+  it('renders custom sparkline series and LiveTelemetryTicker auto-refresh toggle', () => {
+    const onToggle = vi.fn();
+    const { container } = render(
+      <>
+        <MetricSparkline type="wave" series={[10, 40, 25, 80]} color="#526c57" />
+        <MetricSparkline type="bars" series={[100, 25, 100]} color="#526c57" />
+        <LiveTelemetryTicker
+          systemStatusText="Operational"
+          isOperational={true}
+          autoRefresh={true}
+          onToggleAutoRefresh={onToggle}
+        />
+      </>
+    );
+
+    expect(container.querySelector('svg[viewBox="0 0 160 40"]')).toBeInTheDocument();
+    const toggle = screen.getByRole('button', { name: /auto 30s/i });
+    expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(toggle);
+    expect(onToggle).toHaveBeenCalledTimes(1);
+  });
 });

@@ -47,6 +47,16 @@ public class Alert {
     public Long getIncidentId() { return incidentId; }
     public void setIncidentId(Long incidentId) { this.incidentId = incidentId; }
 
+    @Column(name = "environment", length = 50)
+    private String environment;
+    public String getEnvironment() { return environment; }
+    public void setEnvironment(String environment) { this.environment = environment; }
+
+    @Column(name = "service", length = 120)
+    private String service;
+    public String getService() { return service; }
+    public void setService(String service) { this.service = service; }
+
     // Getters and Setters
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }

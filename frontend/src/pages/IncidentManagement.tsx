@@ -1,5 +1,6 @@
 import { useSearchParams } from 'react-router-dom';
 import { IncidentInvestigations } from '../components/IncidentInvestigations';
+import { GuidedRemediation } from '../components/GuidedRemediation';
 import React, { useCallback, useEffect, useState } from 'react';
 import { SidebarLayout } from '../components/SidebarLayout';
 import { useProject } from '../context/ProjectContext';
@@ -181,16 +182,30 @@ export const IncidentManagement: React.FC = () => {
                         </div>
                         <div>
                           <h3 className="font-bold text-lg text-op-fg">{incident.title}</h3>
-                          <div className="flex items-center gap-3 text-xs text-op-muted mt-2">
+                          <div className="flex flex-wrap items-center gap-3 text-xs text-op-muted mt-2">
                             <span>#{incident.id}</span>
                             <span>•</span>
                             <span>{new Date(incident.createdAt).toLocaleString()}</span>
                             <span>•</span>
                             <span className="font-bold text-op-muted">{incident.project?.projectName}</span>
+                            {incident.environment && (
+                              <>
+                                <span>•</span>
+                                <span className="rounded bg-op-raised px-1.5 py-0.5 font-semibold text-op-fg">{incident.environment}</span>
+                              </>
+                            )}
                             {incident.affectedService && (
                               <>
                                 <span>•</span>
                                 <span>Service: {incident.affectedService}</span>
+                              </>
+                            )}
+                            {incident.blastRadius && (
+                              <>
+                                <span>•</span>
+                                <span className="rounded bg-amber-500/15 px-1.5 py-0.5 font-semibold text-amber-700 dark:text-amber-300">
+                                  {incident.blastRadius}{incident.blastRadiusScore != null ? ` (${incident.blastRadiusScore})` : ''}
+                                </span>
                               </>
                             )}
                           </div>
@@ -240,13 +255,23 @@ export const IncidentManagement: React.FC = () => {
                   <div className="flex items-center justify-between mb-2">
                     <h4 className="font-bold text-xl">{selectedIncident.title}</h4>
                   </div>
-                  <div className="flex items-center gap-2 mt-3">
+                  <div className="flex flex-wrap items-center gap-2 mt-3">
                     <span className={`px-2 py-1 rounded text-xs font-bold border ${getStatusColor(selectedIncident.status)}`}>
                       {selectedIncident.status}
                     </span>
                     <span className="px-2 py-1 rounded text-xs font-bold bg-op-raised border border-op-border text-op-muted">
                       Severity: {selectedIncident.severity}
                     </span>
+                    {selectedIncident.environment && (
+                      <span className="px-2 py-1 rounded text-xs font-bold bg-op-raised border border-op-border text-op-fg">
+                        Env: {selectedIncident.environment}
+                      </span>
+                    )}
+                    {selectedIncident.blastRadius && (
+                      <span className="px-2 py-1 rounded text-xs font-bold bg-amber-500/15 border border-amber-500/30 text-amber-700 dark:text-amber-300">
+                        {selectedIncident.blastRadius}{selectedIncident.blastRadiusScore != null ? ` · score ${selectedIncident.blastRadiusScore}` : ''}
+                      </span>
+                    )}
                   </div>
                 </div>
 
@@ -279,7 +304,10 @@ export const IncidentManagement: React.FC = () => {
                 </div>
 
                 {selectedIncident.project && (
-                  <IncidentInvestigations key={selectedIncident.id} incidentId={selectedIncident.id} />
+                  <>
+                    <IncidentInvestigations key={selectedIncident.id} incidentId={selectedIncident.id} />
+                    <GuidedRemediation key={`rem-${selectedIncident.id}`} incidentId={selectedIncident.id} />
+                  </>
                 )}
 
                 {(selectedIncident.relatedPipelineRun || selectedIncident.relatedDeployment) && (

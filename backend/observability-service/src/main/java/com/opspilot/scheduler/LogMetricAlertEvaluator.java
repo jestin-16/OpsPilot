@@ -98,7 +98,8 @@ public class LogMetricAlertEvaluator {
         List<PrometheusService.PrometheusResult> results = prometheusService.queryVector(query);
         for (PrometheusService.PrometheusResult result : results) {
             if (result.value() >= rule.getThreshold()) {
-                alertEvaluator.queueAlert(rule, source.getProjectId(), source.getId().toString());
+                alertEvaluator.queueAlert(rule, source.getProjectId(), source.getId().toString(),
+                        source.getEnvironment(), source.getName());
             }
         }
     }
@@ -118,7 +119,8 @@ public class LogMetricAlertEvaluator {
                 try {
                     double count = Double.parseDouble(stream.lines().get(0).line());
                     if (count >= rule.getThreshold()) {
-                        alertEvaluator.queueAlert(rule, source.getProjectId(), source.getId().toString());
+                        alertEvaluator.queueAlert(rule, source.getProjectId(), source.getId().toString(),
+                                source.getEnvironment(), source.getName());
                     }
                 } catch (NumberFormatException ignored) {}
             }

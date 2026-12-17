@@ -135,11 +135,28 @@ public final class ConnectorHttp {
     }
 
     public static String post(HttpClient client, URI uri, Map<String, String> headers, String jsonBody) throws IOException {
+        return sendWithBody(client, "POST", uri, headers, "application/json", jsonBody == null ? "" : jsonBody);
+    }
+
+    public static String patch(HttpClient client, URI uri, Map<String, String> headers, String contentType, String body) throws IOException {
+        return sendWithBody(client, "PATCH", uri, headers, contentType, body == null ? "" : body);
+    }
+
+    public static String delete(HttpClient client, URI uri, Map<String, String> headers) throws IOException {
+        return sendWithBody(client, "DELETE", uri, headers, null, null);
+    }
+
+    private static String sendWithBody(HttpClient client, String method, URI uri, Map<String, String> headers,
+                                       String contentType, String body) throws IOException {
         try {
-            HttpRequest.Builder r = HttpRequest.newBuilder(uri)
-                    .timeout(REQUEST_TIMEOUT)
-                    .header("Content-Type", "application/json")
-                    .POST(HttpRequest.BodyPublishers.ofString(jsonBody == null ? "" : jsonBody));
+            HttpRequest.Builder r = HttpRequest.newBuilder(uri).timeout(REQUEST_TIMEOUT);
+            if (contentType != null) {
+                r.header("Content-Type", contentType);
+            }
+            HttpRequest.BodyPublisher publisher = body == null
+                    ? HttpRequest.BodyPublishers.noBody()
+                    : HttpRequest.BodyPublishers.ofString(body);
+            r.method(method, publisher);
             headers.forEach(r::header);
             HttpResponse<String> res = client.send(r.build(), HttpResponse.BodyHandlers.ofString());
             if (res.statusCode() / 100 != 2) {

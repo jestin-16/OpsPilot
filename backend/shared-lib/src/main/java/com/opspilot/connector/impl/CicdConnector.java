@@ -74,6 +74,30 @@ public class CicdConnector implements IntegrationConnector {
         }
     }
 
+    public record ActionResult(String beforeState, String afterState, String message) { }
+
+    public ActionResult rerunPipeline(ConnectorConfig config, String externalRunId) {
+        try {
+            Api api = api(config);
+            if (api.jenkins()) {
+                api.post("/job/" + enc(api.job()) + "/build");
+                return new ActionResult("FAILED", "QUEUED", "Triggered Jenkins rebuild for job '" + api.job() + "'.");
+            }
+            if (externalRunId == null || externalRunId.isBlank()) {
+                throw new IllegalArgumentException("External workflow run ID is required to rerun GitHub Actions");
+            }
+            String runId = externalRunId.trim();
+            if (!runId.matches("\\d+")) {
+                throw new IllegalArgumentException("GitHub Actions run ID must be numeric");
+            }
+            api.post("/repos/" + api.repo() + "/actions/runs/" + runId + "/rerun");
+            return new ActionResult("FAILED", "QUEUED",
+                    "Requested GitHub Actions rerun for run #" + runId + " in " + api.repo() + ".");
+        } catch (Exception e) {
+            throw new IllegalStateException(describe(e), e);
+        }
+    }
+
     @Override
     public Flux<LogEntry> streamLogs(ConnectorConfig config, LogFilters filters) {
         Api api;
@@ -254,6 +278,10 @@ public class CicdConnector implements IntegrationConnector {
     private record Api(HttpClient client, URI base, Map<String, String> headers, boolean jenkins, String repo, String job) {
         String get(String path) throws IOException {
             return ConnectorHttp.get(client, URI.create(base.toString().replaceAll("/+$", "") + path), headers);
+        }
+
+        String post(String path) throws IOException {
+            return ConnectorHttp.post(client, URI.create(base.toString().replaceAll("/+$", "") + path), headers, "");
         }
     }
 }

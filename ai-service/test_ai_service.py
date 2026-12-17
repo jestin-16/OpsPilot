@@ -102,6 +102,7 @@ class TestFastApiEndpoints:
         data = res.json()
         assert data["status"] == "UP"
         assert data["ready"] is True
+        assert data["remediation_ready"] is True
         assert "OpsPilot-NeuralTransformer" in data["model"]
 
     def test_model_info_endpoint(self, client):
@@ -109,7 +110,10 @@ class TestFastApiEndpoints:
         assert res.status_code == 200
         data = res.json()
         assert data["classes"] == 15
-        assert "99.57%" in data["accuracy"]
+        assert "%" in data["accuracy"]
+        assert float(data["accuracy"].split("%")[0]) >= 95.0
+        assert float(data["macro_f1"]) >= 90.0
+        assert data["remediation_model"] == "AIOpsSeq2SeqTransformer"
         assert "Zero" in data["privacy"]
 
     def test_classify_endpoint(self, client):
@@ -230,3 +234,78 @@ class TestFastApiEndpoints:
         assert bb_data["tool"] == "BLACKBOX"
         assert len(bb_data["howItOccurred"]) > 15
         assert "1." in bb_data["howToRectify"]
+
+    def test_batch_classify_and_rare_calibration(self, client, engine):
+        res = client.post("/api/v1/ai/classify/batch", json={
+            "logMessages": [
+                "cgroup out of memory: Killed process 412 (java) total-vm:4218920kB",
+                "ERROR connect ECONNREFUSED 10.0.2.15:5432 socket hang up",
+                "YamlException: invalid configuration property spring.datasource",
+                "INFO request completed in 12ms",
+            ]
+        })
+        assert res.status_code == 200
+        data = res.json()
+        assert len(data["results"]) == 4
+        assert data["results"][0]["category"] == "KUBERNETES_OOM_KILLED"
+        assert data["results"][1]["category"] == "NETWORK_CONNECTION_FAILURE"
+        assert data["results"][2]["category"] == "CONFIG_FILE_ERROR"
+        assert data["engineMode"] == engine.engine_mode
+
+    def test_grounded_evidence_chat_avoids_false_boilerplate(self, client):
+        res = client.post("/api/v1/ai/chat", json={
+            "prompt": "What is the SLO and deployment status for project #1?",
+            "projectName": "payments-api",
+            "evidence": [
+                "Project #1 (payments-api)",
+                "Deployment #12 · SUCCESS",
+                "SLO Availability: 99.95% (target 99.90%) · HEALTHY",
+                "Memory alert check: none active",
+            ],
+        })
+        assert res.status_code == 200
+        data = res.json()
+        assert "Neural Signal Assessment" in data["reply"]
+        assert "ExitCode 137" not in data["reply"]
+
+        err_res = client.post("/api/v1/ai/chat", json={
+            "prompt": "Review incident #9",
+            "projectName": "payments-api",
+            "evidence": [
+                "Incident #9 · CRITICAL · OPEN",
+                "cgroup out of memory: Killed process 412 (java)",
+            ],
+        })
+        assert err_res.status_code == 200
+        assert "KUBERNETES_OOM_KILLED" in err_res.json()["reply"]
+
+    def test_metrics_and_drift_endpoints(self, client):
+        metrics_res = client.get("/api/v1/ai/metrics")
+        assert metrics_res.status_code == 200
+        metrics_data = metrics_res.json()
+        assert metrics_data["ready"] is True
+        assert metrics_data["remediation_ready"] is True
+        assert metrics_data["test_accuracy"] >= 95.0
+        assert metrics_data["macro_f1"] >= 95.0
+        assert "onnxruntime_int8" in metrics_data["benchmark"]
+
+        stable_res = client.post("/api/v1/ai/drift-check", json={
+            "samples": [
+                "cgroup out of memory: Killed process 412 (java)",
+                "HikariPool-1 - Connection is not available, request timed out",
+            ]
+        })
+        assert stable_res.status_code == 200
+        stable = stable_res.json()
+        assert stable["drift_status"] == "STABLE"
+        assert stable["sample_count"] == 2
+
+        drift_res = client.post("/api/v1/ai/drift-check", json={
+            "samples": [
+                "qwertyuiop_novel_token zxcvbnm_unseen_opcode xkcd_untrained_subsystem_v99",
+            ]
+        })
+        assert drift_res.status_code == 200
+        drifted = drift_res.json()
+        assert drifted["oov_rate_pct"] >= 50.0
+        assert drifted["drift_status"] == "DRIFT_DETECTED"

@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, Link } from 'react-router-dom';
 import { SidebarLayout } from '../components/SidebarLayout';
-import { api, type Deployment, type LogEntry, type AiDiagnosisResponse } from '../services/api';
+import { api, type Deployment, type DeploymentInsights, type LogEntry, type AiDiagnosisResponse } from '../services/api';
 import { Badge } from '../components/Badge';
 import { Button } from '../components/Button';
 import { Card } from '../components/Card';
@@ -17,6 +17,7 @@ export const DeploymentDetail: React.FC = () => {
   const navigate = useNavigate();
   const [deployment, setDeployment] = useState<Deployment | null>(null);
   const [logs, setLogs] = useState<LogEntry[]>([]);
+  const [insights, setInsights] = useState<DeploymentInsights | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [diagnosing, setDiagnosing] = useState(false);
@@ -46,12 +47,14 @@ export const DeploymentDetail: React.FC = () => {
     if (isRefresh) setRefreshing(true);
     else setLoading(true);
     try {
-      const [depData, logsData] = await Promise.all([
+      const [depData, logsData, insightsData] = await Promise.all([
         api.getDeployment(Number(id)),
-        api.getDeploymentLogs(Number(id))
+        api.getDeploymentLogs(Number(id)),
+        Promise.resolve(api.getDeploymentInsights?.(Number(id))).catch(() => null),
       ]);
       setDeployment(depData);
       setLogs(logsData);
+      setInsights(insightsData);
     } catch (err) {
       console.error('Failed to fetch deployment detail', err);
     } finally {
@@ -263,6 +266,59 @@ export const DeploymentDetail: React.FC = () => {
             </div>
           </Card>
         </div>
+
+        {/* Release Intelligence: Linked Risk Check, Attributed SLO Breaches & Incidents */}
+        {insights && (insights.riskCheck || insights.sloBreaches.length > 0 || insights.incidents.length > 0) && (
+          <Card className="p-6 space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-bold text-op-fg">Release Intelligence</h3>
+              <Link className="text-xs font-semibold underline text-op-accent" to={`/operations?project=${deployment.projectId}`}>
+                Open Live Operations →
+              </Link>
+            </div>
+            <div className="grid gap-4 md:grid-cols-3 text-xs">
+              <div className="rounded-xl border border-op-border bg-op-raised/40 p-4 space-y-1">
+                <span className="font-bold uppercase tracking-wider text-op-muted">Pre-deploy risk check</span>
+                {insights.riskCheck ? (
+                  <>
+                    <p className="text-sm font-bold text-op-fg">{insights.riskCheck.level} · {insights.riskCheck.score}/100</p>
+                    <p className="text-op-muted">{insights.riskCheck.strategy}</p>
+                  </>
+                ) : (
+                  <p className="text-op-muted">No pre-deploy risk check linked to this release.</p>
+                )}
+              </div>
+
+              <div className="rounded-xl border border-op-border bg-op-raised/40 p-4 space-y-1.5">
+                <span className="font-bold uppercase tracking-wider text-op-muted">Attributed SLO breaches ({insights.sloBreaches.length})</span>
+                {insights.sloBreaches.length === 0 ? (
+                  <p className="text-op-muted">No SLO breaches attributed to this release.</p>
+                ) : (
+                  insights.sloBreaches.map(b => (
+                    <div key={b.id} className="space-y-0.5">
+                      <p className="font-semibold text-rose-500">{b.sloName} · {b.breachType} ({b.burnRate}× burn)</p>
+                      <p className="text-op-muted">{b.attributionSummary}</p>
+                    </div>
+                  ))
+                )}
+              </div>
+
+              <div className="rounded-xl border border-op-border bg-op-raised/40 p-4 space-y-1.5">
+                <span className="font-bold uppercase tracking-wider text-op-muted">Linked incidents ({insights.incidents.length})</span>
+                {insights.incidents.length === 0 ? (
+                  <p className="text-op-muted">No incidents linked directly to this release.</p>
+                ) : (
+                  insights.incidents.map(inc => (
+                    <Link key={inc.id} to={`/incidents?incident=${inc.id}&project=${deployment.projectId}`}
+                      className="block font-semibold underline text-op-fg">
+                      #{inc.id} {inc.title} · {inc.severity} ({inc.status})
+                    </Link>
+                  ))
+                )}
+              </div>
+            </div>
+          </Card>
+        )}
 
         {/* Logs around the deployment */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">

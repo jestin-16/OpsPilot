@@ -277,6 +277,10 @@ class DeploymentRiskServiceTest {
             var assessment = riskService.assess(1L, "Production", "api", user);
             assertEquals(1, assessment.calibration().size());
             assertEquals(new DeploymentRiskService.LevelCalibration("High", 1, 1), assessment.calibration().get(0));
+            assertTrue(assessment.factors().stream().anyMatch(f -> f.factor().equals("Active project alerts") && f.points() == 60));
+            assertFalse(assessment.calibrationSummary().calibrated());
+            assertEquals(1, assessment.calibrationSummary().totalLinked());
+            assertEquals(100.0, assessment.calibrationSummary().observedFailureRatePct());
 
             // Transaction rollback leaves a newly saved check unconsumed.
             var c3 = riskService.saveCheck(1L, "v4.0.0", "Production", "api", user);

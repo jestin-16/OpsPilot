@@ -13,6 +13,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
 import java.util.Map;
 
 @RestController
@@ -56,6 +57,16 @@ public class AiAssistantController {
         return ResponseEntity.ok(aiAssistantService.classify(logMessage));
     }
 
+    @PostMapping("/classify/batch")
+    @SuppressWarnings("unchecked")
+    public ResponseEntity<Map<String, Object>> classifyBatch(@RequestBody Map<String, Object> body) {
+        Object raw = body != null ? body.get("logMessages") : null;
+        List<String> logMessages = raw instanceof List<?> list
+                ? list.stream().map(item -> item != null ? item.toString() : "").toList()
+                : List.of();
+        return ResponseEntity.ok(aiAssistantService.classifyBatch(logMessages));
+    }
+
     @GetMapping("/health")
     public ResponseEntity<Map<String, Object>> aiHealth() {
         return ResponseEntity.ok(aiAssistantService.getAiHealth());
@@ -64,6 +75,29 @@ public class AiAssistantController {
     @GetMapping("/model-info")
     public ResponseEntity<Map<String, Object>> modelInfo() {
         return ResponseEntity.ok(aiAssistantService.getModelInfo());
+    }
+
+    @GetMapping("/metrics")
+    public ResponseEntity<Map<String, Object>> modelMetrics() {
+        return ResponseEntity.ok(aiAssistantService.getModelMetrics());
+    }
+
+    @PostMapping("/drift-check")
+    @SuppressWarnings("unchecked")
+    public ResponseEntity<Map<String, Object>> driftCheck(
+            @RequestBody(required = false) Map<String, Object> body,
+            @AuthenticationPrincipal User currentUser) {
+        Long projectId = null;
+        if (body != null && body.get("projectId") != null) {
+            try {
+                projectId = Long.parseLong(body.get("projectId").toString());
+            } catch (Exception ignored) {}
+        }
+        List<String> samples = List.of();
+        if (body != null && body.get("samples") instanceof List<?> list) {
+            samples = list.stream().map(item -> item != null ? item.toString() : "").toList();
+        }
+        return ResponseEntity.ok(aiAssistantService.checkDrift(projectId, samples, currentUser));
     }
 
     @PostMapping("/analyze-pipeline/{runId}")

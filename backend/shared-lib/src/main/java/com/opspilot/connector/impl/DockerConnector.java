@@ -152,6 +152,47 @@ public class DockerConnector implements IntegrationConnector {
                 .collect(Collectors.toList());
     }
 
+    public record ActionResult(String beforeState, String afterState, String message) { }
+
+    public ActionResult executeContainerAction(ConnectorConfig config, String containerTarget, String action) {
+        if (containerTarget == null || containerTarget.isBlank()) {
+            throw new IllegalArgumentException("Container name or ID is required");
+        }
+        String normalizedAction = action == null ? "" : action.trim().toLowerCase(java.util.Locale.ROOT);
+        if (!Set.of("restart", "start", "stop").contains(normalizedAction)) {
+            throw new IllegalArgumentException("Unsupported Docker container action: " + action);
+        }
+        try {
+            Api api = api(config);
+            String target = containerTarget.trim();
+            Container matched = listAllContainers(api).stream()
+                    .filter(c -> target.equals(c.name()) || c.id().equals(target) || c.id().startsWith(target))
+                    .findFirst()
+                    .orElseThrow(() -> new IllegalArgumentException("Docker container not found: " + target));
+            String before = matched.state();
+            api.post("/containers/" + matched.id() + "/" + normalizedAction);
+            String after = listAllContainers(api).stream()
+                    .filter(c -> c.id().equals(matched.id()))
+                    .map(Container::state)
+                    .findFirst()
+                    .orElse("unknown");
+            return new ActionResult(before, after,
+                    "Docker container '" + matched.name() + "' " + normalizedAction + " completed (" + before + " -> " + after + ").");
+        } catch (Exception e) {
+            throw new IllegalStateException(describe(e), e);
+        }
+    }
+
+    private List<Container> listAllContainers(Api api) throws IOException {
+        List<Container> out = new ArrayList<>();
+        for (JsonNode n : JSON.readTree(api.get("/containers/json?all=1"))) {
+            String name = n.path("Names").path(0).asText(n.path("Id").asText().substring(0, 12));
+            out.add(new Container(n.path("Id").asText(), name.startsWith("/") ? name.substring(1) : name,
+                    n.path("Image").asText(""), n.path("State").asText("")));
+        }
+        return out;
+    }
+
     private List<Container> listContainers(Api api) throws IOException {
         List<Container> out = new ArrayList<>();
         for (JsonNode n : JSON.readTree(api.get("/containers/json"))) {
@@ -197,6 +238,10 @@ public class DockerConnector implements IntegrationConnector {
     private record Api(HttpClient client, URI base) {
         String get(String path) throws IOException {
             return ConnectorHttp.get(client, base.resolve(path), Map.of("Accept", "application/json"));
+        }
+
+        String post(String path) throws IOException {
+            return ConnectorHttp.post(client, base.resolve(path), Map.of("Accept", "application/json"), "");
         }
 
         InputStream open(String path) throws IOException {

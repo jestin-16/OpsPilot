@@ -47,12 +47,25 @@ describe('DeploymentRisk', () => {
         { level: 'Low', completed: 2, failed: 0 },
         { level: 'High', completed: 1, failed: 1 },
       ],
+      factors: [
+        { factor: 'Active project alerts', points: 60, detail: '1 high/critical alert(s) open' },
+      ],
+      calibrationSummary: {
+        totalLinked: 3,
+        totalFailed: 1,
+        observedFailureRatePct: 33.3,
+        calibratedFailureRatePct: 66.7,
+        calibrated: false,
+        guidance: 'Sample size below 10 linked checks; heuristic points remain authoritative.',
+      },
     })
 
     render(<DeploymentRisk project={1} environment="Production" service="payments-api" />)
 
     expect(await screen.findByText('Low: 0/2 failed')).toBeInTheDocument()
     expect(screen.getByText('High: 1/1 failed')).toBeInTheDocument()
+    expect(screen.getByText('Active project alerts (+60)')).toBeInTheDocument()
+    expect(screen.getByText(/Observed rate: 33\.3% · Tier smoothed: 66\.7%/)).toBeInTheDocument()
     expect(screen.getByText(/3 linked checks · Low sample size; score is a heuristic, not a failure probability\./)).toBeInTheDocument()
   })
 })

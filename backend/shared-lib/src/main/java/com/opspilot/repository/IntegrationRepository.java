@@ -8,6 +8,8 @@ import java.util.List;
 public interface IntegrationRepository extends JpaRepository<Integration, Long> {
     List<Integration> findByProjectId(Long projectId);
 
+    List<Integration> findByProjectIdAndProvider(Long projectId, com.opspilot.enums.ProviderType provider);
+
     java.util.Optional<Integration> findByIdAndProjectId(Long id, Long projectId);
 
     java.util.Optional<Integration> findByIngestTokenHash(String ingestTokenHash);

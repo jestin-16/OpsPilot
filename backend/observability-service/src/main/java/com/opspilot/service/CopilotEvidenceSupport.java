@@ -51,16 +51,18 @@ final class CopilotEvidenceSupport {
         }
     }
 
-    record ProjectIntents(boolean metrics, boolean pods, boolean logs, boolean pipelines, boolean summary) {
+    record ProjectIntents(boolean metrics, boolean pods, boolean logs, boolean pipelines, boolean slo, boolean cost, boolean summary) {
         static ProjectIntents detect(String prompt) {
             String lower = prompt == null ? "" : prompt.toLowerCase(Locale.ROOT);
             boolean metrics = containsAny(lower, "cpu", "memory", "ram", "utilization", "prometheus", "metric", "capacity", "saturation");
             boolean pods = containsAny(lower, "pod", "pods", "kubernetes", "k8s", "unhealthy", "crashloop", "oom", "restart");
             boolean logs = containsAny(lower, "log", "logs", "error", "exception", "timeout", "stack", "trace");
             boolean pipelines = containsAny(lower, "pipeline", "ci/cd", "cicd", "workflow", "github action", "build");
-            boolean summary = (!metrics && !pods && !logs && !pipelines)
+            boolean slo = containsAny(lower, "slo", "sli", "error budget", "burn rate", "latency", "availability", "breach");
+            boolean cost = containsAny(lower, "cost", "spend", "billing", "aws", "right-sizing", "rightsizing", "savings");
+            boolean summary = (!metrics && !pods && !logs && !pipelines && !slo && !cost)
                     || containsAny(lower, "summar", "overview", "status", "health", "review", "what is happening");
-            return new ProjectIntents(metrics, pods, logs, pipelines, summary);
+            return new ProjectIntents(metrics, pods, logs, pipelines, slo, cost, summary);
         }
     }
 
@@ -167,6 +169,69 @@ final class CopilotEvidenceSupport {
             lines.add("Live Prometheus memory (project #" + projectId + "): no matching project-scoped samples (unavailable; not 0%).");
         }
 
+        return lines;
+    }
+
+    static List<String> collectSloEvidence(JdbcTemplate db, long projectId) {
+        if (db == null) return List.of();
+        List<String> lines = new ArrayList<>();
+        lines.addAll(queryQuietly(db, """
+                SELECT name, service, environment, availability_target, latency_target_ms
+                FROM slo_objectives WHERE project_id = ? ORDER BY id DESC LIMIT 5
+                """, new Object[]{projectId}, (rs, n) -> String.format(Locale.ROOT,
+                "SLO `%s` (%s / %s) · target >=%.3f%% avail, <=%dms latency",
+                redactSecrets(rs.getString(1)), redactSecrets(rs.getString(2)),
+                redactSecrets(rs.getString(3)), rs.getDouble(4), rs.getInt(5))));
+        lines.addAll(queryQuietly(db, """
+                SELECT breach_type, observed_value, target_value, burn_rate, attribution_summary
+                FROM slo_breach_attributions WHERE project_id = ? ORDER BY id DESC LIMIT 5
+                """, new Object[]{projectId}, (rs, n) -> String.format(Locale.ROOT,
+                "SLO breach [%s] observed %.3f vs target %.3f (%.2fx burn) · %s",
+                rs.getString(1), rs.getDouble(2), rs.getDouble(3), rs.getDouble(4),
+                redactSecrets(rs.getString(5)))));
+        return lines;
+    }
+
+    static List<String> collectCostEvidence(JdbcTemplate db, long projectId) {
+        if (db == null) return List.of();
+        return queryQuietly(db, """
+                SELECT service_name, SUM(amount_usd), MAX(currency)
+                FROM aws_cost_snapshots
+                WHERE project_id = ?
+                GROUP BY service_name
+                ORDER BY SUM(amount_usd) DESC LIMIT 5
+                """, new Object[]{projectId}, (rs, n) -> String.format(Locale.ROOT,
+                "AWS billing · %s: $%.2f %s",
+                redactSecrets(rs.getString(1)), rs.getDouble(2), rs.getString(3)));
+    }
+
+    static List<String> collectRecurrenceEvidence(JdbcTemplate db, long projectId) {
+        if (db == null) return List.of();
+        return queryQuietly(db, """
+                SELECT environment, service_or_resource, event_type, occurrence_count, incident_count
+                FROM alert_recurrence_stats WHERE project_id = ?
+                ORDER BY occurrence_count DESC LIMIT 4
+                """, new Object[]{projectId}, (rs, n) -> "Recurring alert · " + redactSecrets(rs.getString(2))
+                + (rs.getString(1) != null && !rs.getString(1).isBlank() ? " (" + redactSecrets(rs.getString(1)) + ")" : "")
+                + " · " + rs.getString(3) + " ×" + rs.getLong(4) + " across " + rs.getLong(5) + " incident(s)");
+    }
+
+    static List<String> collectIncidentRemediationEvidence(JdbcTemplate db, long projectId, long incidentId) {
+        if (db == null) return List.of();
+        List<String> lines = new ArrayList<>();
+        lines.addAll(queryQuietly(db, """
+                SELECT environment, blast_radius, blast_radius_score
+                FROM incidents WHERE id = ? AND project_id = ?
+                """, new Object[]{incidentId, projectId}, (rs, n) -> "Blast radius · "
+                + (rs.getString(1) != null && !rs.getString(1).isBlank() ? rs.getString(1) + " · " : "")
+                + rs.getString(2) + " (score " + rs.getInt(3) + ")"));
+        lines.addAll(queryQuietly(db, """
+                SELECT action_type, target_resource, status, approved_by_name, outcome_message
+                FROM remediation_executions WHERE incident_id = ? AND project_id = ?
+                ORDER BY id DESC LIMIT 3
+                """, new Object[]{incidentId, projectId}, (rs, n) -> "Remediation [" + rs.getString(1) + "] on `"
+                + redactSecrets(rs.getString(2)) + "` -> " + rs.getString(3)
+                + " (approved by " + redactSecrets(rs.getString(4)) + "): " + redactSecrets(rs.getString(5))));
         return lines;
     }
 

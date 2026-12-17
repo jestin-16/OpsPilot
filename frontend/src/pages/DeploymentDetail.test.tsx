@@ -9,6 +9,7 @@ vi.mock('../services/api', () => ({
   api: {
     getDeployment: vi.fn(),
     getDeploymentLogs: vi.fn(),
+    getDeploymentInsights: vi.fn(),
     queryAiAssistant: vi.fn(),
   },
 }));
@@ -186,5 +187,36 @@ describe('DeploymentDetail Page', () => {
       expect(screen.getByText('High (92%)')).toBeInTheDocument();
       expect(screen.getByText('320ms')).toBeInTheDocument();
     });
+  });
+
+  it('displays linked risk check, attributed SLO breaches, and linked incidents in Release Intelligence', async () => {
+    (api.getDeployment as ReturnType<typeof vi.fn>).mockResolvedValueOnce(mockDeployment);
+    (api.getDeploymentLogs as ReturnType<typeof vi.fn>).mockResolvedValueOnce(mockLogs);
+    (api.getDeploymentInsights as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+      riskCheck: { id: 4, score: 65, level: 'High', strategy: 'Delay rollout and review failures.' },
+      sloBreaches: [{
+        id: 1,
+        sloId: 7,
+        sloName: 'Checkout SLO',
+        breachType: 'AVAILABILITY',
+        observedValue: 98.2,
+        targetValue: 99.9,
+        burnRate: 18,
+        attributionSummary: 'Attributed to recent change(s): Deployment #123.',
+      }],
+      incidents: [{
+        id: 42,
+        title: '5xx spike after v2.4.1',
+        severity: 'CRITICAL',
+        status: 'OPEN',
+      }],
+    });
+
+    renderComponent('123');
+
+    expect(await screen.findByText('Release Intelligence')).toBeInTheDocument();
+    expect(screen.getByText('High · 65/100')).toBeInTheDocument();
+    expect(screen.getByText(/Checkout SLO · AVAILABILITY \(18× burn\)/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /#42 5xx spike after v2\.4\.1/ })).toHaveAttribute('href', '/incidents?incident=42&project=10');
   });
 });

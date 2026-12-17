@@ -4,10 +4,13 @@ import userEvent from '@testing-library/user-event';
 import { AiCopilotDrawer } from './AiCopilotDrawer';
 import { api } from '../services/api';
 import { openAiCopilot } from '../lib/copilotEvents';
+import { ProjectContext } from '../context/ProjectContext';
 
 vi.mock('../services/api', () => ({
   api: {
     queryAiAssistant: vi.fn(),
+    getAiHealth: vi.fn(),
+    getAiModelInfo: vi.fn(),
   },
 }));
 
@@ -170,5 +173,58 @@ describe('AiCopilotDrawer Component', () => {
 
     expect(await screen.findByText(/You do not have permission to view logs for this project/i)).toBeInTheDocument();
     expect(screen.queryByText(/Unable to query local neural engine/i)).not.toBeInTheDocument();
+  });
+
+  it('offers project-scoped SLO and AWS billing starter prompts when a project is active', async () => {
+    const user = userEvent.setup();
+    render(
+      <ProjectContext.Provider value={{
+        projects: [],
+        projectsLoading: false,
+        projectsError: false,
+        currentProject: null,
+        currentProjectId: 12,
+        selectProject: vi.fn(),
+        refreshProjects: vi.fn(),
+      }}>
+        <AiCopilotDrawer />
+      </ProjectContext.Provider>
+    );
+
+    await user.click(screen.getByRole('button', { name: /open ai copilot/i }));
+    expect(screen.getByText('What is the SLO and error budget status for project #12?')).toBeInTheDocument();
+    expect(screen.getByText('What is our AWS billing cost for project #12?')).toBeInTheDocument();
+  });
+
+  it('displays live ONNX engine health and expandable model telemetry specs', async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.getAiHealth).mockResolvedValueOnce({
+      status: 'UP',
+      service: 'opspilot-ai-service',
+      ready: true,
+      model: 'OpsPilot-NeuralTransformer-v2',
+      engine_mode: 'ONNX-INT8',
+      classes: 15,
+    });
+    vi.mocked(api.getAiModelInfo).mockResolvedValueOnce({
+      model_name: 'OpsPilot-NeuralTransformer-v2 (Deep Dual-Pooling)',
+      architecture: 'Deep Transformer Encoder (8 Heads, 2 Layers, Dual-Pooling Fusion)',
+      accuracy: '99.57% test accuracy on 32,769 real production logs',
+      device: 'cpu',
+      privacy: '100% On-Premise Zero Data Exfiltration',
+      engine_mode: 'ONNX-INT8',
+      classes: 15,
+    });
+
+    render(<AiCopilotDrawer />);
+    await user.click(screen.getByRole('button', { name: /open ai copilot/i }));
+
+    expect(await screen.findByText('ONNX-INT8 · LIVE')).toBeInTheDocument();
+    expect(screen.getByText('ONNX-INT8 · 15 Fault Classes')).toBeInTheDocument();
+
+    const specsButton = screen.getByRole('button', { name: /inspect sovereign model specs/i });
+    await user.click(specsButton);
+    expect(screen.getByText(/Deep Transformer Encoder/i)).toBeInTheDocument();
+    expect(screen.getByText(/99\.57% test accuracy/i)).toBeInTheDocument();
   });
 });

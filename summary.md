@@ -10,26 +10,25 @@
 2. [High-Level System Architecture](#2-high-level-system-architecture)
 3. [Technology Stack & Frameworks](#3-technology-stack--frameworks)
 4. [Backend Microservices Breakdown](#4-backend-microservices-breakdown)
-   - [API Gateway (`api-gateway`)](#41-api-gateway-opspilot-api-gateway)
-   - [Service Discovery (`service-registry`)](#42-service-discovery-opspilot-service-registry)
-   - [Authentication & Identity (`auth-service`)](#43-authentication--identity-opspilot-auth-service)
-   - [Core Domain & Integrations (`core-service`)](#44-core-domain--integrations-opspilot-core-service)
-   - [Unified Observability & AI (`observability-service`)](#45-unified-observability--ai-opspilot-observability-service)
-   - [Kubernetes Log Streamer (`log-watcher-service`)](#46-kubernetes-log-streamer-opspilot-log-watcher-service)
-   - [Shared Library (`shared-lib`)](#47-shared-library-comopspilotshared-lib)
+   - [Core Domain, Auth & Phase 2 Intelligence (`core-service`)](#41-core-domain-auth--phase-2-intelligence-opspilot-core-service)
+   - [Unified Observability, Notifications & AI Proxy (`observability-service`)](#42-unified-observability-notifications--ai-proxy-opspilot-observability-service)
+   - [Sovereign AI Microservice (`ai-service`)](#43-sovereign-ai-microservice-ai-service)
+   - [Kubernetes Log Streamer (`log-watcher-service`)](#44-kubernetes-log-streamer-opspilot-log-watcher-service)
+   - [Shared Library (`shared-lib`)](#45-shared-library-comopspilotshared-lib)
 5. [Frontend Single-Page Application (SPA)](#5-frontend-single-page-application-spa)
    - [Design Tokens & Locked Dark Theme](#51-design-tokens--locked-dark-theme)
    - [Project-First UX Navigation & Routing](#52-project-first-ux-navigation--routing)
    - [Real-Time Virtualized SSE Log Engine](#53-real-time-virtualized-sse-log-engine)
    - [Role-Based Access Control (RBAC) in UI](#54-role-based-access-control-rbac-in-ui)
 6. [Multi-Provider Connector Ecosystem](#6-multi-provider-connector-ecosystem)
-7. [Database Schema & Flyway Migration Journey (V1–V20)](#7-database-schema--flyway-migration-journey-v1v20)
+7. [Database Schema & Flyway Migration Journey (V1–V34)](#7-database-schema--flyway-migration-journey-v1v34)
 8. [Telemetry, Monitoring & Logging Infrastructure](#8-telemetry-monitoring--logging-infrastructure)
 9. [Security, Cryptography & Compliance](#9-security-cryptography--compliance)
 10. [AI-Assisted Root Cause Diagnosis Engine](#10-ai-assisted-root-cause-diagnosis-engine)
 11. [Developer SDK (`@opspilot/logger`)](#11-developer-sdk-opspilotlogger)
 12. [Quality Assurance, Automated Testing & Verification](#12-quality-assurance-automated-testing--verification)
-13. [Production Deployment, Ingress & Operations Runbook](#13-production-deployment-ingress--operations-runbook)
+13. [Phase 2 AIOps Capabilities & Roadmap Reference](#13-phase-2-aiops-capabilities--roadmap-reference)
+14. [Production Deployment, Ingress & Operations Runbook](#14-production-deployment-ingress--operations-runbook)
 
 ---
 
@@ -44,7 +43,7 @@ In modern cloud-native software engineering, teams encounter persistent **toolin
 
 ### 1.2 The OpsPilot Solution
 OpsPilot solves these hurdles by providing a secure, centralized control plane:
-1. **Single Pane of Glass**: Governs projects, deployments, infrastructure connectors, live log streams, and synthetic health probes in one unified React 18 interface.
+1. **Single Pane of Glass**: Governs projects, deployments, infrastructure connectors, live log streams, synthetic health probes, and Phase 2 AIOps workflows in one unified React 19 interface.
 2. **Zero-Socket Architecture**: Eliminates raw Docker socket mounts in favor of secure, token-authenticated push telemetry and remote API connectors.
 3. **Project-First Organization**: Every log line, metric, deployment, incident, and integration is scoped directly to a specific project and environment (`dev`, `staging`, `prod`).
 4. **Real-Time Streaming Engine**: Implements reactive Server-Sent Events (SSE) log pipelines backed by bounded circular ring buffers with regex-based credential masking.
@@ -54,57 +53,45 @@ OpsPilot solves these hurdles by providing a secure, centralized control plane:
 
 ## 2. High-Level System Architecture
 
-OpsPilot utilizes a decoupled, resilient microservices architecture orchestrated via Docker Compose and discoverable through Netflix Eureka.
+OpsPilot utilizes a containerized microservices architecture orchestrated via Docker Compose (`docker-compose.yml`), edge-proxied by Nginx (`frontend` container), and optionally published via a Cloudflare Zero Trust Tunnel.
 
 ```mermaid
 graph TD
     User([Browser Client / Developer])
     SDK([Application SDK / @opspilot/logger])
     Cloudflare([Cloudflare Zero Trust Edge])
-    Nginx[Nginx Alpine Reverse Proxy :80]
+    Nginx[Nginx Alpine Reverse Proxy :80 / :8080]
 
-    subgraph "Edge & Routing Layer"
-        Gateway["Spring Cloud API Gateway :8080<br/>Dynamic Routing / CORS / JWT Security"]
-        Eureka["Netflix Eureka Service Registry :8761"]
-    end
-
-    subgraph "Microservices Layer (Spring Boot 3.2.5 + Java 17)"
-        Auth["auth-service :8081<br/>JWT, BCrypt, Google OAuth, Email OTP"]
-        Core["core-service :8082<br/>Projects, Integrations, Deployments, CI/CD, Incidents"]
-        Obs["observability-service :8083<br/>Unified Logs, SSE Hub, AI Correlation, Ingest API"]
-        Watcher["log-watcher-service :8084<br/>K8s Pod Watcher, SSE Streamer, Ring Buffer"]
+    subgraph "Microservices Layer (Spring Boot 3.2.5 + Python FastAPI)"
+        Core["core-service :8082<br/>Auth/RBAC, Projects, Integrations, Deployments, CI/CD, Incidents, Risk, Remediation, Cost, SLOs"]
+        Obs["observability-service :8083<br/>Unified Logs, SSE Hub, Webhooks, Notifications, AI Proxy & Copilot"]
+        Watcher["log-watcher-service :8084 (Host :8085)<br/>K8s Pod Watcher, SSE Streamer, Ring Buffer"]
+        AiSvc["ai-service :8086<br/>OpsPilot-NeuralTransformer-v2 (ONNX INT8) + AIOpsSeq2SeqTransformer"]
     end
 
     subgraph "Data & Persistence Tier"
-        Postgres[("PostgreSQL 15 Alpine :5432<br/>3NF Schema / Flyway Migrations V1-V20")]
+        Postgres[("PostgreSQL 15 Alpine :5432<br/>3NF Schema / Flyway Migrations V1-V34")]
         Prometheus[("Prometheus v3.14.0 :9090<br/>Remote Write / Scraper")]
         Loki[("Grafana Loki v3.0.0 :3100<br/>Internal Structured Log Store")]
-        Grafana[("Grafana v13.2.0 :3000<br/>Telemetry Dashboards")]
+        Grafana[("Grafana v13.2.0 :3000<br/>Telemetry Dashboards (monitoring profile)")]
         Blackbox[("Prometheus Blackbox :9115<br/>Synthetic Probing")]
     end
 
     User -->|HTTPS| Cloudflare
     Cloudflare -->|Cloudflare Tunnel| Nginx
     SDK -->|Push NDJSON/JSON Ingest| Nginx
-    Nginx -->|Proxy /api/| Gateway
     Nginx -->|Serve Dist SPA| User
+    Nginx -->|/api/v1/auth, /projects, /deployments, /incidents, /alerts| Core
+    Nginx -->|/api/v1/logs, /ingest, /notifications, /blackbox, /ai| Obs
+    Nginx -->|/api/v1/k8s/stream| Watcher
 
-    Gateway <--> Eureka
-    Auth <--> Eureka
-    Core <--> Eureka
-    Obs <--> Eureka
-    Watcher <--> Eureka
-
-    Gateway -->|/api/auth/**| Auth
-    Gateway -->|/api/projects/**, /api/cicd/**, /api/integrations/**| Core
-    Gateway -->|/api/v1/ingest/**, /api/ai/**, /api/projects/*/logs/**| Obs
-    Gateway -->|/api/pods/**, /api/logs/*/*/stream| Watcher
-
-    Auth --> Postgres
     Core --> Postgres
+    Core --> Prometheus
     Obs --> Postgres
     Obs --> Prometheus
     Obs --> Loki
+    Obs -->|Internal HTTP :8086| AiSvc
+    Core -->|Internal HTTP :8086| AiSvc
 
     Prometheus --> Blackbox
     Grafana --> Prometheus
@@ -117,107 +104,70 @@ graph TD
 
 | Domain | Technology / Library | Version | Description & Role |
 |---|---|---|---|
-| **Backend Framework** | [Spring Boot](file:///D:/OpsPilot/backend/pom.xml) | `3.2.5` | Modern Java microservice framework with Jakarta EE 10 |
-| **Java Runtime** | OpenJDK | `17` / `21` | LTS Java runtime environment |
-| **Cloud Routing** | Spring Cloud Gateway | `2023.0.1` | Non-blocking reactive API Gateway with Netty |
-| **Service Discovery**| Spring Cloud Netflix Eureka | `2023.0.1` | Dynamic microservice registry and health heartbeat |
-| **Security & Auth** | Spring Security 6 + JJWT | `0.12.5` | Stateless JWT tokens, BCrypt password hashing, OTP verification |
-| **Database & ORM** | PostgreSQL + Spring Data JPA / Hibernate | `15` / `6.4` | Relational 3NF data store, strict validation |
-| **Database Migrations**| Flyway Core | `10.x` | Version-controlled schema migrations (`V1` through `V20`) |
+| **Backend Framework** | [Spring Boot](backend/pom.xml) | `3.2.5` | Modular Java microservice framework with Jakarta EE |
+| **Java Runtime** | OpenJDK | `17` | LTS Java runtime environment (`java.version=17`) |
+| **Security & Auth** | Spring Security 6 + JJWT | `0.12.5` | Stateless JWT tokens, BCrypt password hashing, Google OAuth verification |
+| **Database & ORM** | PostgreSQL + Spring Data JPA / Hibernate | `15` | Relational 3NF data store, strict validation |
+| **Database Migrations**| Flyway Core | `10.x` | Version-controlled schema migrations (`V1` through `V34`) |
 | **Reactive Streams** | Project Reactor (`Flux`, `Mono`) | `3.6.x` | Asynchronous backpressure-managed log event streams |
-| **Kubernetes Client**| Official Kubernetes Java Client / Fabric8 | `19.0.0` | In-cluster & loopback pod watches, log streaming |
-| **Frontend Framework**| [React](file:///D:/OpsPilot/frontend/package.json) | `18.3.1` | Declarative component UI library |
-| **Language & Build** | TypeScript + Vite | `5.5` / `5.4` | Strictly typed frontend with sub-second HMR and optimized chunking |
-| **UI Styling** | Tailwind CSS + Lucide React | `3.4` / `0.344` | High-contrast dark theme and comprehensive icon set |
-| **State & Data Fetch**| TanStack React Query | `5.28.4` | Asynchronous server state caching, polling, and deduplication |
-| **Third-Party SSO** | `@react-oauth/google` | `0.12.1` | Google OAuth 2.0 One Tap & Popup authentication |
-| **Telemetry & Metrics**| Prometheus, Loki, Grafana, Blackbox | `v3.14` / `v3.0` / `v13.2` | Metrics collection, log aggregation, visualization, probing |
-| **Reverse Proxy** | Nginx Alpine | `1.25+` | HTTP reverse proxy, static asset delivery, SSE chunk forwarding |
+| **Kubernetes Client**| Official Kubernetes Java Client | `19.0.0` | In-cluster & loopback pod watches, log streaming, remediation actions |
+| **AI Microservice** | Python FastAPI + PyTorch + ONNX Runtime | `Python 3.12` | `OpsPilot-NeuralTransformer-v2` (ONNX INT8, 15 classes) + Seq2Seq remediation |
+| **Frontend Framework**| [React](frontend/package.json) | `19.2.7` | Declarative component UI library |
+| **Language & Build** | TypeScript + Vite | `~6.0.2` / `8.1.1+` | Strictly typed frontend with sub-second HMR and production bundling |
+| **UI Styling** | Tailwind CSS + Lucide React | `4.3.3` / `1.25.0` | Theme-token-driven UI (`frontend/src/styles/`) and icon set |
+| **State & Data Fetch**| TanStack React Query + React Virtual | `5.101.4` / `3.14.19` | Async query caching and 5,000-line virtualized log rendering |
+| **Third-Party SSO** | `@react-oauth/google` | `0.13.5` | Google OAuth 2.0 authentication |
+| **Telemetry & Metrics**| Prometheus, Loki, Grafana, Blackbox | `v3.14` / `v3.0` / `v13.2` / `v0.28` | Metrics collection, log aggregation, visualization, synthetic probing |
+| **Reverse Proxy** | Nginx Alpine (`frontend/nginx.conf`) | `1.25+` | HTTP reverse proxy, static asset delivery, SSE chunk forwarding |
 | **Tunneling** | Cloudflare Zero Trust Tunnel | `latest` | Secure ingress to `https://opspilot.jestin16.dev` without open inbound ports |
 
 ---
 
 ## 4. Backend Microservices Breakdown
 
-### 4.1 API Gateway (`opspilot-api-gateway`)
-- **Port**: `8080`
-- **Class**: [`ApiGatewayApplication`](file:///D:/OpsPilot/backend/api-gateway/src/main/java/com/opspilot/ApiGatewayApplication.java)
-- **Role**: Single entry point for all client and webhook traffic.
-- **Capabilities**:
-  - Dynamically routes incoming HTTP requests to microservices using Eureka service IDs (`lb://auth-service`, `lb://core-service`, `lb://observability-service`, `lb://log-watcher-service`).
-  - Implements global CORS configurations supporting localhost, internal Docker hosts, and production domains (`https://opspilot.jestin16.dev`).
-  - Disables buffering on Server-Sent Events (SSE) routes to enable instantaneous chunk streaming.
-  - Integrates Spring Boot Actuator with readiness probes backing container health checks.
-
-### 4.2 Service Discovery (`opspilot-service-registry`)
-- **Port**: `8761`
-- **Class**: `ServiceRegistryApplication`
-- **Role**: Netflix Eureka Service Registry.
-- **Capabilities**:
-  - Maintains heartbeats from all microservices every 30 seconds.
-  - Enables zero-configuration service discovery and dynamic client-side load balancing via Spring Cloud Gateway.
-
-### 4.3 Authentication & Identity (`opspilot-auth-service`)
-- **Port**: `8081`
-- **Controller**: [`AuthController`](file:///D:/OpsPilot/backend/auth-service/src/main/java/com/opspilot/controller/AuthController.java)
-- **Service**: [`AuthService`](file:///D:/OpsPilot/backend/auth-service/src/main/java/com/opspilot/service/AuthService.java)
-- **Role**: Authentication, authorization, and RBAC policy enforcement.
-- **Capabilities**:
-  - **Email & Password Authentication**: Validates user credentials with BCrypt encryption.
-  - **Email OTP Verification**: Delivers a 6-digit numeric OTP via [`EmailService`](file:///D:/OpsPilot/backend/auth-service/src/main/java/com/opspilot/service/EmailService.java) (backed by `JavaMailSender` over SMTP). Implements a 5-minute expiration window, 5-attempt brute-force limit, and 60-second resend cooldown.
-  - **Google OAuth 2.0 SSO**: Exposes `POST /api/v1/auth/google-login`. Verifies Google signed ID tokens via Google's token endpoint (`https://oauth2.googleapis.com/tokeninfo`), creates or resolves the user in Postgres, and returns an OpsPilot JWT.
-  - **Stateless JWT Issuance**: Issues signed JWTs (HMAC-SHA256 with 256+ bit key) with customizable expiration (15-minute access token, 7-day refresh token).
-  - **Role-Based Access Control**: Assigns explicit platform roles (`ADMIN`, `DEVOPS`, `DEVELOPER`) with strict endpoint guard authorization.
-
-### 4.4 Core Domain & Integrations (`opspilot-core-service`)
+### 4.1 Core Domain, Auth & Phase 2 Intelligence (`opspilot-core-service`)
 - **Port**: `8082`
 - **Controllers**:
-  - [`ProjectController`](file:///D:/OpsPilot/backend/core-service/src/main/java/com/opspilot/controller/ProjectController.java): Project CRUD, slug generation, environment scoping (`dev`, `staging`, `prod`).
-  - [`IntegrationController`](file:///D:/OpsPilot/backend/core-service/src/main/java/com/opspilot/controller/IntegrationController.java): Manages integrations, connection testing, resource discovery.
-  - [`DeploymentController`](file:///D:/OpsPilot/backend/core-service/src/main/java/com/opspilot/controller/DeploymentController.java): Records real deployments from Manual, GitHub, or CI pipelines.
-  - [`CiCdController`](file:///D:/OpsPilot/backend/core-service/src/main/java/com/opspilot/controller/CiCdController.java): Receives GitHub Actions webhooks and manages pipeline runs.
-  - [`IncidentController`](file:///D:/OpsPilot/backend/core-service/src/main/java/com/opspilot/controller/IncidentController.java): Handles incident lifecycles and correlated alerts.
-  - [`UserController`](file:///D:/OpsPilot/backend/core-service/src/main/java/com/opspilot/controller/UserController.java) & [`AdminGovernanceController`](file:///D:/OpsPilot/backend/core-service/src/main/java/com/opspilot/controller/AdminGovernanceController.java): System auditing, user management, and platform governance.
-- **Provider Adapters**:
-  - [`DockerIntegrationAdapter`](file:///D:/OpsPilot/backend/core-service/src/main/java/com/opspilot/integration/adapters/DockerIntegrationAdapter.java): Docker Engine TCP API client.
-  - [`KubernetesIntegrationAdapter`](file:///D:/OpsPilot/backend/core-service/src/main/java/com/opspilot/integration/adapters/KubernetesIntegrationAdapter.java): Kubernetes API client via in-cluster service account or host loopback.
-  - [`GitHubIntegrationAdapter`](file:///D:/OpsPilot/backend/core-service/src/main/java/com/opspilot/integration/adapters/GitHubIntegrationAdapter.java): GitHub REST API & webhook parser (`push`, `pull_request`, `workflow_run`, `deployment`).
-  - [`AwsIntegrationAdapter`](file:///D:/OpsPilot/backend/core-service/src/main/java/com/opspilot/integration/adapters/AwsIntegrationAdapter.java): AWS SDK v2 (EC2, ECS, EKS, CloudWatch, STS).
-  - [`OracleCloudIntegrationAdapter`](file:///D:/OpsPilot/backend/core-service/src/main/java/com/opspilot/integration/adapters/OracleCloudIntegrationAdapter.java): OCI resource discovery and telemetry.
-  - [`VercelIntegrationAdapter`](file:///D:/OpsPilot/backend/core-service/src/main/java/com/opspilot/integration/adapters/VercelIntegrationAdapter.java): Vercel Projects, Deployments, and Build logs.
+  - [`AuthController`](backend/core-service/src/main/java/com/opspilot/controller/AuthController.java): Registration, BCrypt login, Google OAuth SSO, and JWT issuance.
+  - [`ProjectController`](backend/core-service/src/main/java/com/opspilot/controller/ProjectController.java) & [`IntegrationController`](backend/core-service/src/main/java/com/opspilot/controller/IntegrationController.java): Project CRUD, connector management, test connections, and resource discovery.
+  - [`DeploymentController`](backend/core-service/src/main/java/com/opspilot/controller/DeploymentController.java), [`GlobalDeploymentController`](backend/core-service/src/main/java/com/opspilot/controller/GlobalDeploymentController.java) & [`CiCdController`](backend/core-service/src/main/java/com/opspilot/controller/CiCdController.java): Real deployment tracking, deployment risk checks (`DeploymentRiskService`), and CI/CD pipelines.
+  - [`IncidentController`](backend/core-service/src/main/java/com/opspilot/controller/IncidentController.java), [`ProjectTimelineController`](backend/core-service/src/main/java/com/opspilot/controller/ProjectTimelineController.java) & [`AnomalyMonitoringController`](backend/core-service/src/main/java/com/opspilot/controller/AnomalyMonitoringController.java): Incident management, automated investigations (`InvestigationService`), recovery verification, predictive `3σ` anomaly signals (`MetricDetector`/`AnomalyRecorder`), and guided remediation (`RemediationService`).
+  - [`AlertCorrelationController`](backend/core-service/src/main/java/com/opspilot/controller/AlertCorrelationController.java), [`CapacityCostController`](backend/core-service/src/main/java/com/opspilot/controller/CapacityCostController.java), [`SloController`](backend/core-service/src/main/java/com/opspilot/controller/SloController.java) & [`ReliabilityController`](backend/core-service/src/main/java/com/opspilot/controller/ReliabilityController.java): Cross-tool alert correlation & blast-radius scoring (`IncidentCorrelationService`), AWS Cost Explorer SigV4 sync (`AwsCostService`), and persistent SLO breach attribution (`SloService`).
+  - [`UserController`](backend/core-service/src/main/java/com/opspilot/controller/UserController.java) & [`AdminGovernanceController`](backend/core-service/src/main/java/com/opspilot/controller/AdminGovernanceController.java): System auditing, user management, and platform governance.
 
-### 4.5 Unified Observability & AI (`opspilot-observability-service`)
+### 4.2 Unified Observability, Notifications & AI Proxy (`opspilot-observability-service`)
 - **Port**: `8083`
 - **Controllers & Services**:
-  - [`ProjectLogController`](file:///D:/OpsPilot/backend/observability-service/src/main/java/com/opspilot/projectlogs/ProjectLogController.java): Serves filtered historical log queries and live Server-Sent Events (`/api/v1/projects/{id}/logs/stream`).
-  - [`ConnectorRunner`](file:///D:/OpsPilot/backend/observability-service/src/main/java/com/opspilot/projectlogs/ConnectorRunner.java): Scheduled background engine that actively reconciles `CONNECTED` pull-based integrations, subscribes via Reactor `Flux`, and funnels logs into the central store.
-  - [`ProjectIngestController`](file:///D:/OpsPilot/backend/observability-service/src/test/java/com/opspilot/projectlogs/ProjectIngestControllerTest.java): Push endpoint (`POST /api/v1/ingest/{projectId}`) supporting JSON, NDJSON, array payloads, and plain text.
-  - [`AiAssistantService`](file:///D:/OpsPilot/backend/observability-service/src/main/java/com/opspilot/service/AiAssistantService.java): AI root-cause correlation engine analyzing error logs around deployment time windows.
-  - [`BlackboxService`](file:///D:/OpsPilot/backend/observability-service/src/main/java/com/opspilot/service/BlackboxService.java): Synthetic HTTP/TCP probing querying Prometheus Blackbox Exporter (`probe_success`, `probe_duration_seconds`, `probe_http_status_code`).
-  - [`AlertEvaluator`](file:///D:/OpsPilot/backend/shared-lib/src/main/java/com/opspilot/alerting/AlertEvaluator.java): Evaluates log frequency and metric threshold alert rules.
+  - [`ProjectLogController`](backend/observability-service/src/main/java/com/opspilot/projectlogs/ProjectLogController.java) & [`LogIngestService`](backend/observability-service/src/main/java/com/opspilot/projectlogs/LogIngestService.java): Filtered historical log queries, SSE streaming (`/api/v1/projects/{id}/logs/stream`), secret masking, and batch neural classification.
+  - [`ConnectorRunner`](backend/observability-service/src/main/java/com/opspilot/projectlogs/ConnectorRunner.java): Scheduled background engine pulling logs from `CONNECTED` integrations.
+  - [`ProjectIngestController`](backend/observability-service/src/main/java/com/opspilot/projectlogs/ProjectIngestController.java) & [`WebhookController`](backend/observability-service/src/main/java/com/opspilot/controller/WebhookController.java): Token-authenticated push ingestion and signed GitHub/GitLab webhook receivers.
+  - [`NotificationController`](backend/observability-service/src/main/java/com/opspilot/controller/NotificationController.java) & [`AiAssistantController`](backend/observability-service/src/main/java/com/opspilot/controller/AiAssistantController.java): Unified Notification Center inbox, AI error/pipeline rescue enrichment, and RBAC-scoped Copilot (`AiAssistantService`, `CopilotEvidenceSupport`).
+  - [`BlackboxService`](backend/observability-service/src/main/java/com/opspilot/service/BlackboxService.java): Synthetic HTTP/TLS probing querying Prometheus Blackbox Exporter.
 
-### 4.6 Kubernetes Log Streamer (`opspilot-log-watcher-service`)
-- **Port**: `8084` (Host mapped to `8085` in dev)
-- **Class**: [`KubernetesPodWatcher`](file:///D:/OpsPilot/backend/log-watcher-service/src/main/java/com/opspilot/logwatcher/service/KubernetesPodWatcher.java)
-- **Role**: Dedicated streaming microservice communicating with Kubernetes clusters.
+### 4.3 Sovereign AI Microservice (`ai-service`)
+- **Port**: `8086`
+- **Files**: [`service.py`](ai-service/service.py), [`engine.py`](ai-service/engine.py), [`model_def.py`](ai-service/model_def.py), [`retrain_job.py`](ai-service/retrain_job.py)
 - **Capabilities**:
-  - Maintains persistent watches via official Kubernetes OpenAPI client (`Watch<V1Pod>`).
-  - Emits real-time pod logs using [`LogRingBuffer`](file:///D:/OpsPilot/backend/log-watcher-service/src/main/java/com/opspilot/logwatcher/service/LogRingBuffer.java), a bounded in-memory circular buffer with $O(1)$ eviction and per-line character safeguards (8,192 characters max).
-  - Automatically detects container crash loops (`CrashLoopBackOff`, error exit codes, high restart counts) and surfaces them in [`ClusterHealthSummaryDto`](file:///D:/OpsPilot/backend/log-watcher-service/src/main/java/com/opspilot/logwatcher/model/ClusterHealthSummaryDto.java).
-  - Masks credentials dynamically on the stream using [`CredentialMasker`](file:///D:/OpsPilot/backend/shared-lib/src/main/java/com/opspilot/security/credential/CredentialMasker.java).
+  - Runs `OpsPilot-NeuralTransformer-v2` (ONNX INT8, 15 classes, `1.32 ms` mean latency) and `AIOpsSeq2SeqTransformer` completely on-premise.
+  - Exposes `/api/v1/ai/health`, `/model-info`, `/metrics`, `/drift-check`, `/diagnose`, `/analyze-pipeline`, `/analyze-error`, `/chat`, `/classify`, and `/classify/batch`.
 
-### 4.7 Shared Library (`com.opspilot:shared-lib`)
+### 4.4 Kubernetes Log Streamer (`opspilot-log-watcher-service`)
+- **Port**: `8084` (Host mapped to `8085` in `docker-compose.yml`)
+- **Class**: [`KubernetesPodWatcher`](backend/log-watcher-service/src/main/java/com/opspilot/logwatcher/service/KubernetesPodWatcher.java)
+- **Capabilities**:
+  - Maintains persistent watches via Kubernetes OpenAPI client (`Watch<V1Pod>`), emits pod logs via [`LogRingBuffer`](backend/log-watcher-service/src/main/java/com/opspilot/logwatcher/service/LogRingBuffer.java), detects crash loops, and masks secrets via [`CredentialMasker`](backend/shared-lib/src/main/java/com/opspilot/security/credential/CredentialMasker.java).
+
+### 4.5 Shared Library (`com.opspilot:shared-lib`)
 - Reusable cross-cutting dependency imported across microservices:
-  - **Entity Domain Models**: `Project`, `Deployment`, `Integration`, `LogEntity`, `Incident`, `AlertRule`, `User`, `Role`, `PipelineRun`, `InfrastructureEvent`.
-  - **Security Filters**: [`JwtAuthenticationFilter`](file:///D:/OpsPilot/backend/shared-lib/src/main/java/com/opspilot/config/JwtAuthenticationFilter.java), [`IngestTokenFilter`](file:///D:/OpsPilot/backend/shared-lib/src/main/java/com/opspilot/config/IngestTokenFilter.java), [`RateLimitingFilter`](file:///D:/OpsPilot/backend/shared-lib/src/main/java/com/opspilot/config/RateLimitingFilter.java).
-  - **Converters**: [`SecretEncryptionConverter`](file:///D:/OpsPilot/backend/shared-lib/src/main/java/com/opspilot/converter/SecretEncryptionConverter.java) (AES-256-GCM encryption with `enc:v1:` prefix).
-  - **Base Connector Abstractions**: `IntegrationConnector`, `ConnectorRegistry`, `Levels`, `LogFilters`.
+  - **Entity Domain Models**: `Project`, `Deployment`, `Integration`, `LogEntity`, `Incident`, `Alert`, `AlertRule`, `NotificationEntity`, `PipelineRunEntity`, `User`, `Role`, `InfrastructureEvent`.
+  - **Security & Encryption**: [`JwtAuthenticationFilter`](backend/shared-lib/src/main/java/com/opspilot/config/JwtAuthenticationFilter.java), [`IngestTokenFilter`](backend/shared-lib/src/main/java/com/opspilot/config/IngestTokenFilter.java), [`RateLimitingFilter`](backend/shared-lib/src/main/java/com/opspilot/config/RateLimitingFilter.java), [`SecretEncryptionConverter`](backend/shared-lib/src/main/java/com/opspilot/converter/SecretEncryptionConverter.java) (`enc:v1:` AES-256-GCM).
+  - **Connector & AI Bridges**: [`IntegrationConnector`](backend/shared-lib/src/main/java/com/opspilot/connector/IntegrationConnector.java), [`ErrorNotificationAiService`](backend/shared-lib/src/main/java/com/opspilot/service/ErrorNotificationAiService.java), [`PipelineAiAnalysisService`](backend/shared-lib/src/main/java/com/opspilot/service/PipelineAiAnalysisService.java), [`AlertEvaluator`](backend/shared-lib/src/main/java/com/opspilot/alerting/AlertEvaluator.java).
 
 ---
 
 ## 5. Frontend Single-Page Application (SPA)
 
-The frontend is built with React 18, Vite, TypeScript, and Tailwind CSS. It is structured around the **Project-First** philosophy.
+The frontend is built with React 19, Vite 8, TypeScript, and Tailwind CSS v4. It is structured around the **Project-First** philosophy.
 
 ```
 frontend/src/
@@ -258,12 +208,12 @@ OpsPilot enforces a high-contrast dark theme optimized for SRE and DevOps workfl
 | **Muted Text** | `#94A3B8` | Subtitles, metadata, and placeholder text |
 
 ### 5.2 Project-First UX Navigation & Routing
-- In the top-left sidebar, the [`ProjectSwitcher`](file:///D:/OpsPilot/frontend/src/components/ProjectSwitcher.tsx) allows users to select an active project.
+- In the top-left sidebar, the [`ProjectSwitcher`](frontend/src/components/ProjectSwitcher.tsx) allows users to select an active project.
 - Once selected, navigation links (`/logs`, `/deployments`, `/integrations`, `/monitoring`, `/incidents`) automatically scope their views to the active project context.
 - If no project is selected, the system gracefully displays cross-project aggregate dashboards with a prominent option to view all resources.
 
 ### 5.3 Real-Time Virtualized SSE Log Engine
-Live logs are displayed with zero latency using a custom streaming engine implemented in [`frontend/src/lib/sse.ts`](file:///D:/OpsPilot/frontend/src/lib/sse.ts) and [`frontend/src/lib/logBuffer.ts`](file:///D:/OpsPilot/frontend/src/lib/logBuffer.ts):
+Live logs are displayed with zero latency using a custom streaming engine implemented in [`frontend/src/lib/sse.ts`](frontend/src/lib/sse.ts) and [`frontend/src/lib/logBuffer.ts`](frontend/src/lib/logBuffer.ts):
 - **Fetch ReadableStream**: Instead of the browser's native `EventSource` (which cannot attach HTTP `Authorization: Bearer` headers), OpsPilot uses `window.fetch()` with a `ReadableStreamDefaultReader` and `TextDecoder`.
 - **Automatic Reconnection & Resumption**: Parses incoming server `id:` lines. Upon network disconnection, reconnects with exponential backoff and passes `Last-Event-ID` to replay any missed log records.
 - **Bounded Buffer & Virtualization**: The frontend buffer is capped at 5,000 lines to prevent DOM node bloat and browser memory leaks. A virtualized scroll container renders only visible lines.
@@ -279,7 +229,7 @@ Route protection is enforced using custom wrappers:
 
 ## 6. Multi-Provider Connector Ecosystem
 
-OpsPilot provides a unified connector abstraction ([`IntegrationConnector`](file:///D:/OpsPilot/backend/shared-lib/src/main/java/com/opspilot/connector/IntegrationConnector.java)) in `shared-lib`. Each integration supports connection testing, dynamic resource discovery, and historical/live log streaming:
+OpsPilot provides a unified connector abstraction ([`IntegrationConnector`](backend/shared-lib/src/main/java/com/opspilot/connector/IntegrationConnector.java)) in `shared-lib`. Each integration supports connection testing, dynamic resource discovery, and historical/live log streaming:
 
 ```mermaid
 classDiagram
@@ -341,9 +291,9 @@ classDiagram
 
 ---
 
-## 7. Database Schema & Flyway Migration Journey (V1–V20)
+## 7. Database Schema & Flyway Migration Journey (V1–V34)
 
-OpsPilot enforces strict Third Normal Form (3NF) relational integrity in PostgreSQL. All schema changes are tracked and executed via Flyway migrations located in [`backend/shared-lib/src/main/resources/db/migration`](file:///D:/OpsPilot/backend/shared-lib/src/main/resources/db/migration):
+OpsPilot enforces strict Third Normal Form (3NF) relational integrity in PostgreSQL. All schema changes are tracked and executed via Flyway migrations located in [`backend/shared-lib/src/main/resources/db/migration`](backend/shared-lib/src/main/resources/db/migration):
 
 ```mermaid
 stateDiagram-v2
@@ -392,6 +342,11 @@ stateDiagram-v2
 18. **`V18__align_schema_with_entities.sql`**: Enforces strict synchronization between Hibernate JPA entities and Postgres columns; baselines legacy installations.
 19. **`V19__real_deployments.sql`**: Shifts from simulated deployments to real deployment tracking (`source` MANUAL or GITHUB, `external_id`, `url`, `actor`). Labels legacy simulated records as `SIMULATED`.
 20. **`V20__drop_stale_enum_checks.sql`**: Drops rigid Hibernate-generated enum CHECK constraints on `integrations`, `resources`, and `infrastructure_events` to enable flexible provider categories.
+21. **`V21__delete_simulated_and_mock_data.sql` – `V22__remove_registration_email_verification.sql`**: Purges legacy mock records and streamlines registration flow.
+22. **`V23__github_ai_pipeline_intelligence.sql`**: Adds `pull_request_logs`, pipeline AI diagnosis columns, and enriched notification fields (`source_type`, `title`, `project_id`, `ai_explanation`, `ai_remediation`).
+23. **`V24__incident_investigations.sql` – `V27__alert_correlation.sql`**: Adds append-only `incident_investigations`, notification-to-incident linking, `docker_log_sources` reliability targets, and transactional alert correlation queuing (`correlation_pending`).
+24. **`V28__deployment_service.sql` – `V30__incident_anomaly_signals.sql`**: Adds deployment `service` scoping, `deployment_risk_checks` calibration snapshots, and `incident_anomaly_signals` state persistence.
+25. **`V31__alert_correlation_intelligence.sql` – `V34__slo_objectives_and_breaches.sql`**: Adds `alert_correlation_configs`, `alert_recurrence_stats`, `remediation_executions`, `aws_cost_snapshots`, `slo_objectives`, and `slo_breach_attributions`.
 
 ---
 
@@ -459,13 +414,13 @@ Applications pushing logs use per-integration ingest tokens:
 - **Display**: The UI only exposes a safe display prefix (e.g. `opl_AbCd1234...`).
 
 ### 9.4 Credential Masking in Telemetry
-All streamed and persisted logs pass through [`CredentialMasker.java`](file:///D:/OpsPilot/backend/shared-lib/src/main/java/com/opspilot/security/credential/CredentialMasker.java), which applies regular expressions matching passwords, bearer tokens, AWS keys, and authorization headers, replacing them with `********`.
+All streamed and persisted logs pass through [`CredentialMasker.java`](backend/shared-lib/src/main/java/com/opspilot/security/credential/CredentialMasker.java), which applies regular expressions matching passwords, bearer tokens, AWS keys, and authorization headers, replacing them with `********`.
 
 ---
 
 ## 10. AI-Assisted Root Cause Diagnosis Engine
 
-The AI assistant ([`AiAssistantService`](file:///D:/OpsPilot/backend/observability-service/src/main/java/com/opspilot/service/AiAssistantService.java)) provides automated incident diagnosis:
+The AI assistant ([`AiAssistantService`](backend/observability-service/src/main/java/com/opspilot/service/AiAssistantService.java)) provides automated incident diagnosis:
 
 ```mermaid
 flowchart TD
@@ -493,7 +448,7 @@ flowchart TD
 
 ## 11. Developer SDK (`@opspilot/logger`)
 
-Located in [`sdks/opspilot-node`](file:///D:/OpsPilot/sdks/opspilot-node), the official Node.js SDK allows any service to push logs into OpsPilot with zero configuration:
+Located in [`sdks/opspilot-node`](sdks/opspilot-node), the official Node.js SDK allows any service to push logs into OpsPilot with zero configuration:
 
 ```javascript
 const { initOpsPilot, flushLogs } = require('opspilot-logger');
@@ -522,65 +477,56 @@ await flushLogs();
 OpsPilot maintains an extensive, multi-tier testing strategy across unit, integration, and end-to-end browser environments.
 
 ### 12.1 Backend Unit & Integration Tests (JUnit 5)
-Over 60 test classes cover all microservices:
-- **Security & Crypto**: `SecretEncryptionTest`, `IngestTokenServiceTest`, `RateLimitingFilterTest`, `CredentialMaskerTest`.
-- **Connectors**: `DockerConnectorTest`, `KubernetesConnectorTest`, `GitAndCicdConnectorTest`, `ConnectorRunnerAndStreamTest`.
-- **Adapters**: `AwsIntegrationAdapterTest`, `DockerIntegrationAdapterTest`, `GitHubIntegrationAdapterTest`, `KubernetesIntegrationAdapterTest`, `OracleCloudIntegrationAdapterTest`, `VercelIntegrationAdapterTest`.
-- **Log Watcher**: `LogRingBufferTest`, `LogParserTest`, `ExponentialBackoffTest`, `HealthSummaryTest`.
+Verified on 2026-12-17 via `cd backend && ./mvnw test` (**576 passing tests**, 0 failures, 0 skipped):
+- `shared-lib`: **241 tests** (security, cryptography, connectors, alerting, `ErrorNotificationAiService`, `PipelineAiAnalysisService`).
+- `core-service`: **179 tests** (`DeploymentRiskService`, `MetricDetector`, `AnomalyRecorder`, `IncidentCorrelationService`, `RemediationService`, `AwsCostService`, `SloService`, `Phase2ControllersTest`).
+- `observability-service`: **136 tests** (`AiAssistantService`, `AiAssistantController`, `LogIngestService`, `NotificationService`, ingest/push security).
+- `log-watcher-service`: **20 tests** (`LogRingBuffer`, `LogParser`, `ExponentialBackoff`, `HealthSummary`, integration).
 
-### 12.2 Frontend Unit Tests (Vitest)
-Located in [`frontend/src/lib`](file:///D:/OpsPilot/frontend/src/lib) and [`frontend/src/pages`](file:///D:/OpsPilot/frontend/src/pages):
-- `sse.test.ts`: Verifies SSE chunk decoding, `Last-Event-ID` parsing, and reconnection logic.
-- `logBuffer.test.ts`: Verifies FIFO truncation at 5,000 items and O(1) appending.
-- `deployments.test.ts`: Tests deployment duration calculations and status transformations.
-- `AuthPage.test.tsx`, `Projects.test.tsx`, `DeploymentDetail.test.tsx`: Validates UI rendering and user interactions.
+### 12.2 Frontend Lint, Build & Unit Tests (Vitest)
+Verified on 2026-12-17 via `oxlint`, `tsc -b && vite build` (2,677 modules), and `vitest run` (**33 test files, 228 passing tests**):
+- Covers `NotificationCenter`, `IncidentManagement`, `GuidedRemediation`, `OperationalInsights`, `DeploymentRisk`, `AiCopilotDrawer`, `LiveOperations`, `BlackboxMonitoring`, `AdminDashboard`, `sse`, `logBuffer`, and validation helpers.
 
-### 12.3 Automated End-to-End Testing (Selenium WebDriver + Pytest)
-Located in [`tests/`](file:///D:/OpsPilot/tests):
-- Tests the complete web application using Python 3.14 + Selenium WebDriver 4.49 + Pytest.
-- Automated tests cover:
-  1. Landing page loads and navigation.
-  2. Successful login with post-auth dashboard validation.
-  3. Invalid credential rejection and error message rendering.
-  4. Form validation on empty inputs.
-  5. Automatic screenshot capture stored in [`test-results/screenshots/`](file:///D:/OpsPilot/test-results/screenshots).
+### 12.3 Sovereign AI & Phase 2 Live Acceptance Verification
+- **`ai-service` pytest (`cd ai-service && .venv/bin/pytest -q`)**: **20 passing tests** covering `OpsPilot-NeuralTransformer-v2`, ONNX INT8 inference (`1.32 ms` mean latency), drift detection, and diagnostic/chat endpoints.
+- **Phase 2 End-to-End Acceptance Suite (`python3 verification/scripts/phase2_investigations.py`)**: Verified against disposable PostgreSQL 15 (`V1`–`V34`), Prometheus v3.14.0, and live `ai-service` (scoped investigations, RBAC denial, transactional alert rollback/retry, anomaly forecast, risk calibration, correlation config, remediation approval, AWS billing import, SLO breach attribution, and Copilot grounding).
+- **Selenium E2E Suite (`tests/`)**: Automated Chrome WebDriver + Pytest tests covering landing, authentication, dashboard, and monitoring flows.
 
 ---
 
-## 13. Production Deployment, Ingress & Operations Runbook
+## 13. Phase 2 AIOps Capabilities & Roadmap Reference
 
-### 13.1 Deployment Architecture
-OpsPilot is hosted on a secured Windows 11 host using Docker Compose, reverse-proxied by Nginx Alpine, and published globally via a **Cloudflare Zero Trust Tunnel** to [`https://opspilot.jestin16.dev`](https://opspilot.jestin16.dev).
+All nine Phase 2 AIOps modules (Notification Center AI Rescue, Incident Investigations & Operational Timeline, Deployment Risk Intelligence, Predictive Anomaly Monitoring, RBAC-Scoped Copilot, Intelligent Alert Correlation, Guided Runbook Remediation, AWS Cost & Capacity Optimization, and Persistent SLO Breach Attribution) are implemented and regression-tested. See [`phase.md`](phase.md) for the full architecture and the execution-ready **Section 6 Next Steps Working Plan** (Workstreams 1–5 covering cross-tool notification gap closure, V10 threshold calibration, live cluster/AWS validation, and Phase 3 RAG/retraining evolution).
 
-- **Dynamic DNS Resolution**: Nginx uses Docker's internal DNS resolver (`127.0.0.11 valid=10s ipv6=off;`) to prevent 502 Bad Gateway errors when backend containers are redeployed or recreated.
-- **SSE Buffering Safeguards**: `proxy_buffering off; proxy_cache off; chunked_transfer_encoding on;` ensures real-time streaming delivery without intermediate socket buffering.
+---
 
-### 13.2 Operations Runbook
+## 14. Production Deployment, Ingress & Operations Runbook
 
-```powershell
-# Navigate to project directory
-cd D:\OpsPilot
+### 14.1 Deployment Architecture
+OpsPilot runs containerized via Docker Compose (`docker-compose.yml`), reverse-proxied by Nginx Alpine (`frontend/nginx.conf` on ports `80` and `8080`), and optionally published via a **Cloudflare Zero Trust Tunnel** to [`https://opspilot.jestin16.dev`](https://opspilot.jestin16.dev).
 
-# 1. Start full Docker Compose stack
-docker compose up -d
+- **SSE Buffering Safeguards**: `proxy_buffering off; proxy_cache off;` in Nginx ensures real-time SSE log streaming delivery without intermediate socket buffering.
 
-# 2. Start Cloudflare Tunnel service (Admin PowerShell)
-Start-Service Cloudflared
+### 14.2 Operations Runbook (Linux)
 
-# 3. Check container status
+```bash
+# 1. Start full stack (Docker Compose + monitoring + tunnel + runner)
+./start.sh
+
+# Or rebuild images without tunnel/runner:
+./start.sh --build --no-tunnel --no-runner
+
+# 2. Check container status & logs
 docker compose ps
-
-# 4. View real-time aggregate logs
 docker compose logs -f
 
-# 5. Stop the platform
-Stop-Service Cloudflared
-docker compose down
+# 3. Stop the platform cleanly
+./stop.sh
 ```
 
-### 13.3 Key Verification Endpoints
+### 14.3 Key Verification Endpoints
 - **Production URL**: `https://opspilot.jestin16.dev`
-- **Gateway Health**: `http://localhost:8080/actuator/health`
-- **Eureka Dashboard**: `http://localhost:8761`
-- **Grafana Monitoring**: `http://localhost:3000`
+- **Local UI / Gateway**: `http://localhost:80` (alt `http://localhost:8080`)
+- **AI Service Health**: `http://127.0.0.1:8086/api/v1/ai/health`
+- **Grafana Monitoring**: `http://127.0.0.1:3000`
 - **PostgreSQL CLI**: `docker exec -it opspilot-postgres psql -U opspilot -d opspilot`

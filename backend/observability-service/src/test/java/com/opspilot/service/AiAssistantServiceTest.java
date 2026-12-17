@@ -414,6 +414,71 @@ class AiAssistantServiceTest {
         assertTrue(response.getSummary().contains("health cannot be confirmed from logs alone"));
     }
 
+    @Test
+    void groundsSloBreachesAwsCostAndRemediationHistoryScopedToAuthorizedProject() {
+        EmbeddedDatabase database = createProjectSchema();
+        try {
+            JdbcTemplate db = new JdbcTemplate(database);
+            db.execute("create table slo_objectives(id bigint, project_id bigint, name varchar, service varchar, environment varchar, availability_target double, latency_target_ms int)");
+            db.execute("create table slo_breach_attributions(id bigint, slo_id bigint, project_id bigint, breach_type varchar, observed_value double, target_value double, burn_rate double, attribution_summary varchar)");
+            db.execute("create table aws_cost_snapshots(id bigint, project_id bigint, service_name varchar, amount_usd double, currency varchar)");
+            db.execute("create table alert_recurrence_stats(id bigint, project_id bigint, environment varchar, service_or_resource varchar, event_type varchar, occurrence_count bigint, incident_count bigint)");
+            db.execute("create table remediation_executions(id bigint, incident_id bigint, project_id bigint, action_type varchar, target_resource varchar, status varchar, approved_by_name varchar, outcome_message varchar)");
+            db.execute("alter table incidents add column environment varchar");
+            db.execute("alter table incidents add column blast_radius varchar");
+            db.execute("alter table incidents add column blast_radius_score int");
+            db.execute("create table incident_investigations(id bigint, incident_id bigint, project_id bigint, finding varchar, evidence varchar)");
+
+            db.execute("insert into slo_objectives values(1, 10, 'Payments Availability', 'payments', 'Production', 99.9, 400)");
+            db.execute("insert into slo_objectives values(2, 11, 'Secret Other SLO', 'billing', 'Production', 99.9, 400)");
+            db.execute("insert into slo_breach_attributions values(1, 1, 10, 'AVAILABILITY', 98.2, 99.9, 17.0, 'Attributed to Deployment #4')");
+            db.execute("insert into aws_cost_snapshots values(1, 10, 'AmazonEC2', 180.50, 'USD'), (2, 11, 'AmazonRDS', 999.00, 'USD')");
+            db.execute("insert into incidents(id, project_id, severity, status, environment, blast_radius, blast_radius_score) values(5, 10, 'HIGH', 'OPEN', 'Production', 'PROJECT_WIDE', 65)");
+            db.execute("insert into incident_investigations values(1, 5, 10, 'Memory spike', 'OOMKilled')");
+            db.execute("insert into remediation_executions values(1, 5, 10, 'K8S_RESTART_POD', 'payments-1', 'SUCCEEDED', 'Alice', 'Deleted pod payments-1')");
+
+            ReflectionTestUtils.setField(service, "db", db);
+
+            AiDiagnosisResponse slo = service.diagnose(new AiQueryRequest("What is the SLO and error budget status for project #10?", null), owner);
+            assertTrue(slo.getSummary().contains("Payments Availability"));
+            assertTrue(slo.getSummary().contains("Attributed to Deployment #4"));
+            assertFalse(slo.getSummary().contains("Secret Other SLO"));
+
+            AiDiagnosisResponse cost = service.diagnose(new AiQueryRequest("What is our AWS billing cost for project #10?", null), owner);
+            assertTrue(cost.getSummary().contains("AmazonEC2: $180.50 USD"));
+            assertFalse(cost.getSummary().contains("999.00"));
+
+            AiDiagnosisResponse inc = service.diagnose(new AiQueryRequest("Review incident #5", null), owner);
+            assertTrue(inc.getSummary().contains("PROJECT_WIDE (score 65)"));
+            assertTrue(inc.getSummary().contains("Remediation [K8S_RESTART_POD] on `payments-1` -> SUCCEEDED"));
+
+            assertThrows(ForbiddenException.class,
+                    () -> service.diagnose(new AiQueryRequest("What is our AWS billing cost for project #10?", null), stranger));
+        } finally {
+            database.shutdown();
+        }
+    }
+
+    @Test
+    void checkDriftEnforcesProjectAndCrossProjectAccessBeforeInspectingLogs() {
+        EmbeddedDatabase database = createProjectSchema();
+        try {
+            JdbcTemplate db = new JdbcTemplate(database);
+            ReflectionTestUtils.setField(service, "db", db);
+            db.execute("insert into logs(log_id, project_id, deployment_id, timestamp, log_level, source_service, message) " +
+                    "values(1, 10, 5, current_timestamp, 'ERROR', 'payments', 'HikariPool timeout')");
+
+            assertThrows(ForbiddenException.class, () -> service.checkDrift(10L, List.of(), stranger));
+            assertThrows(ForbiddenException.class, () -> service.checkDrift(null, List.of(), stranger));
+
+            Map<String, Object> result = service.checkDrift(10L, List.of(), owner);
+            assertEquals(1, result.get("sample_count"));
+            assertEquals("OFFLINE", result.get("drift_status"));
+        } finally {
+            database.shutdown();
+        }
+    }
+
     private static EmbeddedDatabase createProjectSchema() {
         EmbeddedDatabase database = new EmbeddedDatabaseBuilder()
                 .generateUniqueName(true)

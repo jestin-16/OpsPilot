@@ -1,11 +1,33 @@
 import { OperationalInsights } from '../components/OperationalInsights';
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useMemo } from 'react';
+import { Link } from 'react-router-dom';
 import { SidebarLayout } from '../components/SidebarLayout';
-import { api, type LogEntry, type Deployment, type NotificationItem, type PlatformResource, type InfrastructureEvent, type Alert, type Incident } from '../services/api';
+import {
+  api,
+  type LogEntry,
+  type Deployment,
+  type NotificationItem,
+  type PlatformResource,
+  type InfrastructureEvent,
+  type Alert,
+  type Incident,
+} from '../services/api';
 import { Card } from '../components/Card';
 import { Badge } from '../components/Badge';
 import { deploymentStatusVariant } from '../lib/deployments';
-import { Activity, Server, AlertCircle, AlertTriangle, Terminal, Rocket, Bell, Radio } from 'lucide-react';
+import {
+  Activity,
+  Server,
+  AlertCircle,
+  AlertTriangle,
+  Terminal,
+  Rocket,
+  Bell,
+  Radio,
+  Pause,
+  Play,
+  ArrowUpRight,
+} from 'lucide-react';
 
 type ConnectionStatus = 'PARTIAL' | 'LIVE' | 'RECONNECTING' | 'OFFLINE';
 
@@ -13,9 +35,12 @@ type ConnectionStatus = 'PARTIAL' | 'LIVE' | 'RECONNECTING' | 'OFFLINE';
 const levelOf = (item: LogEntry | InfrastructureEvent): string | null | undefined =>
   'logLevel' in item ? item.logLevel : item.severity;
 
-export const LiveOperations: React.FC = () => {
+const liveStreamKey = (item: LogEntry | InfrastructureEvent): string =>
+  'logId' in item ? `log-${item.logId}` : `evt-${item.id}`;
 
+export const LiveOperations: React.FC = () => {
   const [connStatus, setConnStatus] = useState<ConnectionStatus>('RECONNECTING');
+  const [pollingPaused, setPollingPaused] = useState(false);
 
   const [resources, setResources] = useState<PlatformResource[]>([]);
   const [logs, setLogs] = useState<LogEntry[]>([]);
@@ -25,15 +50,21 @@ export const LiveOperations: React.FC = () => {
   const [deployments, setDeployments] = useState<Deployment[]>([]);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
 
-
-
   const fetchAllData = useCallback(async (signal: AbortSignal) => {
     let failures = 0;
-    const unavailable = () => { failures++; return []; };
+    const unavailable = () => {
+      failures++;
+      return [];
+    };
     try {
       const [
-        resourcesData, logsData, eventsData, alertsData,
-        incidentsData, deploymentsData, notificationsData
+        resourcesData,
+        logsData,
+        eventsData,
+        alertsData,
+        incidentsData,
+        deploymentsData,
+        notificationsData,
       ] = await Promise.all([
         api.getResources().catch(unavailable),
         api.getLogs({ limit: 20 }).catch(unavailable),
@@ -41,7 +72,7 @@ export const LiveOperations: React.FC = () => {
         api.getAlerts().catch(unavailable),
         api.getIncidents().catch(unavailable),
         api.getAllDeployments().catch(unavailable),
-        api.getNotifications().catch(unavailable)
+        api.getNotifications().catch(unavailable),
       ]);
 
       if (signal.aborted) return;
@@ -52,7 +83,7 @@ export const LiveOperations: React.FC = () => {
       setIncidents(incidentsData);
       setDeployments(deploymentsData);
       setNotifications(notificationsData);
-      
+
       setConnStatus(failures === 7 ? 'OFFLINE' : failures ? 'PARTIAL' : 'LIVE');
     } catch {
       if (!signal.aborted) setConnStatus('OFFLINE');
@@ -62,135 +93,212 @@ export const LiveOperations: React.FC = () => {
   useEffect(() => {
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout>;
+
     async function poll() {
-      await fetchAllData(controller.signal);
-      if (!controller.signal.aborted) timer = setTimeout(poll, 5000);
+      if (!pollingPaused && (typeof document === 'undefined' || !document.hidden)) {
+        await fetchAllData(controller.signal);
+      }
+      if (!controller.signal.aborted && !pollingPaused) {
+        timer = setTimeout(poll, 5000);
+      }
     }
+
+    const handleVisibility = () => {
+      if (!document.hidden && !pollingPaused && !controller.signal.aborted) {
+        void fetchAllData(controller.signal);
+      }
+    };
+
     void poll();
+    document.addEventListener('visibilitychange', handleVisibility);
     return () => {
       controller.abort();
       clearTimeout(timer);
+      document.removeEventListener('visibilitychange', handleVisibility);
     };
-  }, [fetchAllData]);
+  }, [fetchAllData, pollingPaused]);
 
-  // Derived sections
-  const healthyCount = resources.filter(r => r.status === 'HEALTHY' || r.status === 'RUNNING' || r.status === 'ACTIVE').length;
-  const criticalCount = resources.filter(r => r.status === 'CRITICAL' || r.status === 'FAILED' || r.status === 'STOPPED').length;
-  const warningCount = resources.filter(r => r.status === 'WARNING' || r.status === 'DEGRADED').length;
+  const { healthyCount, warningCount, criticalCount } = useMemo(() => {
+    let healthy = 0;
+    let warning = 0;
+    let critical = 0;
+    for (const r of resources) {
+      if (r.status === 'HEALTHY' || r.status === 'RUNNING' || r.status === 'ACTIVE') healthy++;
+      else if (r.status === 'CRITICAL' || r.status === 'FAILED' || r.status === 'STOPPED') critical++;
+      else if (r.status === 'WARNING' || r.status === 'DEGRADED') warning++;
+    }
+    return { healthyCount: healthy, warningCount: warning, criticalCount: critical };
+  }, [resources]);
 
-  const activeAlerts = alerts.filter(a => a.status !== 'RESOLVED');
-  const activeIncidents = incidents.filter(i => i.status !== 'RESOLVED' && i.status !== 'CLOSED');
+  const activeAlerts = useMemo(() => alerts.filter((a) => a.status !== 'RESOLVED'), [alerts]);
+  const activeIncidents = useMemo(
+    () => incidents.filter((i) => i.status !== 'RESOLVED' && i.status !== 'CLOSED'),
+    [incidents]
+  );
+
+  const liveStream = useMemo(
+    () =>
+      [...logs, ...events].sort(
+        (a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()
+      ),
+    [logs, events]
+  );
 
   return (
     <SidebarLayout>
-      <div className="p-8 max-w-[1600px] mx-auto space-y-6 animate-fade-in-up">
-        
+      <div className="dashboard-overview animate-fade-in-up">
         {/* Header */}
-        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b border-gray-200 dark:border-gray-800 pb-6">
+        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b border-op-border pb-6">
           <div>
-            <h1 className="text-3xl font-bold tracking-tight text-gray-900 dark:text-white flex items-center gap-3">
-              Live Operations <Radio className={`w-6 h-6 ${connStatus === 'LIVE' ? 'text-green-500 animate-pulse' : 'text-gray-400'}`} />
+            <h1 className="text-3xl font-bold tracking-tight text-op-fg flex items-center gap-3">
+              Live Operations{' '}
+              <Radio
+                className={`w-6 h-6 ${
+                  connStatus === 'LIVE' && !pollingPaused
+                    ? 'text-emerald-500 animate-pulse'
+                    : 'text-op-muted'
+                }`}
+              />
             </h1>
-            <p className="text-sm font-medium text-gray-500 dark:text-gray-400 mt-2">
-              Real-time command center for infrastructure, logs, and events.
+            <p className="text-sm font-medium text-op-muted mt-2">
+              Real-time command center for operational timeline, alert correlation, cost optimization, and SLO budgets.
             </p>
           </div>
-          <div className="flex items-center gap-3 bg-white dark:bg-gray-800 px-4 py-2 rounded-lg border border-gray-200 dark:border-gray-700 shadow-sm">
-             <span className="text-sm font-bold text-gray-700 dark:text-gray-300">Status:</span>
-             <Badge variant={connStatus === 'LIVE' ? 'success' : connStatus === 'RECONNECTING' ? 'warning' : 'error'}>
-               {connStatus}
-             </Badge>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => setPollingPaused((p) => !p)}
+              aria-pressed={pollingPaused}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-op-border bg-op-surface px-3 py-2 text-xs font-semibold text-op-fg hover:bg-op-raised transition-colors cursor-pointer"
+            >
+              {pollingPaused ? <Play className="w-3.5 h-3.5 text-emerald-500" /> : <Pause className="w-3.5 h-3.5 text-op-muted" />}
+              <span>{pollingPaused ? 'Resume live stream' : 'Pause stream'}</span>
+            </button>
+            <div className="flex items-center gap-2.5 bg-op-surface px-3.5 py-2 rounded-lg border border-op-border">
+              <span className="text-xs font-semibold text-op-muted">Status:</span>
+              <Badge variant={connStatus === 'LIVE' ? 'success' : connStatus === 'RECONNECTING' ? 'warning' : 'error'}>
+                {connStatus}
+              </Badge>
+            </div>
           </div>
         </div>
 
-        <OperationalInsights data={{resources, logs, events, alerts, incidents, deployments}} incomplete={connStatus !== 'LIVE'} />
+        <OperationalInsights
+          data={{ resources, logs, events, alerts, incidents, deployments }}
+          incomplete={connStatus !== 'LIVE'}
+        />
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          
           {/* Main Content Column */}
           <div className="lg:col-span-8 space-y-6">
-            
             {/* 1. Resource Health Overview */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-               <Card className="bg-gradient-to-br from-green-50 to-green-100 dark:from-green-900/20 dark:to-green-900/10 border-green-200 dark:border-green-900/30">
-                 <div className="flex items-center gap-3 mb-2">
-                   <Server className="w-5 h-5 text-green-600 dark:text-green-400" />
-                   <h3 className="font-bold text-green-900 dark:text-green-100">Healthy</h3>
-                 </div>
-                 <p className="text-3xl font-bold text-green-700 dark:text-green-300">{healthyCount}</p>
-               </Card>
-               <Card className="bg-gradient-to-br from-yellow-50 to-yellow-100 dark:from-yellow-900/20 dark:to-yellow-900/10 border-yellow-200 dark:border-yellow-900/30">
-                 <div className="flex items-center gap-3 mb-2">
-                   <AlertTriangle className="w-5 h-5 text-yellow-600 dark:text-yellow-400" />
-                   <h3 className="font-bold text-yellow-900 dark:text-yellow-100">Warning</h3>
-                 </div>
-                 <p className="text-3xl font-bold text-yellow-700 dark:text-yellow-300">{warningCount}</p>
-               </Card>
-               <Card className="bg-gradient-to-br from-red-50 to-red-100 dark:from-red-900/20 dark:to-red-900/10 border-red-200 dark:border-red-900/30">
-                 <div className="flex items-center gap-3 mb-2">
-                   <AlertCircle className="w-5 h-5 text-red-600 dark:text-red-400" />
-                   <h3 className="font-bold text-red-900 dark:text-red-100">Critical</h3>
-                 </div>
-                 <p className="text-3xl font-bold text-red-700 dark:text-red-300">{criticalCount}</p>
-               </Card>
+              <Card className="border-emerald-500/25 bg-emerald-500/10">
+                <div className="flex items-center gap-3 mb-2">
+                  <Server className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
+                  <h3 className="font-bold text-op-fg">Healthy</h3>
+                </div>
+                <p className="text-3xl font-bold tabular-nums text-emerald-700 dark:text-emerald-300">
+                  {healthyCount}
+                </p>
+              </Card>
+              <Card className="border-amber-500/25 bg-amber-500/10">
+                <div className="flex items-center gap-3 mb-2">
+                  <AlertTriangle className="w-5 h-5 text-amber-600 dark:text-amber-400" />
+                  <h3 className="font-bold text-op-fg">Warning</h3>
+                </div>
+                <p className="text-3xl font-bold tabular-nums text-amber-700 dark:text-amber-300">
+                  {warningCount}
+                </p>
+              </Card>
+              <Card className="border-rose-500/25 bg-rose-500/10">
+                <div className="flex items-center gap-3 mb-2">
+                  <AlertCircle className="w-5 h-5 text-rose-600 dark:text-rose-400" />
+                  <h3 className="font-bold text-op-fg">Critical</h3>
+                </div>
+                <p className="text-3xl font-bold tabular-nums text-rose-700 dark:text-rose-300">
+                  {criticalCount}
+                </p>
+              </Card>
             </div>
 
             {/* 2 & 3. Live Logs and Events */}
             <Card className="overflow-hidden">
-               <div className="flex justify-between items-center mb-4">
-                 <h3 className="text-lg font-bold text-gray-900 dark:text-white flex items-center gap-2">
-                   <Terminal className="w-5 h-5 text-indigo-500" /> Live Logs & Events
-                 </h3>
-                 <Badge variant="info">Auto-scrolling</Badge>
-               </div>
-               <div className="bg-gray-950 rounded-lg p-4 h-[400px] overflow-y-auto font-mono text-sm space-y-2">
-                 {[...logs, ...events]
-                   .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime())
-                   .map((item, idx) => (
-                     <div key={`log-evt-${idx}`} className="flex items-start gap-3 border-b border-gray-800 pb-2">
-                       <span className="text-gray-500 shrink-0">
-                         {new Date(item.timestamp).toLocaleTimeString()}
-                       </span>
-                       <span className={`shrink-0 font-bold ${
-                         levelOf(item) === 'ERROR' || levelOf(item) === 'CRITICAL' ? 'text-red-400' :
-                         levelOf(item) === 'WARN' || levelOf(item) === 'WARNING' ? 'text-yellow-400' :
-                         'text-green-400'
-                       }`}>
-                         [{levelOf(item) || 'INFO'}]
-                       </span>
-                       <span className="text-gray-300 break-all">
-                         <span className="text-indigo-300 mr-2">
-                           {('logLevel' in item ? item.sourceService : item.provider) || 'system'}:
-                         </span>
-                         {item.message}
-                       </span>
-                     </div>
-                 ))}
-                 {logs.length === 0 && events.length === 0 && (
-                   <div className="text-gray-600 italic">Waiting for incoming logs...</div>
-                 )}
-               </div>
+              <div className="flex justify-between items-center mb-4">
+                <h3 className="text-lg font-bold text-op-fg flex items-center gap-2">
+                  <Terminal className="w-5 h-5 text-op-sage" /> Live Logs &amp; Events
+                </h3>
+                <Badge variant={pollingPaused ? 'neutral' : 'info'}>
+                  {pollingPaused ? 'Paused' : 'Live 5s'}
+                </Badge>
+              </div>
+              <div className="bg-zinc-950 rounded-lg p-4 h-[400px] overflow-y-auto font-mono text-sm space-y-2 border border-op-border">
+                {liveStream.map((item) => {
+                  const level = levelOf(item);
+                  return (
+                    <div key={liveStreamKey(item)} className="flex items-start gap-3 border-b border-zinc-800 pb-2">
+                      <span className="text-zinc-500 shrink-0 tabular-nums">
+                        {new Date(item.timestamp).toLocaleTimeString()}
+                      </span>
+                      <span
+                        className={`shrink-0 font-bold ${
+                          level === 'ERROR' || level === 'CRITICAL'
+                            ? 'text-rose-400'
+                            : level === 'WARN' || level === 'WARNING'
+                              ? 'text-amber-400'
+                              : 'text-emerald-400'
+                        }`}
+                      >
+                        [{level || 'INFO'}]
+                      </span>
+                      <span className="text-zinc-300 break-all">
+                        <span className="text-op-sage mr-2">
+                          {('logLevel' in item ? item.sourceService : item.provider) || 'system'}:
+                        </span>
+                        {item.message}
+                      </span>
+                    </div>
+                  );
+                })}
+                {liveStream.length === 0 && (
+                  <div className="text-zinc-500 italic">Waiting for incoming logs...</div>
+                )}
+              </div>
             </Card>
 
             {/* 6. Recent Deployments */}
             <Card>
-              <h3 className="text-lg font-bold text-gray-900 dark:text-white flex items-center gap-2 mb-4">
-                <Rocket className="w-5 h-5 text-indigo-500" /> Live Deployments
-              </h3>
+              <div className="flex items-center justify-between mb-4">
+                <h3 className="text-lg font-bold text-op-fg flex items-center gap-2">
+                  <Rocket className="w-5 h-5 text-op-sage" /> Live Deployments
+                </h3>
+                <Link
+                  to="/deployments"
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-op-accent hover:underline"
+                >
+                  All releases <ArrowUpRight className="w-3.5 h-3.5" />
+                </Link>
+              </div>
               <div className="space-y-3">
-                {deployments.slice(0, 5).map(d => (
-                  <div key={d.id} className="flex justify-between items-center p-3 border border-gray-100 dark:border-gray-800 rounded-lg bg-gray-50 dark:bg-gray-900/50 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors">
-                    <div className="flex flex-col">
-                      <span className="font-bold text-sm text-gray-900 dark:text-white">{d.projectName} - v{d.version}</span>
-                      <span className="text-xs text-gray-500">{new Date(d.deployedAt).toLocaleDateString()} • {d.environment}</span>
+                {deployments.slice(0, 5).map((d) => (
+                  <Link
+                    key={d.id}
+                    to={`/deployments/${d.id}`}
+                    className="flex justify-between items-center p-3 border border-op-border rounded-lg bg-op-raised/60 hover:bg-op-raised transition-colors"
+                  >
+                    <div className="flex flex-col min-w-0">
+                      <span className="font-semibold text-sm text-op-fg truncate">
+                        {d.projectName} - v{d.version}
+                      </span>
+                      <span className="text-xs text-op-muted">
+                        {new Date(d.deployedAt).toLocaleDateString()} • {d.environment}
+                      </span>
                     </div>
-                    <Badge variant={deploymentStatusVariant(d.status)}>
-                      {d.status}
-                    </Badge>
-                  </div>
+                    <Badge variant={deploymentStatusVariant(d.status)}>{d.status}</Badge>
+                  </Link>
                 ))}
                 {deployments.length === 0 && (
-                  <p className="text-sm text-gray-500">No recent deployments.</p>
+                  <p className="text-sm text-op-muted">No recent deployments.</p>
                 )}
               </div>
             </Card>
@@ -198,71 +306,122 @@ export const LiveOperations: React.FC = () => {
 
           {/* Sidebar Column */}
           <div className="lg:col-span-4 space-y-6">
-            
             {/* 4. Active Alerts */}
             <Card>
-              <h3 className="text-lg font-bold text-gray-900 dark:text-white flex items-center gap-2 mb-4">
-                <AlertTriangle className="w-5 h-5 text-yellow-500" /> Active Alerts
+              <h3 className="text-lg font-bold text-op-fg flex items-center gap-2 mb-4">
+                <AlertTriangle className="w-5 h-5 text-amber-500" /> Active Alerts
                 {activeAlerts.length > 0 && <Badge variant="warning">{activeAlerts.length}</Badge>}
               </h3>
               <div className="space-y-3 max-h-[250px] overflow-y-auto">
-                {activeAlerts.map(a => (
-                  <div key={a.id} className="p-3 bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-200 dark:border-yellow-900/30 rounded-lg">
-                    <p className="font-bold text-sm text-yellow-800 dark:text-yellow-200">{a.eventType}</p>
-                    <p className="text-xs text-yellow-600 dark:text-yellow-400 mt-1">{a.resource ?? 'No resource'} • {a.severity}</p>
+                {activeAlerts.map((a) => (
+                  <div
+                    key={a.id}
+                    className="p-3 bg-amber-500/10 border border-amber-500/25 rounded-lg"
+                  >
+                    <p className="font-semibold text-sm text-op-fg">{a.eventType}</p>
+                    <p className="text-xs text-op-muted mt-1">
+                      {[a.service || a.resource || 'No resource', a.environment, a.severity]
+                        .filter(Boolean)
+                        .join(' • ')}
+                    </p>
                   </div>
                 ))}
                 {activeAlerts.length === 0 && (
-                  <p className="text-sm text-gray-500">No active alerts.</p>
+                  <p className="text-sm text-op-muted">No active alerts.</p>
                 )}
               </div>
             </Card>
 
             {/* 5. Active Incidents */}
             <Card>
-              <h3 className="text-lg font-bold text-gray-900 dark:text-white flex items-center gap-2 mb-4">
-                <AlertCircle className="w-5 h-5 text-red-500" /> Active Incidents
-                {activeIncidents.length > 0 && <Badge variant="error">{activeIncidents.length}</Badge>}
-              </h3>
+              <div className="flex items-center justify-between mb-4">
+                <h3 className="text-lg font-bold text-op-fg flex items-center gap-2">
+                  <AlertCircle className="w-5 h-5 text-rose-500" /> Active Incidents
+                  {activeIncidents.length > 0 && (
+                    <Badge variant="error">{activeIncidents.length}</Badge>
+                  )}
+                </h3>
+                <Link
+                  to="/incidents"
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-op-accent hover:underline"
+                >
+                  Triage <ArrowUpRight className="w-3.5 h-3.5" />
+                </Link>
+              </div>
               <div className="space-y-3 max-h-[250px] overflow-y-auto">
-                {activeIncidents.map(i => (
-                  <div key={i.id} className="p-3 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-900/30 rounded-lg">
-                    <p className="font-bold text-sm text-red-800 dark:text-red-200">{i.title}</p>
-                    <p className="text-xs text-red-600 dark:text-red-400 mt-1">Severity: {i.severity} • Started: {new Date(i.startedAt ?? i.createdAt).toLocaleTimeString()}</p>
-                  </div>
+                {activeIncidents.map((i) => (
+                  <Link
+                    key={i.id}
+                    to={`/incidents?incident=${i.id}`}
+                    className="block p-3 bg-rose-500/10 border border-rose-500/25 rounded-lg hover:border-rose-500/50 transition-colors"
+                  >
+                    <p className="font-semibold text-sm text-op-fg">{i.title}</p>
+                    <p className="text-xs text-op-muted mt-1">
+                      {[
+                        `Severity: ${i.severity}`,
+                        i.environment,
+                        i.blastRadius
+                          ? `${i.blastRadius}${i.blastRadiusScore != null ? ` (${i.blastRadiusScore})` : ''}`
+                          : null,
+                        `Started: ${new Date(i.startedAt ?? i.createdAt).toLocaleTimeString()}`,
+                      ]
+                        .filter(Boolean)
+                        .join(' • ')}
+                    </p>
+                  </Link>
                 ))}
                 {activeIncidents.length === 0 && (
-                  <p className="text-sm text-gray-500">No active incidents.</p>
+                  <p className="text-sm text-op-muted">No active incidents.</p>
                 )}
               </div>
             </Card>
 
             {/* 7. Notification Activity */}
             <Card>
-              <h3 className="text-lg font-bold text-gray-900 dark:text-white flex items-center gap-2 mb-4">
-                <Bell className="w-5 h-5 text-indigo-500" /> Notifications
-              </h3>
+              <div className="flex items-center justify-between mb-4">
+                <h3 className="text-lg font-bold text-op-fg flex items-center gap-2">
+                  <Bell className="w-5 h-5 text-op-sage" /> Notifications
+                </h3>
+                <Link
+                  to="/notifications"
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-op-accent hover:underline"
+                >
+                  Inbox <ArrowUpRight className="w-3.5 h-3.5" />
+                </Link>
+              </div>
               <div className="space-y-4 max-h-[300px] overflow-y-auto">
-                {notifications.slice(0, 10).map(n => (
-                  <div key={n.notificationId} className="flex gap-3 items-start border-b border-gray-100 dark:border-gray-800 pb-3 last:border-0">
+                {notifications.slice(0, 10).map((n) => (
+                  <div
+                    key={n.notificationId}
+                    className="flex gap-3 items-start border-b border-op-border pb-3 last:border-0"
+                  >
                     <div className="mt-1">
-                      {n.read ? <Activity className="w-4 h-4 text-gray-400" /> : <div className="w-2 h-2 mt-1 rounded-full bg-indigo-500"></div>}
+                      {n.read ? (
+                        <Activity className="w-4 h-4 text-op-muted" />
+                      ) : (
+                        <div className="w-2 h-2 mt-1 rounded-full bg-op-sage" />
+                      )}
                     </div>
-                    <div>
-                      <p className={`text-sm ${!n.read ? 'font-bold text-gray-900 dark:text-white' : 'text-gray-700 dark:text-gray-300'}`}>
+                    <div className="min-w-0">
+                      <p
+                        className={`text-sm ${
+                          !n.read ? 'font-semibold text-op-fg' : 'text-op-muted'
+                        }`}
+                      >
                         {n.type}
                       </p>
-                      <p className="text-xs text-gray-500 mt-1">{n.message}</p>
-                      <p className="text-[10px] text-gray-400 mt-1">{new Date(n.createdAt).toLocaleTimeString()}</p>
+                      <p className="text-xs text-op-muted mt-1 break-words">{n.message}</p>
+                      <p className="text-[10px] text-op-subtle mt-1">
+                        {new Date(n.createdAt).toLocaleTimeString()}
+                      </p>
                     </div>
                   </div>
                 ))}
                 {notifications.length === 0 && (
-                  <p className="text-sm text-gray-500">No notifications.</p>
+                  <p className="text-sm text-op-muted">No notifications.</p>
                 )}
               </div>
             </Card>
-
           </div>
         </div>
       </div>

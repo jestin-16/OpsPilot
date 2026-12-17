@@ -181,6 +181,37 @@ class IngestAndHubTest {
     }
 
     @Test
+    void ingestUsesBatchClassificationWhenMultipleSevereLogsArrive() {
+        LogRepository logs = mock(LogRepository.class);
+        ProjectRepository projects = mock(ProjectRepository.class);
+        LogHub hub = new LogHub();
+        com.opspilot.service.AiAssistantService ai = mock(com.opspilot.service.AiAssistantService.class);
+
+        Project ref = new Project();
+        ref.setId(5L);
+        when(projects.getReferenceById(5L)).thenReturn(ref);
+        when(logs.saveAll(anyList())).thenAnswer(i -> i.getArgument(0));
+        when(ai.classifyBatch(List.of("oom boom", "deadlock boom"))).thenReturn(Map.of(
+                "results", List.of(
+                        Map.of("category", "KUBERNETES_OOM_KILLED", "severity", "HIGH", "confidence", 0.97),
+                        Map.of("category", "POSTGRESQL_DEADLOCK", "severity", "HIGH", "confidence", 0.95)
+                )
+        ));
+
+        List<LogEntry> in = new ArrayList<>(List.of(
+                LogEntry.of(ProviderType.APP_LOGS, "ERROR", "oom boom", Instant.now(), new java.util.HashMap<>()),
+                LogEntry.of(ProviderType.APP_LOGS, "CRITICAL", "deadlock boom", Instant.now(), new java.util.HashMap<>())
+        ));
+
+        new LogIngestService(logs, projects, hub, ai).ingest(5L, 9L, "k8s-demo", in);
+
+        verify(ai, times(1)).classifyBatch(List.of("oom boom", "deadlock boom"));
+        verify(ai, never()).classify(anyString());
+        assertEquals("KUBERNETES_OOM_KILLED", in.get(0).getMetadata().get("ai_category"));
+        assertEquals("POSTGRESQL_DEADLOCK", in.get(1).getMetadata().get("ai_category"));
+    }
+
+    @Test
     void ingestOfNothingDoesNotTouchTheDatabase() {
         LogRepository logs = mock(LogRepository.class);
         new LogIngestService(logs, mock(ProjectRepository.class), new LogHub()).ingest(1L, 1L, "x", List.of());

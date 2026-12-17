@@ -29,11 +29,23 @@ export function DeploymentRisk({ project, environment, service = '', timeline }:
     onClick={() => {setResult(undefined); setAttempt(a => a+1)}}>Retry</button></p>
 
   const calibration = result.calibration ?? []
+  const factors = result.factors ?? []
+  const calibrationSummary = result.calibrationSummary
   const totalObserved = calibration.reduce((sum, item) => sum + item.completed, 0)
 
   return <div className="space-y-2 text-sm">
     <p className="font-semibold">{result.level} {result.level !== 'Incomplete' && '· ' + result.score + '/100'} · {environment || 'All environments'}{trimmedService ? ' · ' + trimmedService : ''}</p>
     <p>{result.strategy}</p>
+    {factors.length > 0 && (
+      <div className="flex flex-wrap gap-1.5 text-xs">
+        {factors.map(f => (
+          <span key={f.factor} title={f.detail}
+            className="rounded-md border border-op-border/70 bg-op-raised px-2 py-0.5 text-op-fg">
+            {f.factor}{f.points > 0 ? ` (+${f.points})` : ''}
+          </span>
+        ))}
+      </div>
+    )}
     <p>{result.failed} of {result.completed} completed releases failed{trimmedService ? ` (${trimmedService})` : ''} · {result.unhealthy} of {result.resources} resources need review · {result.alerts} open project alerts ({result.severe} high or critical)</p>
     <div className="flex flex-wrap gap-3 text-xs text-op-muted">
       {(['cpu','memory','egress'] as const).map(key => {
@@ -56,6 +68,11 @@ export function DeploymentRisk({ project, environment, service = '', timeline }:
             {totalObserved} linked {totalObserved === 1 ? 'check' : 'checks'}
             {totalObserved < 20 ? ' · Low sample size; score is a heuristic, not a failure probability.' : ' · Heuristic score is not a failure probability.'}
           </p>
+          {calibrationSummary && calibrationSummary.observedFailureRatePct != null && (
+            <p className="text-[11px] text-op-muted">
+              Observed rate: {calibrationSummary.observedFailureRatePct.toFixed(1)}% · Tier smoothed: {calibrationSummary.calibratedFailureRatePct?.toFixed(1) ?? '0.0'}% · {calibrationSummary.guidance}
+            </p>
+          )}
         </>
       )}
     </div>

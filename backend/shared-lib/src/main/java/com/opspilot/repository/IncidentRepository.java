@@ -24,4 +24,6 @@ public interface IncidentRepository extends JpaRepository<Incident, Long> {
 
     // Scoped list for non-privileged users (ProjectScope.visibleProjectIds).
     List<Incident> findByProject_IdInOrderByCreatedAtDesc(java.util.Collection<Long> projectIds);
+
+    List<Incident> findByProject_IdAndStatusInOrderByStartedAtDesc(Long projectId, List<String> statuses);
 }

@@ -89,6 +89,23 @@ class AiAssistantControllerTest {
                 .andExpect(jsonPath("$.category").value("OOM_HEAP"))
                 .andExpect(jsonPath("$.severity").value("HIGH"))
                 .andExpect(jsonPath("$.confidence").value(0.99));
+
+        when(aiService.classifyBatch(List.of("err1", "err2"))).thenReturn(Map.of(
+                "engineMode", "ONNX-INT8",
+                "inferenceTimeMs", 1,
+                "results", List.of(
+                        Map.of("category", "KUBERNETES_OOM_KILLED", "severity", "HIGH", "confidence", 0.98),
+                        Map.of("category", "POSTGRESQL_DEADLOCK", "severity", "HIGH", "confidence", 0.96)
+                )
+        ));
+
+        mvc.perform(post("/api/v1/ai/classify/batch")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"logMessages\":[\"err1\",\"err2\"]}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.engineMode").value("ONNX-INT8"))
+                .andExpect(jsonPath("$.results[0].category").value("KUBERNETES_OOM_KILLED"))
+                .andExpect(jsonPath("$.results[1].category").value("POSTGRESQL_DEADLOCK"));
     }
 
     @Test
@@ -105,6 +122,23 @@ class AiAssistantControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.accuracy").value("99.57%"))
                 .andExpect(jsonPath("$.classes").value(15));
+
+        when(aiService.getModelMetrics()).thenReturn(Map.of("ready", true, "test_accuracy", 99.88, "macro_f1", 99.72));
+        mvc.perform(get("/api/v1/ai/metrics"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.test_accuracy").value(99.88))
+                .andExpect(jsonPath("$.macro_f1").value(99.72));
+
+        when(aiService.checkDrift(eq(1L), eq(List.of("sample err")), any())).thenReturn(Map.of(
+                "drift_status", "STABLE",
+                "oov_rate_pct", 0.0,
+                "sample_count", 1
+        ));
+        mvc.perform(post("/api/v1/ai/drift-check")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"projectId\":1,\"samples\":[\"sample err\"]}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.drift_status").value("STABLE"));
     }
 
     @Test

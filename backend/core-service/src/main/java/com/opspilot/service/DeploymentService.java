@@ -8,6 +8,7 @@ import com.opspilot.exception.ResourceNotFoundException;
 import com.opspilot.repository.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -47,6 +48,15 @@ public class DeploymentService {
 
     @Autowired(required = false)
     private DeploymentRiskService deploymentRiskService;
+
+    @Autowired(required = false)
+    private JdbcTemplate db;
+
+    public record LinkedRiskCheck(Long id, int score, String level, String strategy, LocalDateTime checkedAt) {}
+    public record AttributedSloBreach(Long id, Long sloId, String sloName, String breachType, double observedValue,
+                                      double targetValue, double burnRate, String attributionSummary, LocalDateTime detectedAt) {}
+    public record LinkedIncident(Long id, String title, String severity, String status, String environment, String blastRadius) {}
+    public record DeploymentInsights(LinkedRiskCheck riskCheck, List<AttributedSloBreach> sloBreaches, List<LinkedIncident> incidents) {}
 
     /** Records a deployment of the project, attributed to the caller (who must be able to see the project). */
     @Transactional
@@ -132,6 +142,47 @@ public class DeploymentService {
                 PageRequest.of(0, MAX_DEPLOYMENT_LOGS)));
         Collections.reverse(logs);
         return logs;
+    }
+
+    public DeploymentInsights getDeploymentInsights(Long id, User currentUser) {
+        Deployment d = findVisibleDeployment(id, currentUser);
+        if (db == null) {
+            return new DeploymentInsights(null, List.of(), List.of());
+        }
+        Long projectId = d.getProject().getId();
+        List<LinkedRiskCheck> checks = db.query("""
+                SELECT id, score, level, strategy, checked_at
+                FROM deployment_risk_checks
+                WHERE deployment_id = ? AND project_id = ?
+                ORDER BY id DESC LIMIT 1
+                """, (rs, n) -> new LinkedRiskCheck(
+                rs.getLong(1), rs.getInt(2), rs.getString(3), rs.getString(4),
+                rs.getTimestamp(5) != null ? rs.getTimestamp(5).toLocalDateTime() : null
+        ), id, projectId);
+
+        List<AttributedSloBreach> breaches = db.query("""
+                SELECT b.id, b.slo_id, o.name, b.breach_type, b.observed_value, b.target_value, b.burn_rate, b.attribution_summary, b.detected_at
+                FROM slo_breach_attributions b
+                JOIN slo_objectives o ON o.id = b.slo_id
+                WHERE b.attributed_deployment_id = ? AND b.project_id = ?
+                ORDER BY b.id DESC LIMIT 10
+                """, (rs, n) -> new AttributedSloBreach(
+                rs.getLong(1), rs.getLong(2), rs.getString(3), rs.getString(4),
+                rs.getDouble(5), rs.getDouble(6), rs.getDouble(7), rs.getString(8),
+                rs.getTimestamp(9) != null ? rs.getTimestamp(9).toLocalDateTime() : null
+        ), id, projectId);
+
+        List<LinkedIncident> linkedIncidents = db.query("""
+                SELECT id, title, severity, status, environment, blast_radius
+                FROM incidents
+                WHERE deployment_id = ? AND project_id = ?
+                ORDER BY id DESC LIMIT 10
+                """, (rs, n) -> new LinkedIncident(
+                rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4),
+                rs.getString(5), rs.getString(6)
+        ), id, projectId);
+
+        return new DeploymentInsights(checks.isEmpty() ? null : checks.get(0), breaches, linkedIncidents);
     }
 
     private DeploymentResponse mapToResponse(Deployment deployment) {

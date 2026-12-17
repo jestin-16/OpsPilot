@@ -43,15 +43,27 @@ export function timeline(data: Snapshot): Evidence[] {
 }
 
 const priority = (a: Alert) => ['CRITICAL','HIGH','ERROR','WARNING','MEDIUM','LOW'].indexOf(a.severity.toUpperCase())
-export function clusters(alerts: Alert[]) {
+export interface ClusterOptions {
+  windowMinutes?: number
+  criticalServices?: string[]
+}
+
+export function clusters(alerts: Alert[], options?: ClusterOptions) {
+  const windowMs = Math.max(1, options?.windowMinutes ?? 15) * 60000
+  const critical = new Set((options?.criticalServices ?? []).map(s => s.trim().toLowerCase()).filter(Boolean))
   const groups: Alert[][] = []
   const latest = new Map<string, Alert[]>()
   for (const a of alerts.filter(a => !/^(resolved|closed)$/i.test(a.status))
     .sort((a,b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))) {
-    const key = JSON.stringify([a.projectId, a.resource, a.eventType])
+    const env = a.environment?.trim().toLowerCase() || ''
+    const target = (a.service || a.resource)?.trim().toLowerCase() || ''
+    // When environment is present alongside projectId + target, allow cross-tool correlation across event types.
+    const key = a.environment && target
+      ? JSON.stringify([a.projectId, env, target])
+      : JSON.stringify([a.projectId, env, a.resource, a.eventType])
     const group = latest.get(key)
-    if (a.projectId && a.resource && a.eventType && group &&
-        Date.parse(group[0].createdAt) - Date.parse(a.createdAt) <= 900000) group.push(a)
+    if (a.projectId && (a.resource || a.service) && a.eventType && group &&
+        Date.parse(group[0].createdAt) - Date.parse(a.createdAt) <= windowMs) group.push(a)
     else {
       const next = [a]
       latest.set(key, next)
@@ -59,7 +71,10 @@ export function clusters(alerts: Alert[]) {
     }
   }
   const rank = (group: Alert[]) => Math.min(...group.map(a => priority(a) < 0 ? 6 : priority(a)))
-  return groups.sort((a,b) => rank(a) - rank(b) || b.length - a.length)
+  const hasCritical = (group: Alert[]) => group.some(a =>
+    critical.has((a.service || '').toLowerCase()) || critical.has((a.resource || '').toLowerCase()))
+  return groups.sort((a,b) =>
+    Number(hasCritical(b)) - Number(hasCritical(a)) || rank(a) - rank(b) || b.length - a.length)
 }
 
 export function trend(values: number[]) {

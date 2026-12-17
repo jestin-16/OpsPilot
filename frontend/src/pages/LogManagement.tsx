@@ -4,10 +4,11 @@ import { SidebarLayout } from '../components/SidebarLayout';
 import { api, type LogEntry, type Project } from '../services/api';
 import {
   Search, RefreshCw, AlertCircle,
-  Pause, Play, ChevronRight, X, Box, Rocket, Terminal, Activity
+  Pause, Play, ChevronRight, X, Box, Rocket, Terminal, Activity, Sparkles
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { errorMessage } from '../services/projectApi';
+import { openAiCopilot } from '../lib/copilotEvents';
 
 export const LogManagement: React.FC = () => {
   const navigate = useNavigate();
@@ -31,6 +32,10 @@ export const LogManagement: React.FC = () => {
   const [streamLogs, setStreamLogs] = useState<LogEntry[]>([]);
   const refreshSeconds = 5;
   const [selectedLog, setSelectedLog] = useState<LogEntry | null>(null);
+  const [classifications, setClassifications] = useState<
+    Record<number, { category: string; severity: string; confidence: number }>
+  >({});
+  const [classifying, setClassifying] = useState(false);
 
   // Pagination
   const [currentPage, setCurrentPage] = useState(1);
@@ -65,7 +70,11 @@ export const LogManagement: React.FC = () => {
 
   useEffect(() => {
     if (!watching) return;
-    const timer = window.setInterval(fetchData, refreshSeconds * 1000);
+    const timer = window.setInterval(() => {
+      if (typeof document === 'undefined' || !document.hidden) {
+        void fetchData();
+      }
+    }, refreshSeconds * 1000);
     return () => window.clearInterval(timer);
   }, [watching, fetchData]);
 
@@ -155,6 +164,30 @@ export const LogManagement: React.FC = () => {
 
   const totalPages = Math.ceil(filteredLogs.length / itemsPerPage);
 
+  const handleClassifyVisibleErrors = useCallback(async () => {
+    const targets = paginatedLogs
+      .filter((log) => ['ERROR', 'FATAL', 'CRITICAL', 'WARN', 'WARNING'].includes((log.logLevel || '').toUpperCase()))
+      .slice(0, 50);
+    const pool = targets.length > 0 ? targets : paginatedLogs.slice(0, 25);
+    if (pool.length === 0 || classifying) return;
+    setClassifying(true);
+    try {
+      const response = await api.classifyLogsBatch(pool.map((log) => log.message || ''));
+      const next: Record<number, { category: string; severity: string; confidence: number }> = {};
+      response.results?.forEach((item, index) => {
+        const logItem = pool[index];
+        if (logItem && item && item.category && item.category !== 'NORMAL_TELEMETRY') {
+          next[logItem.logId] = item;
+        }
+      });
+      setClassifications((prev) => ({ ...prev, ...next }));
+    } catch (err) {
+      setError(errorMessage(err, 'Failed to classify logs with AI engine'));
+    } finally {
+      setClassifying(false);
+    }
+  }, [paginatedLogs, classifying]);
+
   const getLevelBadge = (level: string) => {
     const l = level.toUpperCase();
     switch (l) {
@@ -214,6 +247,15 @@ export const LogManagement: React.FC = () => {
                   className="px-4 py-2 bg-op-raised hover:bg-op-border text-op-fg text-sm font-bold rounded-lg transition-colors flex items-center gap-2"
                 >
                   <X className="w-4 h-4" /> Clear
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleClassifyVisibleErrors()}
+                  disabled={classifying || paginatedLogs.length === 0}
+                  className="px-4 py-2 bg-op-sage-soft hover:bg-op-sage/20 border border-op-sage/30 text-op-sage text-sm font-bold rounded-lg transition-colors flex items-center gap-2 disabled:opacity-50"
+                >
+                  <Sparkles className={`w-4 h-4 ${classifying ? 'animate-pulse' : ''}`} />
+                  {classifying ? 'Classifying...' : 'Classify Errors'}
                 </button>
                 <button
                   onClick={fetchData}
@@ -328,7 +370,19 @@ export const LogManagement: React.FC = () => {
                       <td className="py-2 px-4">{getLevelBadge(log.logLevel)}</td>
                       <td className="py-2 px-4 text-op-muted truncate max-w-[160px]">{log.sourceService}</td>
                       <td className="py-2 px-4 text-op-muted truncate max-w-[120px]">{log.project?.projectName || '-'}</td>
-                      <td className="py-2 px-4 truncate max-w-xl text-op-fg">{log.message}</td>
+                      <td className="py-2 px-4 truncate max-w-xl text-op-fg">
+                        <div className="flex items-center gap-2 min-w-0">
+                          {classifications[log.logId] && (
+                            <span
+                              className="shrink-0 rounded-full border border-op-sage/35 bg-op-sage-soft px-2 py-0.5 text-[10px] font-semibold text-op-sage"
+                              title={`Confidence ${Math.round(classifications[log.logId].confidence * 100)}%`}
+                            >
+                              {classifications[log.logId].category}
+                            </span>
+                          )}
+                          <span className="truncate">{log.message}</span>
+                        </div>
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -415,7 +469,7 @@ export const LogManagement: React.FC = () => {
                     <label className="text-xs font-bold text-op-muted uppercase tracking-wider block">Context</label>
 
                     {selectedLog.project && (
-                      <Link to={`/projects`} className="flex items-center gap-3 p-3 bg-op-raised border border-op-border rounded-lg hover:border-op-accent transition-colors group">
+                      <Link to={`/projects/${selectedLog.project.id}`} className="flex items-center gap-3 p-3 bg-op-raised border border-op-border rounded-lg hover:border-op-accent transition-colors group">
                         <Box className="w-4 h-4 text-op-muted group-hover:text-op-accent" />
                         <div>
                           <div className="text-sm font-bold text-op-fg">{selectedLog.project.projectName}</div>
@@ -424,6 +478,19 @@ export const LogManagement: React.FC = () => {
                         <ChevronRight className="w-4 h-4 text-op-muted ml-auto" />
                       </Link>
                     )}
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        openAiCopilot(
+                          `Analyze log [${selectedLog.logLevel}] from ${selectedLog.sourceService || 'service'}: "${selectedLog.message}"`
+                        )
+                      }
+                      className="w-full flex items-center justify-center gap-2 p-3 rounded-lg border border-op-sage/30 bg-op-sage-soft text-xs font-semibold text-op-sage hover:bg-op-sage/20 transition-colors cursor-pointer"
+                    >
+                      <Sparkles className="w-4 h-4" />
+                      <span>Diagnose with Sovereign AI</span>
+                    </button>
 
                     {selectedLog.deployment && (
                       <Link to={`/deployments/${selectedLog.deployment.id}`} className="flex items-center gap-3 p-3 bg-op-raised border border-op-border rounded-lg hover:border-op-accent transition-colors group">

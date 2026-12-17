@@ -175,4 +175,41 @@ class DeploymentServiceTest {
         assertEquals("checkout-api", linked.getValue().getService());
         assertEquals(Deployment.SOURCE_MANUAL, linked.getValue().getSource());
     }
+
+    @Test
+    void returnsDeploymentInsightsScopedToVisibleProject() {
+        var database = new org.springframework.jdbc.datasource.embedded.EmbeddedDatabaseBuilder()
+                .generateUniqueName(true)
+                .setType(org.springframework.jdbc.datasource.embedded.EmbeddedDatabaseType.H2)
+                .build();
+        try {
+            var db = new org.springframework.jdbc.core.JdbcTemplate(database);
+            db.execute("create table deployment_risk_checks(id bigint, deployment_id bigint, project_id bigint, score int, level varchar, strategy varchar, checked_at timestamp)");
+            db.execute("create table slo_objectives(id bigint, name varchar)");
+            db.execute("create table slo_breach_attributions(id bigint, slo_id bigint, project_id bigint, breach_type varchar, observed_value double, target_value double, burn_rate double, attributed_deployment_id bigint, attribution_summary varchar, detected_at timestamp)");
+            db.execute("create table incidents(id bigint, project_id bigint, deployment_id bigint, title varchar, severity varchar, status varchar, environment varchar, blast_radius varchar)");
+
+            db.execute("insert into deployment_risk_checks values(3, 88, 10, 65, 'High', 'Delay rollout', current_timestamp)");
+            db.execute("insert into slo_objectives values(9, 'Payments SLO')");
+            db.execute("insert into slo_breach_attributions values(1, 9, 10, 'AVAILABILITY', 98.1, 99.9, 18.0, 88, 'Attributed to Deployment #88', current_timestamp)");
+            db.execute("insert into incidents values(50, 10, 88, 'Error spike after v3.2', 'CRITICAL', 'OPEN', 'Production', 'PROJECT_WIDE')");
+
+            Deployment d = new Deployment(project, owner, "v3.2", "Production", Deployment.FAILED);
+            d.setId(88L);
+            when(deploymentRepository.findById(88L)).thenReturn(Optional.of(d));
+            ReflectionTestUtils.setField(deploymentService, "db", db);
+
+            var insights = deploymentService.getDeploymentInsights(88L, owner);
+            assertNotNull(insights.riskCheck());
+            assertEquals("High", insights.riskCheck().level());
+            assertEquals(1, insights.sloBreaches().size());
+            assertEquals("Payments SLO", insights.sloBreaches().get(0).sloName());
+            assertEquals(1, insights.incidents().size());
+            assertEquals(50L, insights.incidents().get(0).id());
+
+            assertThrows(ForbiddenException.class, () -> deploymentService.getDeploymentInsights(88L, stranger));
+        } finally {
+            database.shutdown();
+        }
+    }
 }

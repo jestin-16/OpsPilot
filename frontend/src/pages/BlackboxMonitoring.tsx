@@ -1,7 +1,8 @@
 import { budget } from '../lib/operations';
 import React, { useEffect, useState, useRef, useCallback } from 'react';
 import { SidebarLayout } from '../components/SidebarLayout';
-import { api } from '../services/api';
+import { api, type SloObjectiveStatus } from '../services/api';
+import { useProject } from '../context/ProjectContext';
 import {
   Activity, Globe, Shield, Terminal,
   XCircle, RefreshCw, ChevronDown,
@@ -135,12 +136,15 @@ const StatusPill: React.FC<{ status: number; label: string; probing: boolean }> 
 // ─── Main Dashboard ───────────────────────────────────────────────────────────
 
 export const BlackboxMonitoring: React.FC = () => {
+  const { currentProjectId } = useProject();
   const [url, setUrl]                     = useState('https://amazon.in');
   const [probing, setProbing]             = useState(false);
   const [refreshMs, setRefreshMs]         = useState(5000);
   const [showRefreshMenu, setShowRefreshMenu] = useState(false);
   const [target, setTarget] = useState('99.9');
   const [limit, setLimit] = useState('500');
+  const [savedSlo, setSavedSlo] = useState<SloObjectiveStatus | null>(null);
+  const [sloSaveStatus, setSloSaveStatus] = useState('');
   const [history, setHistory]             = useState<TimePoint[]>([]);
   const [current, setCurrent]             = useState<ProbeResult | null>(null);
   const [logs, setLogs]                   = useState<LogEntry[]>([]);
@@ -272,7 +276,7 @@ export const BlackboxMonitoring: React.FC = () => {
 
   // Fix: Scroll behavior block: nearest prevents the whole page from jumping
   useEffect(() => {
-    logEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    logEndRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
   }, [logs]);
 
   // Computed metrics
@@ -282,6 +286,57 @@ export const BlackboxMonitoring: React.FC = () => {
   const prev       = history[history.length - 2];
   const latTrend   = last && prev ? (last.latency > prev.latency ? 'up' : 'down') : null;
   const elapsed    = `${Math.floor(elapsedSec / 60)}m ${elapsedSec % 60}s`;
+
+  useEffect(() => {
+    if (!currentProjectId) { setSavedSlo(null); return; }
+    let active = true;
+    api.getSlos(currentProjectId).then(list => {
+      if (!active) return;
+      const match = list.find(s => s.probeUrl === url) ?? list.find(s => Boolean(s.probeUrl));
+      if (match) {
+        setSavedSlo(match);
+        setTarget(String(match.availabilityTarget));
+        setLimit(String(match.latencyTargetMs));
+      } else {
+        setSavedSlo(null);
+      }
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [currentProjectId, url]);
+
+  const saveProbeSlo = async () => {
+    if (!currentProjectId) return;
+    setSloSaveStatus('Saving…');
+    try {
+      let hostLabel = 'probe';
+      try { hostLabel = new URL(url).hostname.replace(/[^a-zA-Z0-9._-]/g, '-'); } catch {}
+      const created = await api.createSlo(currentProjectId, {
+        name: `Blackbox ${hostLabel}`,
+        service: hostLabel,
+        environment: 'Production',
+        probeUrl: url,
+        availabilityTarget: Number(target),
+        latencyTargetMs: Number(limit),
+      });
+      setSavedSlo(created);
+      setSloSaveStatus('Saved');
+    } catch {
+      setSloSaveStatus('Could not save objective');
+    }
+  };
+
+  const evaluateSavedSlo = async () => {
+    if (!currentProjectId || !savedSlo || !history.length) return;
+    setSloSaveStatus('Evaluating…');
+    try {
+      const updated = await api.evaluateProbeSlo(currentProjectId, savedSlo.id,
+        history.map(h => ({ success: h.success, latencyMs: h.latency })));
+      setSavedSlo(updated);
+      setSloSaveStatus(updated.breaching ? 'Breach attributed' : 'Within budget');
+    } catch {
+      setSloSaveStatus('Could not evaluate probe SLO');
+    }
+  };
 
 
   return (
@@ -368,9 +423,25 @@ export const BlackboxMonitoring: React.FC = () => {
             <h2 className="font-semibold">Probe SLO · last {history.length} samples</h2>
             <label>Success target (%) <input type="number" min="0.01" max="99.99" step="0.01" className="w-24 rounded border border-op-border bg-op-surface p-1" value={target} onChange={e => setTarget(e.target.value)} /></label>
             <label>Latency limit (ms) <input type="number" min="1" className="w-24 rounded border border-op-border bg-op-surface p-1" value={limit} onChange={e => setLimit(e.target.value)} /></label>
+            {currentProjectId && (
+              <>
+                <button type="button" onClick={() => void saveProbeSlo()} className="rounded bg-op-accent px-3 py-1 text-xs font-semibold text-op-accent-fg">
+                  Save probe SLO
+                </button>
+                {savedSlo && history.length > 0 && (
+                  <button type="button" onClick={() => void evaluateSavedSlo()} className="rounded border border-op-border px-3 py-1 text-xs font-semibold">
+                    Evaluate &amp; attribute
+                  </button>
+                )}
+              </>
+            )}
             {objective ? <span className={objective.burn > 1 ? 'text-red-500' : 'text-op-sage'}>
               {objective.met.toFixed(2)}% successful within limit · {objective.missed} missed · {objective.burn.toFixed(2)}× budget burn
             </span> : history.length ? 'Enter a target between 0 and 100 and a positive latency limit.' : 'Start a probe to measure this session.'}
+            {sloSaveStatus && <span className="text-xs text-slate-500">{sloSaveStatus}</span>}
+            {savedSlo?.recentBreaches?.[0] && (
+              <span className="text-xs text-rose-600">{savedSlo.recentBreaches[0].attributionSummary}</span>
+            )}
           </section>
 
           {/* Row 1 — Core Stats */}

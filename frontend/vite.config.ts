@@ -1,4 +1,5 @@
 import { defineConfig } from 'vitest/config';
+import { brand, seo } from './src/lib/landingDemo.ts';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 
@@ -9,7 +10,18 @@ const gatewayTarget = process.env.VITE_API_PROXY_TARGET;
 
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [
+    react(),
+    tailwindcss(),
+    {
+      name: 'landing-metadata',
+      transformIndexHtml(html) {
+        const fields: Record<string, string> = { ...seo, brand };
+        return html.replace(/{{(\w+)}}/g, (_, key) => fields[key]
+          .replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;').replaceAll('>', '&gt;'));
+      },
+    },
+  ],
   server: {
     port: 5173,
     proxy: gatewayTarget

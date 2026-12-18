@@ -1,5 +1,7 @@
 # OpsPilot landing artwork
 
+`opspilot-network.webp` is an original AI-generated illustration for the landing page hero.
+
 `opspilot-core.webp` and `opspilot-fabric.webp` are original AI-generated illustrations created for OpsPilot.
 
 ## Stock photography

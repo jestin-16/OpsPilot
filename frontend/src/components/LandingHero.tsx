@@ -1,39 +1,76 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Activity, ArrowRight, ArrowUpRight, GitBranch, Layers } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, Box, Check, ChevronRight, GitBranch, RotateCcw, Server, Terminal } from 'lucide-react';
+import { hero, SAMPLE_RELEASE } from '../lib/landingDemo';
+import { OpsPilotMark } from './OpsPilotLogo';
+import { LandingEmblem } from './LandingEmblem';
 import '../styles/hero.css';
+
+const stages = [
+  { label: hero.connect, icon: GitBranch, detail: SAMPLE_RELEASE.commit, href: '#architecture' },
+  { label: hero.deploy, icon: Box, detail: SAMPLE_RELEASE.version, href: '#platform' },
+  { label: hero.observe, icon: Server, detail: hero.pods, href: '#observability' },
+];
 
 export function LandingHero() {
   return (
     <section className="op-hero-section" aria-labelledby="op-hero-title">
-      <div className="op-hero-container">
-        <div className="op-hero-intro" data-motion>
-          <p className="op-hero-eyebrow"><span aria-hidden="true" /> THE DEVELOPER CONTROL PLANE</p>
-          <h1 id="op-hero-title" className="op-hero-headline">Less noise.<br /><span>More control.</span></h1>
-          <p className="op-hero-description">Your projects, deployments, and infrastructure. Connected in one place, so you can focus on what comes next.</p>
-          <div className="op-hero-actions">
-            <Link to="/signup" className="op-hero-primary">Get started <ArrowUpRight size={17} aria-hidden="true" /></Link>
-            <a href="#platform" className="op-hero-secondary">Explore the platform <ArrowRight size={16} aria-hidden="true" /></a>
-          </div>
-          <div className="op-hero-workflow" aria-label="Connect, deploy, and observe">
-            <span><GitBranch size={14} aria-hidden="true" /> Connect</span>
-            <span className="op-hero-workflow-line" aria-hidden="true" />
-            <span><Layers size={14} aria-hidden="true" /> Deploy</span>
-            <span className="op-hero-workflow-line" aria-hidden="true" />
-            <span><Activity size={14} aria-hidden="true" /> Observe</span>
-          </div>
+      <div className="op-hero-intro">
+        <div className="emblem-slot" aria-hidden="true">
+          <div className="emblem-flight"><LandingEmblem /></div>
         </div>
-        <figure className="op-hero-visual" data-motion data-motion-order="1" aria-label="Server infrastructure connected in the OpsPilot control plane">
-          <img src="/opspilot-hero-servers.jpg" alt="Network servers connected in a data center rack" />
-          <div className="op-hero-visual-label" aria-hidden="true">
-            <span><i /> PLATFORM PREVIEW</span>
-            <span>SAMPLE WORKSPACE</span>
-          </div>
-          <div className="op-hero-visual-card op-hero-visual-card-release" aria-hidden="true">
-            <span className="op-hero-visual-icon"><Activity size={17} /></span>
-            <span><small>ONE CONNECTED VIEW</small><strong>From code to service health</strong></span>
-          </div>
-        </figure>
+        <div className="op-hero-copy">
+        <p className="op-hero-eyebrow">{hero.eyebrow}</p>
+        <h1 id="op-hero-title" className="op-hero-headline">
+          <span className="sr-only">{hero.first} {hero.second}</span>
+          {[hero.first, hero.second].map(line => <span className="hero-line" aria-hidden="true" key={line}><span>{line}</span></span>)}
+        </h1>
+        <p className="op-hero-description">
+          {hero.description}
+        </p>
+        <div className="op-hero-actions">
+          <Link to="/signup" className="op-hero-primary">{hero.start} <ArrowUpRight size={17} aria-hidden="true" /></Link>
+          <a href="#platform" className="op-hero-secondary">{hero.explore} <ArrowRight size={16} aria-hidden="true" /></a>
+        </div>
+        </div>
       </div>
     </section>
+  );
+}
+
+export function ReleasePreview({ onDeploy }: { onDeploy?: () => void }) {
+  const [run, setRun] = useState(0);
+  return (
+    <div className="op-release" data-motion>
+      <div className="op-release-header">
+        <OpsPilotMark size={24} />
+        <strong>{SAMPLE_RELEASE.service}</strong>
+        <ChevronRight size={14} aria-hidden="true" />
+        <span>{hero.production}</span>
+        <small>{hero.sample}</small>
+      </div>
+      <nav className="op-hero-workflow" key={run} aria-label={hero.workflow}>
+        {stages.map(({ icon: Icon, label, detail, href }) => (
+          <a key={label} href={href} aria-label={label} aria-describedby={`release-${label}`}
+            onClick={href === '#platform' ? onDeploy : undefined}>
+            <span className="op-stage-icon" aria-hidden="true">
+              <Icon size={23} strokeWidth={1.6} />
+              <span><Check size={11} strokeWidth={3} /></span>
+            </span>
+            <strong>{label}</strong>
+            <code id={`release-${label}`}>{detail}</code>
+          </a>
+        ))}
+      </nav>
+      <div className="op-release-output">
+        <Terminal size={16} aria-hidden="true" />
+        <div key={run} className="op-release-messages">
+          {hero.output.map((line, index) => <span key={line} aria-hidden={index < hero.output.length - 1}>{line}</span>)}
+        </div>
+        <button type="button" onClick={() => setRun(value => value + 1)} aria-label={hero.replayLabel}>
+          <RotateCcw size={14} aria-hidden="true" /> <span>{hero.replay}</span>
+        </button>
+      </div>
+    </div>
   );
 }

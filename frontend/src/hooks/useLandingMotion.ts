@@ -1,37 +1,130 @@
-import { useEffect, type RefObject } from 'react';
+import { useLayoutEffect, useSyncExternalStore, type RefObject } from 'react';
+import Lenis from 'lenis';
+import 'lenis/dist/lenis.css';
 
-/** One observer for small, once-only entrances. Content stays visible without animation. */
+export const ease = [0.22, 1, 0.36, 1] as const;
+const preference = '(prefers-reduced-motion: reduce)';
+function subscribe(update: () => void) {
+  const query = window.matchMedia(preference);
+  query.addEventListener('change', update);
+  return () => query.removeEventListener('change', update);
+}
+function isStatic() {
+  return !('IntersectionObserver' in window) || window.matchMedia(preference).matches;
+}
+export function useStaticMotion() {
+  return useSyncExternalStore(subscribe, isStatic, () => true);
+}
+
+const clamp = (value: number) => Math.max(0, Math.min(1, value));
+
+// Read geometry before changing transforms. The landing emblem stays in its original
+// slot and travels to the walkthrough, then leaves with the sticky column.
+function storyMotion(root: HTMLElement) {
+  const hero = root.querySelector<HTMLElement>('.op-hero-copy')!;
+  const slot = root.querySelector<HTMLElement>('.emblem-slot')!;
+  const flight = root.querySelector<HTMLElement>('.emblem-flight')!;
+  const story = root.querySelector<HTMLElement>('#architecture')!;
+  const pin = root.querySelector<HTMLElement>('.story-pin')!;
+  const target = root.querySelector<HTMLElement>('.story-target')!;
+  const words = story.querySelectorAll<HTMLElement>('.story-word');
+  const steps = story.querySelectorAll<HTMLElement>('li');
+  let last = -1;
+  const update = () => {
+    const y = window.scrollY;
+    const vh = window.innerHeight;
+    const bounds = story.getBoundingClientRect();
+    if (bounds.bottom < 0 && last === 1) return;
+    const start = slot.getBoundingClientRect();
+    const end = target.getBoundingClientRect();
+    const top = pin.getBoundingClientRect().top;
+    const progress = clamp(-bounds.top / Math.max(1, bounds.height - vh));
+    const travel = clamp(y / Math.max(1, bounds.top + y));
+    const t = travel * travel * (3 - 2 * travel);
+    const dx = end.left + end.width / 2 - (start.left + start.width / 2);
+    const dy = end.top + end.height / 2 - Math.max(0, top) - (start.top + y + start.height / 2);
+    hero.style.opacity = String(1 - clamp(y / (vh * .26)));
+    hero.style.transform = `translateY(${-.12 * Math.min(y, vh)}px)`;
+    flight.style.transform = `translate3d(${dx * t}px,${y + dy * t - .45 * y * (1 - t) ** 2}px,0) rotateY(${t * 360}deg) scale(${1 + t * (end.height / start.height - 1)})`;
+    if (last === progress) return;
+    last = progress;
+    const interval = .52 / words.length;
+    words.forEach((word, i) => {
+      word.style.opacity = String(.14 + .86 * clamp((progress - .04 - i * interval) / (interval * 3)));
+    });
+    steps.forEach((step, i) => {
+      const amount = clamp((progress - .58 - i * .11) / .09);
+      step.style.opacity = String(amount);
+      step.style.transform = `translateY(${18 * (1 - amount)}px)`;
+    });
+  };
+  const size = () => {
+    pin.style.top = Math.min(0, window.innerHeight - pin.offsetHeight) + 'px';
+    last = -1;
+    update();
+  };
+  const resize = new ResizeObserver(size);
+  resize.observe(pin);
+  resize.observe(slot);
+  size();
+  window.addEventListener('scroll', update, { passive: true });
+  window.addEventListener('resize', size);
+  return () => {
+    resize.disconnect();
+    window.removeEventListener('scroll', update);
+    window.removeEventListener('resize', size);
+    [pin, flight, hero, ...steps, ...words].forEach(el => el.removeAttribute('style'));
+  };
+}
+
 export function useLandingMotion(rootRef: RefObject<HTMLElement | null>) {
-  useEffect(() => {
+  const reduced = useStaticMotion();
+  useLayoutEffect(() => {
     const root = rootRef.current;
-    if (!root || !('IntersectionObserver' in window) || !Element.prototype.animate) return;
-    const preference = window.matchMedia('(prefers-reduced-motion: reduce)');
-    const running = new Set<Animation>();
+    if (!root || reduced) return;
+    const lenis = new Lenis({
+      duration: 1.6, easing: t => Math.min(1, 1.001 - 2 ** (-10 * t)), autoRaf: true,
+    });
+    // Preserve hash history without the native anchor jump racing Lenis.
+    const anchor = (event: MouseEvent) => {
+      if (event.defaultPrevented || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      const link = (event.target as Element).closest<HTMLAnchorElement>('a[href^="#"]');
+      const target = link && document.getElementById(link.hash.slice(1));
+      if (!link || !target) return;
+      event.preventDefault();
+      if (location.hash !== link.hash) history.pushState(history.state, '', link.hash);
+      lenis.scrollTo(target, { onComplete: () => {
+        if (target.tabIndex < 0) target.tabIndex = -1;
+        target.focus({ preventScroll: true });
+      } });
+    };
+    window.addEventListener('click', anchor);
+    const cleanupStory = storyMotion(root);
     const observer = new IntersectionObserver(entries => {
       for (const entry of entries) {
-        if (!entry.isIntersecting) continue;
+        if (entry.intersectionRatio < .2) continue;
         observer.unobserve(entry.target);
-        if (preference.matches) continue;
-        const order = Number((entry.target as HTMLElement).dataset.motionOrder ?? 0);
-        const animation = entry.target.animate(
-          [{ opacity: 0, transform: 'translateY(14px)' }, { opacity: 1, transform: 'translateY(0)' }],
-          { duration: 650, delay: Math.min(order, 3) * 70, easing: 'cubic-bezier(.22, 1, .36, 1)', fill: 'backwards' },
-        );
-        running.add(animation);
-        animation.onfinish = () => running.delete(animation);
+        const el = entry.target as HTMLElement;
+        // A line can wrap differently after the fonts load or on narrow screens.
+        let line = -1, previous = -1;
+        el.querySelectorAll<HTMLElement>('.reveal-word').forEach(word => {
+          if (word.offsetTop !== previous) { previous = word.offsetTop; line++; }
+          word.style.setProperty('--line', String(line));
+        });
+        el.dataset.revealed = '';
       }
-    }, { threshold: 0.08 });
-    root.querySelectorAll('[data-motion]').forEach(element => observer.observe(element));
-    const stopMotion = () => {
-      if (!preference.matches) return;
-      running.forEach(animation => animation.cancel());
-      running.clear();
-    };
-    preference.addEventListener('change', stopMotion);
+    }, { threshold: .2 });
+    root.dataset.motionEnabled = '';
+    root.querySelectorAll<HTMLElement>('[data-motion]:not([data-revealed])').forEach(el => {
+      if (el.dataset.motionOrder) el.style.setProperty('--order', el.dataset.motionOrder);
+      observer.observe(el);
+    });
     return () => {
+      delete root.dataset.motionEnabled;
       observer.disconnect();
-      preference.removeEventListener('change', stopMotion);
-      running.forEach(animation => animation.cancel());
+      cleanupStory();
+      window.removeEventListener('click', anchor);
+      lenis.destroy();
     };
-  }, [rootRef]);
+  }, [rootRef, reduced]);
 }

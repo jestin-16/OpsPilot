@@ -1,15 +1,9 @@
+import { RevealTitle } from './LandingMotion';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, ArrowUpRight, ChevronRight, GitBranch, Search, Terminal } from 'lucide-react';
+import { SAMPLE_EVENTS, SAMPLE_RELEASE, logs as copy, platform, hero } from '../lib/landingDemo';
 import '../styles/observability.css';
-
-const SAMPLE_EVENTS = [
-  { id: 'started', time: '12:04:01', level: 'INFO', source: 'api-service', message: 'Service started on port 8080', detail: 'The API service started and is ready to accept requests.', origin: 'Kubernetes / api-service-7d8f' },
-  { id: 'ready', time: '12:04:03', level: 'INFO', source: 'web-client', message: 'Health check passed', detail: 'The web container returned HTTP 200 for its health check.', origin: 'Docker / web-client' },
-  { id: 'slow', time: '12:04:06', level: 'WARN', source: 'api-service', message: 'Upstream response slow: 842ms', detail: 'An upstream request took 842ms. Inspect nearby events to see whether the slowdown persisted.', origin: 'Kubernetes / api-service-7d8f' },
-  { id: 'timeout', time: '12:04:09', level: 'ERROR', source: 'api-service', message: 'Database connection timed out', detail: 'A database connection exceeded the configured timeout. Check connection availability and compare logs around the latest release.', origin: 'Kubernetes / api-service-7d8f' },
-  { id: 'recovered', time: '12:04:12', level: 'INFO', source: 'api-service', message: 'Database connection restored', detail: 'The next connection attempt succeeded. Review the preceding warning and error to understand the interruption.', origin: 'Kubernetes / api-service-7d8f' },
-] as const;
 
 export function ObservabilitySection() {
   const [errorsOnly, setErrorsOnly] = useState(false);
@@ -18,32 +12,30 @@ export function ObservabilitySection() {
   const selected = events.find(event => event.id === selectedId) ?? events[0]!;
 
   return (
-    <section id="observability" className="observability-section" aria-labelledby="observability-title">
-      <div className="observability-container">
-        <div className="observability-heading" data-motion>
-          <div>
-            <p className="observability-eyebrow">03 / OBSERVABILITY</p>
-            <h2 id="observability-title">The signal.<br /><span>And the story behind it.</span></h2>
-          </div>
-          <p>Follow logs across your services. Narrow down the noise, inspect an event, and keep the surrounding release in view.</p>
+    <section id="observability" className="observability-section landing-section" aria-labelledby="observability-title">
+      <div className="landing-container">
+        <div className="landing-section-intro">
+          <p className="landing-section-index" data-motion>{copy.label}</p>
+          <RevealTitle id="observability-title">{copy.title}</RevealTitle>
+          <p data-motion>{copy.intro}</p>
         </div>
 
-        <div className="observability-demo" data-motion>
+        <div className="observability-demo lp-card" data-motion>
           <div className="observability-toolbar">
-            <div className="observability-breadcrumb"><Terminal size={16} aria-hidden="true" /><span>Workspace</span><ChevronRight size={12} aria-hidden="true" /><strong>Service logs</strong></div>
-            <span className="observability-sample">Interactive preview · Sample data</span>
+            <div className="observability-breadcrumb"><Terminal size={16} aria-hidden="true" /><span>{platform.workspace}</span><ChevronRight size={12} aria-hidden="true" /><strong>{copy.name}</strong></div>
+            <span className="observability-sample">{platform.sample}</span>
           </div>
           <div className="observability-demo-body">
             <div className="observability-stream">
               <div className="observability-filters">
-                <div role="group" aria-label="Filter sample logs">
-                  <button type="button" aria-pressed={!errorsOnly} aria-controls="observability-events" onClick={() => setErrorsOnly(false)}>All events <span>{SAMPLE_EVENTS.length}</span></button>
-                  <button type="button" aria-pressed={errorsOnly} aria-controls="observability-events" onClick={() => setErrorsOnly(true)}>Errors only <span>1</span></button>
+                <div role="group" aria-label={copy.filter}>
+                  <button type="button" aria-pressed={!errorsOnly} aria-controls="observability-events" onClick={() => setErrorsOnly(false)}>{copy.all} <span>{SAMPLE_EVENTS.length}</span></button>
+                  <button type="button" aria-pressed={errorsOnly} aria-controls="observability-events" onClick={() => setErrorsOnly(true)}>{copy.errors} <span>{SAMPLE_EVENTS.filter(event => event.level === 'ERROR').length}</span></button>
                 </div>
-                <span>production</span>
+                <span>{hero.production.toLowerCase()}</span>
               </div>
-              <div className="observability-list-heading"><span>TIME / LEVEL</span><span>EVENT</span></div>
-              <div id="observability-events" role="group" aria-label="Sample log events" className="observability-events">
+              <div className="observability-list-heading"><span>{copy.time}</span><span>{copy.event}</span></div>
+              <div id="observability-events" role="group" aria-label={copy.group} className="observability-events">
                 {events.map(event => (
                   <button key={event.id} type="button" className="observability-event" aria-pressed={selected.id === event.id} aria-controls="observability-event-detail" onClick={() => setSelectedId(event.id)}>
                     <span className="observability-event-meta"><time>{event.time}</time><span className={`observability-level is-${event.level.toLowerCase()}`}>{event.level}</span></span>
@@ -52,26 +44,26 @@ export function ObservabilitySection() {
                   </button>
                 ))}
               </div>
-              <p className="observability-event-count" role="status">Showing {events.length} of {SAMPLE_EVENTS.length} sample events <span>Select an event to inspect it</span></p>
+              <p className="observability-event-count" role="status">{copy.count(events.length)} <span>{copy.select}</span></p>
             </div>
 
-            <div id="observability-event-detail" className="observability-detail" role="region" aria-label="Selected event details" aria-live="polite" aria-atomic="true">
-              <p className="observability-eyebrow"><Search size={13} aria-hidden="true" /> EVENT DETAILS</p>
+            <div id="observability-event-detail" className="observability-detail" role="region" aria-label={copy.details} aria-live="polite" aria-atomic="true">
+              <p className="observability-eyebrow"><Search size={13} aria-hidden="true" /> {copy.detailTitle}</p>
               <h3 key={selected.id}>{selected.message}</h3>
               <p className="observability-detail-description">{selected.detail}</p>
               <dl>
-                <div><dt>Service</dt><dd>{selected.source}</dd></div>
-                <div><dt>Source</dt><dd>{selected.origin}</dd></div>
-                <div><dt>Timestamp</dt><dd>{selected.time} UTC</dd></div>
-                <div><dt>Level</dt><dd>{selected.level}</dd></div>
+                <div><dt>{copy.service}</dt><dd>{selected.source}</dd></div>
+                <div><dt>{copy.source}</dt><dd>{selected.origin}</dd></div>
+                <div><dt>{copy.timestamp}</dt><dd>{selected.time} {copy.utc}</dd></div>
+                <div><dt>{copy.level}</dt><dd>{selected.level}</dd></div>
               </dl>
-              <div className="observability-release"><GitBranch size={17} aria-hidden="true" /><div><span>NEARBY DEPLOYMENT</span><strong>{selected.source === 'web-client' ? 'web-client · v1.6.2' : 'api-service · v2.8.0'}</strong><p>main · 12:03 UTC</p></div></div>
-              <p className="observability-context-note">Timing adds context. It does not establish the cause.</p>
+              <div className="observability-release"><GitBranch size={17} aria-hidden="true" /><div><span>{copy.release}</span><strong>{selected.source === 'web-client' ? copy.other : `${SAMPLE_RELEASE.service} · ${SAMPLE_RELEASE.version}`}</strong><p>{platform.branchName} · {selected.source === SAMPLE_RELEASE.service && `${SAMPLE_RELEASE.commit} · `}{copy.releaseTime}</p></div></div>
+              <p className="observability-context-note">{copy.note}</p>
             </div>
           </div>
         </div>
 
-        <div className="observability-footer"><p>Your logs, with their context intact.</p><Link to="/logs">Open log explorer <ArrowRight size={15} aria-hidden="true" /></Link></div>
+        <div className="observability-footer"><Link to="/logs">{copy.open} <ArrowRight size={15} aria-hidden="true" /></Link></div>
       </div>
     </section>
   );

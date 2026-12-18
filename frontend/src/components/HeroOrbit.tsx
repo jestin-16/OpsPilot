@@ -1,3 +1,4 @@
+import '../styles/hero-orbit.css';
 import { useEffect, useRef, useState } from 'react';
 import { Activity, Box, GitBranch, Pause, Play } from 'lucide-react';
 import { OpsPilotMark } from './OpsPilotLogo';

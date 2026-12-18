@@ -1,11 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
+import { AnimatePresence, motion, useIsPresent } from 'framer-motion';
 import { Link } from 'react-router-dom';
 import { ArrowUpRight, Box, Check, ChevronDown, GitBranch, GitPullRequest, Layers, Plus, Radio, RotateCcw, Server, Terminal, Webhook, Bell } from 'lucide-react';
 import { faq, integrations, links, perspective, pricing, queue, settings } from '../lib/landingDemo';
 import { ease, useStaticMotion } from '../hooks/useLandingMotion';
 import { CountUp, Expand, RevealTitle, Roll } from './LandingMotion';
 import { LandingPixels } from './LandingPixels';
+
+function DemoRow({ children }: { children: React.ReactNode }) {
+  const present = useIsPresent();
+  return <div className="demo-row" inert={!present} aria-hidden={!present}>{children}</div>;
+}
 
 export function ApprovalDemo() {
   const [filter, setFilter] = useState(0);
@@ -37,7 +42,6 @@ export function ApprovalDemo() {
   return (
     <section id="demo" className="landing-section landing-container" aria-labelledby="demo-title">
       <div className="landing-section-intro">
-        <p className="landing-section-index" data-motion>{queue.label}</p>
         <RevealTitle id="demo-title">{queue.title}</RevealTitle><p data-motion>{queue.intro}</p>
       </div>
       <div data-motion>
@@ -58,7 +62,7 @@ export function ApprovalDemo() {
               initial={reduced ? false : { opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, x: reduced ? 0 : 40, transition: { duration: reduced ? 0 : .35 } }}
               transition={{ duration: reduced ? 0 : .5, ease }}>
-              <div className="demo-row">
+              <DemoRow>
                 <span className="lp-icon"><Icon size={19} /></span>
                 <div><strong>{item.title}</strong><p>{item.detail}</p></div>
                 <div className="demo-actions">
@@ -67,7 +71,7 @@ export function ApprovalDemo() {
                   <button type="button" aria-label={`${queue.approve} ${item.title}`} data-approve={item.id}
                     onClick={() => approve(item.id)}>{queue.approve}</button>
                 </div>
-              </div>
+              </DemoRow>
               <Expand id={'review-' + item.id} open={expanded} duration={.4}><p>{item.plan}</p></Expand>
             </motion.li>;
           })}
@@ -112,7 +116,6 @@ export function AlertControls() {
   return (
     <section className="landing-section landing-container lp-split" id="controls" aria-labelledby="settings-title">
       <div>
-        <p className="landing-section-index" data-motion>{settings.label}</p>
         <RevealTitle id="settings-title">{settings.title}</RevealTitle>
         <p className="lp-description" data-motion>{settings.intro}</p>
         <div data-motion>
@@ -120,20 +123,21 @@ export function AlertControls() {
             <input id="window" type="range" min={1} max={30} value={minutes} aria-label={settings.slider}
               aria-valuetext={`${minutes} ${settings.unit}`} onChange={e => setMinutes(e.currentTarget.valueAsNumber)} />
           </label>
-          {settings.sources.map((label, i) => <button className="source-switch" key={label} role="switch" aria-checked={enabled[i]}
-            onClick={() => setEnabled(prev => prev.map((on, index) => index === i ? !on : on))}>{label}<span /></button>)}
+          {settings.sources.map((label, i) => <button className="source-switch" key={label} role="switch" aria-label={label} aria-checked={enabled[i]}
+            onClick={() => setEnabled(prev => prev.map((on, index) => index === i ? !on : on))}>
+            <span>{label}<small>{settings.descriptions[i]}</small></span><i />
+          </button>)}
         </div>
       </div>
       <div className="lp-card groups-card" data-motion>
         <div className="alert-flow" aria-hidden="true">
-          <LandingPixels pattern="alerts" level={level} />
+          <LandingPixels pattern="alerts" level={level} sources={enabled} />
+          {[30, 20, 10, 1].map(n => <span className="alert-tick" key={n} style={{ top: (.82 - (n - 1) / 29 * .69) * 100 + '%' }}>{n} min</span>)}
+          <span className="alert-guide" style={{ top: level * 100 + '%' }} />
           <div className="alert-handle" onPointerDown={e => { e.currentTarget.setPointerCapture(e.pointerId); drag(e); }}
             onPointerMove={e => { if (e.currentTarget.hasPointerCapture(e.pointerId)) drag(e); }}>
             <span style={{ top: level * 100 + '%' }}>{minutes} {settings.unit}</span>
           </div>
-        </div>
-        <div className="lp-groups" aria-hidden="true">
-          {groups.map(group => <div key={group[0]}>{group.map(time => <i key={time} />)}</div>)}
         </div>
         <dl aria-live="polite">{[[settings.alerts, times.length], [settings.groups, groups.length], [settings.grouped, times.length - groups.length]].map(([label, value]) =>
           <div key={label}><dt>{label}</dt><dd><Roll value={value} duration={.3} /></dd></div>)}</dl>
@@ -147,7 +151,7 @@ const toolIcons = [GitBranch, Box, Server, Radio, Terminal, Webhook, Layers, Bel
 export function IntegrationGrid() {
   return (
     <section id="integrations" className="landing-container landing-section" aria-labelledby="tools-title">
-      <div className="landing-section-intro"><p className="landing-section-index" data-motion>{integrations.label}</p><RevealTitle id="tools-title">{integrations.title}</RevealTitle></div>
+      <div className="landing-section-intro"><RevealTitle id="tools-title">{integrations.title}</RevealTitle><p data-motion>{integrations.intro}</p></div>
       <ul className="lp-tools">{integrations.tools.map(([name, text], i) => {
         const Icon = toolIcons[i];
         return <li className="lp-card" data-motion data-motion-order={i % 4} key={name}>
@@ -209,9 +213,10 @@ export function Pricing() {
       <div className="lp-plans">{pricing.plans.map((plan, i) => <article className="lp-card" key={plan.name} data-motion data-motion-order={i}>
         {i === 1 && <LandingPixels pattern="plan" />}
         <h3>{plan.name}</h3>
+        <div className="plan-description">{plan.description}</div>
         <p aria-live="polite"><strong><Roll value={`$${yearly ? plan.year : plan.month}`} /></strong> {yearly ? pricing.perYear : pricing.perMonth}</p>
-        <ul>{plan.features.map(feature => <li key={feature}><Check size={16} />{feature}</li>)}</ul>
         <Link className="op-hero-secondary" to="/signup">{links.signup} <ArrowUpRight size={16} /></Link>
+        <ul>{plan.features.map(feature => <li key={feature}><Check size={16} />{feature}</li>)}</ul>
       </article>)}</div>
     </section>
   );

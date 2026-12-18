@@ -1,7 +1,6 @@
-import { useEffect, useRef } from 'react';
-import { useStaticMotion } from '../hooks/useLandingMotion';
+import { useRef } from 'react';
 import { RevealTitle } from './LandingMotion';
-import { Activity, Check, CheckCheck, ChevronRight, GitBranch, GitCommitHorizontal, LockKeyhole, Server, Terminal } from 'lucide-react';
+import { Activity, ArrowDownRight, Check, CheckCheck, ChevronLeft, ChevronRight, GitBranch, GitCommitHorizontal, LockKeyhole, Server, Terminal } from 'lucide-react';
 import { OpsPilotMark } from './OpsPilotLogo';
 import { SAMPLE_EVENTS, SAMPLE_RELEASE, capabilities as CAPABILITIES, platform as copy, hero } from '../lib/landingDemo';
 import { WorkflowDiagram } from './WorkflowDiagram';
@@ -9,51 +8,6 @@ import '../styles/platform.css';
 
 
 export type CapabilityId = typeof CAPABILITIES[number]['id'];
-
-const cycles = {
-  deployments: { seconds: 7.6, stages: [[0, 'Build queued'], [.15, 'Running checks'], [.54, 'Release deployed']] },
-  infrastructure: { seconds: 8.4, stages: [[0, 'Checking nodes'], [.12, 'Probing pods'], [.56, '8 pods healthy']] },
-  logs: { seconds: 9.2, stages: [[0, 'Opening stream'], [.11, 'Reading logs'], [.38, 'Tracing timeout'], [.65, 'Retry passed'], [.75, 'Service restored']] },
-  access: { seconds: 10.4, stages: [[0, 'Reading roles'], [.36, 'Checking access'], [.7, 'Roles verified'], [.8, 'Audit recorded']] },
-} as const;
-
-function JobArt({ view }: { view: CapabilityId }) {
-  const art = useRef<HTMLSpanElement>(null);
-  const reduced = useStaticMotion();
-  const { stages, seconds } = cycles[view];
-  useEffect(() => {
-    const el = art.current;
-    const button = el?.closest('button');
-    const status = el?.querySelector('.job-status');
-    if (!el || !button || !status || reduced) return;
-    let last = 0, time = 0, boost = 0, frame = 0;
-    const tick = (now: number) => {
-      const dt = Math.min(.05, (now - last) / 1000);
-      last = now;
-      boost += (Number(button.matches(':hover')) - boost) * 3.2 * dt;
-      time = (time + dt * (1 + .7 * boost)) % seconds;
-      const progress = time / seconds;
-      const label = stages.findLast(([at]) => progress >= at)![1];
-      if (status.textContent !== label) status.textContent = label;
-      el.style.setProperty('--scan', String(progress));
-      frame = requestAnimationFrame(tick);
-    };
-    const observer = new IntersectionObserver(([entry]) => {
-      cancelAnimationFrame(frame);
-      if (entry.isIntersecting) {
-        last = performance.now();
-        frame = requestAnimationFrame(tick);
-      }
-    });
-    observer.observe(el);
-    return () => { observer.disconnect(); cancelAnimationFrame(frame); };
-  }, [reduced, seconds, stages]);
-  return <span className="feature-art" aria-hidden="true" ref={art}>
-    <span className="job-status">{stages.at(-1)![1]}</span>
-    <WorkflowDiagram view={view} />
-    <span className="job-scan" />
-  </span>;
-}
 
 function PlatformPreview({ view }: { view: CapabilityId }) {
   if (view === 'deployments') return (
@@ -103,33 +57,45 @@ function PlatformPreview({ view }: { view: CapabilityId }) {
 interface PlatformSectionProps {
   selected: CapabilityId;
   onSelect: (view: CapabilityId) => void;
+  navigate: (target: HTMLElement) => void;
 }
 
-export function PlatformSection({ selected, onSelect }: PlatformSectionProps) {
-  const active = CAPABILITIES.find(item => item.id === selected)!;
+export function PlatformSection({ selected, onSelect, navigate }: PlatformSectionProps) {
+  const preview = useRef<HTMLDivElement>(null);
+  const index = CAPABILITIES.findIndex(item => item.id === selected);
+  const active = CAPABILITIES[index];
+  const previous = CAPABILITIES[(index + CAPABILITIES.length - 1) % CAPABILITIES.length];
+  const next = CAPABILITIES[(index + 1) % CAPABILITIES.length];
 
   return (
     <section id="platform" className="platform-section landing-section" aria-labelledby="platform-title">
       <div className="landing-container">
         <div className="landing-section-intro">
-          <p className="landing-section-index" data-motion>{copy.label}</p>
           <RevealTitle id="platform-title">{copy.title}</RevealTitle>
+          <p data-motion>{copy.intro}</p>
         </div>
         <div className="platform-options" role="group" aria-label={copy.selector}>
           {CAPABILITIES.map(({ id, shortLabel, description }, index) => {
             return (
               <button type="button" key={id} data-motion data-motion-order={index % 2} className="platform-option lp-card" aria-pressed={selected === id}
-                aria-controls="platform-preview" onClick={() => onSelect(id)}>
-                <JobArt view={id} />
-                <span className="feature-copy"><strong>{shortLabel}</strong><span>{description}</span></span>
+                aria-controls="platform-preview" onClick={() => {
+                  onSelect(id);
+                  if (preview.current) navigate(preview.current);
+                }}>
+                <WorkflowDiagram view={id} />
+                <span className="feature-copy"><strong>{shortLabel}<ArrowDownRight size={18} aria-hidden="true" /></strong><span>{description}</span></span>
               </button>
             );
           })}
         </div>
-        <div id="platform-preview" className="platform-preview lp-card" data-motion role="region" aria-label={active.view} aria-live="polite" aria-atomic="true">
+        <div ref={preview} tabIndex={-1} id="platform-preview" className="platform-preview lp-card" data-motion role="region" aria-label={active.view}>
           <div className="platform-preview-bar">
-            <OpsPilotMark size={24} /><span>{copy.workspace}</span><ChevronRight size={13} /><span>{active.view}</span>
+            <OpsPilotMark size={24} /><span>{copy.workspace}</span><ChevronRight size={13} /><span aria-live="polite">{active.view}</span>
             <small>{copy.sample}</small>
+            <div className="preview-controls">
+              <button aria-label={`Previous view, ${previous.view}`} onClick={() => onSelect(previous.id)}><ChevronLeft size={16} /></button>
+              <button aria-label={`Next view, ${next.view}`} onClick={() => onSelect(next.id)}><ChevronRight size={16} /></button>
+            </div>
           </div>
           <div className="platform-preview-body" key={selected}><PlatformPreview view={selected} /></div>
         </div>

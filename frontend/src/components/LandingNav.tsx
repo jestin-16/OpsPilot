@@ -8,9 +8,11 @@ import { OpsPilotLogo } from './OpsPilotLogo';
 import { LandingPixels } from './LandingPixels';
 
 const menus = {
-  '#architecture': [nav[0], [queue.title, '#demo'], [settings.label, '#controls']],
-  '#platform': [nav[1], [logs.label, '#observability'], nav[2]],
+  '#architecture': [[queue.label, '#demo'], [settings.label, '#controls']],
+  '#platform': [[logs.label, '#observability'], nav[2]],
 } as const;
+
+const mobileNav = [nav[0], [queue.label, '#demo'], nav[1], [logs.label, '#observability'], ...nav.slice(2)] as const;
 
 export function ThemeSwitch({ light, toggle }: { light: boolean; toggle: () => void }) {
   const reduced = useStaticMotion();
@@ -32,7 +34,9 @@ export function LandingNav() {
   const [scrolled, setScrolled] = useState(false);
   const toggle = useRef<HTMLButtonElement>(null);
   const timeout = useRef<number>(0);
-  const select = (key: string | null) => {
+  const openedOnHover = useRef(false);
+  const select = (key: string | null, hover = false) => {
+    openedOnHover.current = hover;
     clearTimeout(timeout.current);
     setDropdown(key);
   };
@@ -94,10 +98,18 @@ export function LandingNav() {
           const id = hash.slice(1);
           if (!items) return <a key={hash} href={hash} onPointerEnter={() => select(null)}
             aria-current={current === hash ? 'location' : undefined}>{label}</a>;
-          return <div key={hash} onPointerEnter={e => { if (e.pointerType === 'mouse') select(hash); }}
+          return <div key={hash} onPointerEnter={e => {
+              if (e.pointerType !== 'mouse') return;
+              if (open) clearTimeout(timeout.current);
+              else select(hash, true);
+            }}
             onPointerLeave={closeSoon} onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) closeSoon(); }}>
             <button id={'trigger-' + id} aria-expanded={open} aria-controls={'menu-' + id}
-              aria-current={current === hash ? 'location' : undefined} onClick={() => select(open ? null : hash)}>
+              aria-current={current === hash ? 'location' : undefined} onClick={e => {
+                // A pointer click confirms a hover preview. Keyboard activation always toggles.
+                const confirmHover = e.detail > 0 && openedOnHover.current;
+                select(open && !confirmHover ? null : hash);
+              }}>
               {label} <ChevronDown size={13} />
             </button>
             <AnimatePresence>
@@ -132,12 +144,16 @@ export function LandingNav() {
         initial={{ clipPath: 'inset(0 0 100% 0)' }} animate={{ clipPath: 'inset(0 0 0% 0)' }}
         transition={{ duration: reduced ? 0 : .7, ease }}
         exit={{ clipPath: 'inset(0 0 100% 0)', transition: { duration: reduced ? 0 : .5, ease: [.65, 0, .35, 1] } }}>
-        {nav.map(([label, href], i) => <motion.a key={href} href={href} onClick={() => setMobile(false)}
+        {mobileNav.map(([label, href], i) => <motion.a key={href} href={href} onClick={() => setMobile(false)}
           initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }}
           transition={{ duration: reduced ? 0 : .7, delay: reduced ? 0 : .14 + .06 * i, ease }}
           exit={{ opacity: 0, transition: { duration: reduced ? 0 : .15 } }}
           aria-current={current === href ? 'location' : undefined}>{label}<ArrowUpRight size={17} /></motion.a>)}
-        <Link to="/login" onClick={() => setMobile(false)}>{links.login} <ArrowRight size={16} /></Link>
+        <motion.div initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: reduced ? 0 : .7, delay: reduced ? 0 : .14 + mobileNav.length * .06, ease }}
+          exit={{ opacity: 0, transition: { duration: reduced ? 0 : .15 } }}>
+          <Link to="/login" onClick={() => setMobile(false)}>{links.login} <ArrowRight size={16} /></Link>
+        </motion.div>
       </motion.nav>}
     </AnimatePresence>
   </header>;

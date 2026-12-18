@@ -30,7 +30,7 @@ export const links = {
 };
 export const hero = {
   eyebrow: 'The developer control plane', first: 'Less noise.', second: 'More control.',
-  description: seo.description, start: 'Get started', explore: 'Explore the platform',
+  description: 'Track deployments, check pod health, and ask OpsPilot’s AI to explain errors in your logs.', start: 'Get started', explore: 'Explore the platform',
   workflow: 'Deployment workflow', sample: 'Sample release', production: 'Production',
   connect: 'Connect', deploy: 'Deploy', observe: 'Observe', pods: '8/8 pods ready',
   replay: 'Replay', replayLabel: 'Replay sample release',
@@ -39,7 +39,7 @@ export const hero = {
 };
 export const positioning = {
   label: 'How it works', title: 'From commit to production.',
-  intro: 'OpsPilot brings your releases, infrastructure and logs together so you can see what changed when a service fails.',
+  intro: 'When a service fails, see which commit went live, which pods restarted and when the first error appeared.',
   steps: [
     ['Connect your repository', 'See which branch, commit and author belong to each release.', 'deployments'],
     ['Follow the deployment', 'Track your build through production and check the pods running it.', 'infrastructure'],
@@ -50,7 +50,7 @@ export const positioning = {
 // Placeholder demo scenarios only. No API calls or live changes.
 export const queue = {
   label: 'Interactive demo', title: 'Review a fix before it runs.',
-  intro: 'Try approving a runbook for a sample incident. These actions only affect this preview.',
+  intro: 'Inspect a proposed fix, then approve it or leave it pending. This demo uses sample incidents.',
   heading: 'Pending approvals', filters: ['All', 'Kubernetes', 'Pipelines'], filterLabel: 'Filter pending approvals',
   approve: 'Approve', approved: 'approved', reset: 'Reset demo', empty: 'No pending approvals here.',
   items: [
@@ -67,7 +67,7 @@ export const capabilities = [
   { id: 'access', shortLabel: 'Access & roles', description: 'Review team permissions and see who made each change.', view: 'Access and activity' },
 ] as const;
 export const platform = {
-  label: 'Platform', title: 'Inside the workspace.', selector: 'Explore platform capabilities',
+  label: 'Platform', title: 'Inside the workspace.', intro: 'Select a card to explore a sample deployment, its infrastructure, logs and team permissions.', selector: 'Explore platform capabilities',
   workspace: 'Workspace', sample: 'Sample data', deployed: 'Deployed', commit: 'Refine request handling',
   pipeline: ['Source', 'Build', 'Checks', 'Deploy'], complete: 'Source, build, checks, and deployment complete',
   repo: 'Repository', repoName: 'acme / api-service', branch: 'Branch', branchName: 'main', environment: 'Environment',
@@ -91,14 +91,15 @@ export const logs = {
 };
 export const settings = {
   sources: ['Pod health', 'Pipeline events', 'Service logs'],
+  descriptions: ['Restarts and failed health checks', 'Build failures and retries', 'Timeouts and application errors'],
   label: 'Alert settings', title: 'Group alerts that arrive together.',
-  intro: 'Adjust the time window to see how many groups these sample alerts form. Each group starts with the first alert outside the previous window.',
+  intro: 'Drag the slider or the chart marker. Alerts within the same time window form one group.',
   slider: 'Grouping window', unit: 'min', alerts: 'Sample alerts', groups: 'Groups', grouped: 'Grouped with others',
   // Placeholder alert arrival times in minutes since the start of the demo.
   times: [0, 2, 7, 9, 11, 18, 20, 28, 30, 33, 39, 40, 43, 51, 55, 59],
 };
 export const integrations = {
-  label: 'Integrations', title: 'Works with your stack.',
+  label: 'Integrations', title: 'Works with your stack.', intro: 'Connect your build pipeline, containers and monitoring tools. Send alerts to the people on call.',
   tools: [
     ['GitHub', 'Connect commits and workflow runs.'], ['Docker', 'Check containers and their logs.'],
     ['Kubernetes', 'See cluster and pod health.'], ['Prometheus', 'Track service metrics.'],
@@ -108,7 +109,7 @@ export const integrations = {
 };
 export const perspective = {
   // PLACEHOLDER. Replace with a verified quote and permission before attributing it to a customer.
-  label: 'Illustrative feedback · placeholder',
+  label: 'Sample scenarios by role',
   quotes: [
     { name: 'Alex', role: 'On-call engineer', text: 'When the API timed out, I could see the release and the first failed request side by side.' },
     { name: 'Sam', role: 'Platform lead', text: 'I can check the commit, the cluster and the pods before I approve a restart.' },
@@ -121,12 +122,12 @@ export const perspective = {
 } as const;
 export const pricing = {
   // PLACEHOLDER prices and packaging. No published paid plans were found in the project.
-  title: 'Pricing', note: 'Illustrative plans and prices. These are placeholders, not a billing offer.',
+  title: 'Pricing', note: 'Sample plans and prices for this demo. No purchase is available.',
   billing: 'Billing period', monthly: 'Monthly', annual: 'Annual', perMonth: '/ month', perYear: '/ year',
   plans: [
-    { name: 'Solo', month: 0, year: 0, features: ['Repository connection', 'Deployment history', 'Service logs'] },
-    { name: 'Team', month: 29, year: 290, features: ['Cluster monitoring', 'Alert grouping', 'Runbook approvals'] },
-    { name: 'Organization', month: 89, year: 890, features: ['Workspace roles', 'Audit history', 'Incident routing'] },
+    { name: 'Solo', description: 'Track releases for your own projects.', month: 0, year: 0, features: ['Repository connection', 'Deployment history', 'Service logs'] },
+    { name: 'Team', description: 'Review production changes with your team.', month: 29, year: 290, features: ['Cluster monitoring', 'Alert grouping', 'Runbook approvals'] },
+    { name: 'Organization', description: 'Manage access across projects and teams.', month: 89, year: 890, features: ['Workspace roles', 'Audit history', 'Incident routing'] },
   ],
 };
 export const faq = {

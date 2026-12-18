@@ -14,12 +14,15 @@ export function RevealTitle({ id, children }: { id: string; children: string }) 
 export function Roll({ value, duration = .5 }: { value: string | number; duration?: number }) {
   const reduced = useStaticMotion();
   if (reduced) return <span>{value}</span>;
-  return <span className="lp-roll">
+  return <>
+    <span className="sr-only">{value}</span>
+    <span className="lp-roll" aria-hidden="true">
     <AnimatePresence initial={false} mode="popLayout">
       <motion.span key={value} initial={{ y: '100%', opacity: 0 }} animate={{ y: 0, opacity: 1 }}
         exit={{ y: '-100%', opacity: 0 }} transition={{ duration, ease }}>{value}</motion.span>
     </AnimatePresence>
-  </span>;
+    </span>
+  </>;
 }
 
 export function Expand({ id, open, children, duration = .45 }: {

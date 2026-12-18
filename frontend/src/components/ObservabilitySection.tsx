@@ -1,3 +1,4 @@
+import { ReleasePreview } from './LandingHero';
 import { RevealTitle } from './LandingMotion';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -5,7 +6,7 @@ import { ArrowRight, ArrowUpRight, ChevronRight, GitBranch, Search, Terminal } f
 import { SAMPLE_EVENTS, SAMPLE_RELEASE, logs as copy, platform, hero } from '../lib/landingDemo';
 import '../styles/observability.css';
 
-export function ObservabilitySection() {
+export function ObservabilitySection({ onDeploy }: { onDeploy?: () => void }) {
   const [errorsOnly, setErrorsOnly] = useState(false);
   const [selectedId, setSelectedId] = useState<string>('timeout');
   const events = errorsOnly ? SAMPLE_EVENTS.filter(event => event.level === 'ERROR') : SAMPLE_EVENTS;
@@ -14,10 +15,12 @@ export function ObservabilitySection() {
   return (
     <section id="observability" className="observability-section landing-section" aria-labelledby="observability-title">
       <div className="landing-container">
-        <div className="landing-section-intro">
-          <p className="landing-section-index" data-motion>{copy.label}</p>
-          <RevealTitle id="observability-title">{copy.title}</RevealTitle>
-          <p data-motion>{copy.intro}</p>
+        <div className="lp-split observability-intro">
+          <div>
+            <RevealTitle id="observability-title">{copy.title}</RevealTitle>
+            <p className="lp-description" data-motion>{copy.intro}</p>
+          </div>
+          <ReleasePreview onDeploy={onDeploy} />
         </div>
 
         <div className="observability-demo lp-card" data-motion>

@@ -1,7 +1,7 @@
 ﻿import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { ArrowRight, ArrowUpRight } from 'lucide-react';
-import { LandingHero, ReleasePreview } from '../components/LandingHero';
+import { LandingHero } from '../components/LandingHero';
 import { LandingFooter } from '../components/LandingFooter';
 import { PlatformSection, type CapabilityId } from '../components/PlatformSection';
 import { ObservabilitySection } from '../components/ObservabilitySection';
@@ -14,7 +14,6 @@ import { links, positioning, closing } from '../lib/landingDemo';
 import '../styles/landing.css';
 import '../styles/landing-composition.css';
 import '../styles/landing-editorial.css';
-
 import '../styles/landing-motion.css';
 
 export function LandingPage() {
@@ -23,12 +22,12 @@ export function LandingPage() {
   const [light, setLight] = useState(false);
   const [intro, setIntro] = useState(() => !hash && window.scrollY === 0);
   const rootRef = useRef<HTMLDivElement>(null);
-  useLandingMotion(rootRef);
+  const navigate = useLandingMotion(rootRef);
 
   useEffect(() => {
     if (!intro) return;
     const skip = () => setIntro(false);
-    const timer = window.setTimeout(skip, 3100);
+    const timer = window.setTimeout(skip, 3350);
     window.addEventListener('scroll', skip, { once: true });
     window.addEventListener('keydown', skip, { once: true });
     return () => {
@@ -41,10 +40,11 @@ export function LandingPage() {
   useEffect(() => {
     if (!hash) return;
     const frame = requestAnimationFrame(() => {
-      document.getElementById(hash.slice(1))?.scrollIntoView({ behavior: 'instant', block: 'start' });
+      const target = document.getElementById(hash.slice(1));
+      if (target) navigate(target, true);
     });
     return () => cancelAnimationFrame(frame);
-  }, [hash]);
+  }, [hash, navigate]);
 
   return (
     <div ref={rootRef} id="home" className="landing-root" data-intro={intro || undefined} data-light={light || undefined}>
@@ -56,30 +56,29 @@ export function LandingPage() {
         <LandingHero />
         <section id="architecture" className="landing-section story" aria-labelledby="workflow-title">
           <div className="story-pin landing-container lp-split">
-          <div>
-            <p className="landing-section-index">{positioning.label}</p>
-            <h2 id="workflow-title">{positioning.title}</h2>
-            <p className="lp-description"><span className="sr-only">{positioning.intro}</span>
-              <span aria-hidden="true">{positioning.intro.split(' ').map((word, i) => <span className="story-word" key={i}>{word} </span>)}</span></p>
-            <ol className="landing-workflow-steps">
-              {positioning.steps.map(([title, description, view]) => (
-                <li key={title}>
-                  <a href={view ? '#platform' : '#observability'} onClick={() => { if (view) setCapability(view); }}>
-                    <strong>{title}.</strong> {description}
-                  </a>
-                </li>
-              ))}
-            </ol>
-          </div>
-          <div className="story-preview">
+            <div>
+              <h2 id="workflow-title">
+                <span className="sr-only">{positioning.title} {positioning.intro}</span>
+                <span aria-hidden="true">{[positioning.title, positioning.intro].join(' ').split(' ').map((word, i) =>
+                  <span className="story-word" key={i}>{word} </span>
+                )}</span>
+              </h2>
+              <ol className="landing-workflow-steps">
+                {positioning.steps.map(([title, description, view]) => (
+                  <li key={title}>
+                    <a href={view ? '#platform-preview' : '#observability'} onClick={() => { if (view) setCapability(view); }}>
+                      <strong>{title}.</strong> {description}
+                    </a>
+                  </li>
+                ))}
+              </ol>
+            </div>
             <div className="story-target" aria-hidden="true" />
-            <ReleasePreview onDeploy={() => setCapability('deployments')} />
-          </div>
           </div>
         </section>
         <ApprovalDemo />
-        <PlatformSection selected={capability} onSelect={setCapability} />
-        <ObservabilitySection />
+        <PlatformSection selected={capability} onSelect={setCapability} navigate={navigate} />
+        <ObservabilitySection onDeploy={() => setCapability('deployments')} />
         <AlertControls />
         <IntegrationGrid />
         <Perspective />
@@ -89,6 +88,7 @@ export function LandingPage() {
           <LandingPixels pattern="closing" />
           <div className="landing-container landing-closing-inner">
             <RevealTitle id="closing-title">{closing}</RevealTitle>
+            <p className="lp-description" data-motion>Connect a repository and follow your first deployment from the build log to the running service.</p>
             <div className="op-hero-actions" data-motion>
               <Link to="/signup" className="op-hero-primary">{links.create} <ArrowUpRight size={16} aria-hidden="true" /></Link>
               <Link to="/dashboard" className="op-hero-secondary">{links.console} <ArrowRight size={15} aria-hidden="true" /></Link>

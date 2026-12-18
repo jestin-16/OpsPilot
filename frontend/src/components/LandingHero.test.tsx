@@ -22,7 +22,7 @@ describe('Landing hero', () => {
     expect(screen.getByRole('link', { name: 'Get started' })).toHaveAttribute('href', '/signup');
     expect(screen.getByRole('link', { name: 'Explore the platform' })).toHaveAttribute('href', '#platform');
     expect(screen.getByRole('link', { name: 'Connect' })).toHaveAttribute('href', '#architecture');
-    expect(screen.getByRole('link', { name: 'Deploy' })).toHaveAttribute('href', '#platform');
+    expect(screen.getByRole('link', { name: 'Deploy' })).toHaveAttribute('href', '#platform-preview');
     expect(screen.getByRole('link', { name: 'Observe' })).toHaveAttribute('href', '#observability');
   });
 

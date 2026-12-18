@@ -1,6 +1,5 @@
 /* Trace the workflow once when it scrolls into view. */
 @media (prefers-reduced-motion: no-preference) {
-  [data-revealed] .workflow-trace { stroke-dasharray: 1; animation: landing-trace 1s ease-out backwards; }
   [data-revealed] .platform-resource i { transform-origin: left; animation: landing-draw .8s ease-out backwards; }
   .platform-pipeline > div:nth-child(2) { --step: 1; }
   .platform-pipeline > div:nth-child(3) { --step: 2; }
@@ -20,7 +19,6 @@
   .observability-events .observability-event:nth-child(4) { animation-delay: .24s; }
   .observability-events .observability-event:nth-child(5) { animation-delay: .32s; }
 }
-@keyframes landing-trace { from { stroke-dashoffset: 1; } }
 @keyframes landing-draw { from { transform: scaleX(0); } }
 @keyframes landing-check { from { opacity: 0; transform: scale(.6); } 70% { transform: scale(1.1); } }
 @keyframes landing-event-in { from { opacity: 0; transform: translateY(6px); } }

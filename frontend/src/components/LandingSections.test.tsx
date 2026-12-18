@@ -29,13 +29,24 @@ describe('Landing page demos', () => {
     expect(screen.getByRole('region', { name: 'Selected event details' })).toHaveTextContent('Database connection restored');
   });
 
-  it('opens the matching preview from the walkthrough and the centered hero', () => {
+  it('opens the matching preview from the walkthrough and release replay', () => {
     render(<MemoryRouter><LandingPage /></MemoryRouter>);
     fireEvent.click(screen.getByRole('link', { name: /Follow the deployment/ }));
     expect(screen.getByRole('region', { name: 'Infrastructure overview' })).toBeInTheDocument();
     const workflow = within(screen.getByRole('navigation', { name: 'Deployment workflow' }));
     fireEvent.click(workflow.getByRole('link', { name: 'Deploy' }));
     expect(screen.getByRole('region', { name: 'Deployment pipeline' })).toBeInTheDocument();
+  });
+
+  it('moves focus to the selected preview and cycles views without returning to the cards', () => {
+    render(<MemoryRouter><LandingPage /></MemoryRouter>);
+    const options = within(screen.getByRole('group', { name: 'Explore platform capabilities' }));
+    fireEvent.click(options.getByRole('button', { name: /Access & roles/ }));
+    expect(screen.getByRole('region', { name: 'Access and activity' })).toHaveFocus();
+    fireEvent.click(screen.getByRole('button', { name: 'Next view, Deployment pipeline' }));
+    expect(options.getByRole('button', { pressed: true })).toHaveTextContent('Deployments');
+    fireEvent.click(screen.getByRole('button', { name: 'Previous view, Access and activity' }));
+    expect(options.getByRole('button', { pressed: true })).toHaveTextContent('Access & roles');
   });
 
   it('switches all four platform views with one active selection', () => {
@@ -77,5 +88,74 @@ describe('Landing page controls', () => {
     expect(plans.getByText('$290')).toBeInTheDocument();
     fireEvent.click(plans.getByRole('button', { name: 'Monthly' }));
     expect(plans.getByText('$29')).toBeInTheDocument();
+  });
+});
+
+describe('Landing motion controls', () => {
+  it('reveals a proposed runbook and restores an approval inside the current filter', async () => {
+    render(<MemoryRouter><LandingPage /></MemoryRouter>);
+    const demo = within(screen.getByRole('region', { name: /Review a fix/ }));
+    fireEvent.click(demo.getByRole('button', { name: 'Pipelines' }));
+    const review = demo.getAllByRole('button', { name: 'Review' })[0];
+    fireEvent.click(review);
+    expect(review).toHaveAttribute('aria-expanded', 'true');
+    expect(demo.getByText(/Retry the same commit/)).toBeInTheDocument();
+    fireEvent.click(demo.getByRole('button', { name: 'Approve Rerun frontend build' }));
+    expect(demo.getByRole('heading', { level: 3 })).toHaveTextContent(/Pending approvals\s*3/);
+    expect(demo.getByRole('button', { name: 'Approve Retry integration tests' })).toHaveFocus();
+    fireEvent.click(demo.getByRole('button', { name: 'Undo' }));
+    expect(await demo.findByRole('button', { name: 'Approve Rerun frontend build' })).toBeInTheDocument();
+    expect(demo.getByRole('button', { name: 'Pipelines', pressed: true })).toBeInTheDocument();
+    expect(demo.getByRole('status')).toHaveTextContent('0 / 4 approved');
+  });
+
+  it('opens only one answer and allows the active answer to close', () => {
+    render(<MemoryRouter><LandingPage /></MemoryRouter>);
+    const section = within(screen.getByRole('region', { name: 'Frequently asked questions' }));
+    const [first, second] = section.getAllByRole('button');
+    expect(first).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.click(second);
+    expect(first).toHaveAttribute('aria-expanded', 'false');
+    expect(second).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.click(second);
+    expect(section.queryByRole('button', { expanded: true })).toBeNull();
+  });
+
+  it('keeps both alert counters consistent when sources are disabled', () => {
+    render(<MemoryRouter><LandingPage /></MemoryRouter>);
+    const controls = within(screen.getByRole('region', { name: /Group alerts/ }));
+    for (const button of controls.getAllByRole('switch')) fireEvent.click(button);
+    for (const value of controls.getAllByRole('definition')) expect(value).toHaveTextContent(/^0$/);
+    fireEvent.click(controls.getByRole('switch', { name: 'Pod health' }));
+    const [total, groups, grouped] = controls.getAllByRole('definition').map(el => Number(el.textContent));
+    expect(total).toBeGreaterThan(0);
+    expect(groups + grouped).toBe(total);
+  });
+
+  it('keeps a hovered menu open on the first click and closes it on the next', () => {
+    render(<MemoryRouter><LandingPage /></MemoryRouter>);
+    const primary = within(screen.getByRole('navigation', { name: 'Primary navigation' }));
+    const menu = primary.getByRole('button', { name: 'How it works' });
+    fireEvent(menu, Object.assign(new MouseEvent('pointerover', { bubbles: true }), { pointerType: 'mouse' }));
+    expect(menu).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.click(menu, { detail: 1 });
+    expect(primary.getByRole('link', { name: 'How it works' })).toHaveAttribute('href', '#architecture');
+    expect(menu).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.click(menu, { detail: 1 });
+    expect(menu).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('changes the selected sample speaker and restores focus when a flyout is dismissed', async () => {
+    render(<MemoryRouter><LandingPage /></MemoryRouter>);
+    const speaker = screen.getByRole('button', { name: /Jo Developer/ });
+    fireEvent.click(speaker);
+    expect(speaker).toHaveAttribute('aria-pressed', 'true');
+    expect(await screen.findByText(/The build failed on the runner/)).toBeInTheDocument();
+    const menu = screen.getByRole('button', { name: 'Platform' });
+    fireEvent.click(menu);
+    expect(menu).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(menu).toHaveFocus();
+    expect(menu).toHaveAttribute('aria-expanded', 'false');
   });
 });

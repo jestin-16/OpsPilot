@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, useIsPresent } from 'framer-motion';
-import { Link } from 'react-router-dom';
-import { ArrowUpRight, Box, Check, ChevronDown, GitBranch, GitPullRequest, Layers, Plus, Radio, RotateCcw, Server, Terminal, Webhook, Bell } from 'lucide-react';
-import { faq, integrations, links, perspective, pricing, queue, settings } from '../lib/landingDemo';
+import { Box, ChevronDown, GitBranch, GitPullRequest, Layers, Plus, Radio, RotateCcw, Server, Terminal, Webhook, Bell } from 'lucide-react';
+import { faq, integrations, queue, settings, teams } from '../lib/landingDemo';
 import { ease, useStaticMotion } from '../hooks/useLandingMotion';
 import { CountUp, Expand, RevealTitle, Roll } from './LandingMotion';
 import { LandingPixels } from './LandingPixels';
@@ -162,62 +161,37 @@ export function IntegrationGrid() {
   );
 }
 
-export function Perspective() {
+export function TeamExamples() {
   const [selected, setSelected] = useState(0);
   const [paused, setPaused] = useState(false);
   const reduced = useStaticMotion();
-  const { quotes } = perspective;
+  const { examples } = teams;
   useEffect(() => {
     if (paused || reduced) return;
-    const timer = window.setTimeout(() => setSelected((selected + 1) % quotes.length), 8000);
+    const timer = window.setTimeout(() => setSelected((selected + 1) % examples.length), 8000);
     return () => clearTimeout(timer);
-  }, [selected, paused, reduced, quotes.length]);
+  }, [selected, paused, reduced, examples.length]);
   return (
-    <section id="perspective" className="landing-container landing-section lp-perspective">
-      <figure data-motion>
-        <figcaption className="landing-section-index">{perspective.label}</figcaption>
-        <div className="quote-stage">
-          <AnimatePresence initial={false} mode="wait">
-            <motion.blockquote key={selected} initial={{ opacity: 0, y: 14, filter: 'blur(6px)' }}
-              animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }} exit={{ opacity: 0, y: -10, filter: 'blur(6px)' }}
-              transition={{ duration: reduced ? 0 : .6, ease }}>“{quotes[selected].text}”</motion.blockquote>
-          </AnimatePresence>
+    <section id="teams" className="landing-container landing-section lp-teams" aria-labelledby="teams-title">
+      <div data-motion onFocus={() => setPaused(true)}>
+        <h2 id="teams-title">{teams.label}</h2>
+        <div className="role-examples" aria-live={paused ? 'polite' : 'off'}>
+          {examples.map(({ role, text }, i) => (
+            <motion.p key={role} initial={false} aria-hidden={i !== selected}
+              animate={i === selected ? { opacity: 1, y: 0, filter: 'blur(0px)' } : { opacity: 0, y: -10, filter: 'blur(6px)' }}
+              transition={{ duration: reduced ? 0 : .6, delay: reduced || i !== selected ? 0 : .6, ease }}>
+              {text}
+            </motion.p>
+          ))}
         </div>
-        <div className="quote-people" role="group" aria-label="Choose a sample perspective"
-          onFocus={() => setPaused(true)} onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setPaused(false); }}>
-          {quotes.map(({ name, role }, i) => <button key={name} aria-pressed={i === selected}
-            onClick={() => setSelected(i)}>{name}<span>{role}</span></button>)}
-        </div>
-      </figure>
-      <dl>{perspective.stats.map(([count, label], i) => <div key={label} data-motion data-motion-order={i}>
-        <dt>{label}</dt><dd><CountUp value={count} /></dd>
-      </div>)}</dl>
-    </section>
-  );
-}
-
-export function Pricing() {
-  const reduced = useStaticMotion();
-  const [yearly, setYearly] = useState(false);
-  return (
-    <section id="pricing" className="landing-container landing-section lp-pricing" aria-labelledby="pricing-title">
-      <div className="landing-section-intro">
-        <RevealTitle id="pricing-title">{pricing.title}</RevealTitle><p data-motion>{pricing.note}</p>
-        <div className="lp-tabs" role="group" data-motion aria-label={pricing.billing}>
-          {[pricing.monthly, pricing.annual].map((label, i) => <button key={label} aria-pressed={yearly === !!i} onClick={() => setYearly(!!i)}>
-            {yearly === !!i && <motion.span className="billing-thumb" layoutId="billing-thumb" transition={{ duration: reduced ? 0 : .45, ease }} />}
-            <span>{label}</span>
-          </button>)}
+        <div className="role-options" role="group" aria-label="Choose a workspace role">
+          {examples.map(({ role }, i) => <button key={role} aria-pressed={i === selected}
+            onClick={() => { setPaused(true); setSelected(i); }}>{role}</button>)}
         </div>
       </div>
-      <div className="lp-plans">{pricing.plans.map((plan, i) => <article className="lp-card" key={plan.name} data-motion data-motion-order={i}>
-        {i === 1 && <LandingPixels pattern="plan" />}
-        <h3>{plan.name}</h3>
-        <div className="plan-description">{plan.description}</div>
-        <p aria-live="polite"><strong><Roll value={`$${yearly ? plan.year : plan.month}`} /></strong> {yearly ? pricing.perYear : pricing.perMonth}</p>
-        <Link className="op-hero-secondary" to="/signup">{links.signup} <ArrowUpRight size={16} /></Link>
-        <ul>{plan.features.map(feature => <li key={feature}><Check size={16} />{feature}</li>)}</ul>
-      </article>)}</div>
+      <dl>{teams.stats.map(([count, label], i) => <div key={label} data-motion data-motion-order={i}>
+        <dt>{label}</dt><dd><CountUp value={count} /></dd>
+      </div>)}</dl>
     </section>
   );
 }

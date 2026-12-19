@@ -13,8 +13,8 @@
 [data-motion-enabled] .landing-emblem { position: fixed; height: 100dvh; }
 .op-hero-copy { position: relative; padding-top: 24px; }
 .op-hero-headline {
-  font: 500 clamp(32px, 3.1vw, 46px)/1.2 var(--display);
-  letter-spacing: -.02em;
+  font: 500 clamp(38px, min(4.25vw, 6svh), 56px)/1.06 var(--display);
+  letter-spacing: -.035em;
 }
 .op-hero-headline span { display: block; }
 .op-hero-description {
@@ -120,8 +120,10 @@
 @media (prefers-reduced-motion: reduce) {
   .op-release-output button, .op-release-messages span:not(:last-child) { display: none; }
 }
-@media (max-width: 760px) {
+@media (max-width: 980px) {
   .op-hero-intro { min-height: calc(100svh - 68px - clamp(36px, 7svh, 72px)); }
+}
+@media (max-width: 760px) {
   .op-hero-description { font-size: 16px; margin-top: 22px; max-width: 430px; }
   .op-hero-actions { margin-top: 25px; }
   .op-release-header, .op-release-output { padding-inline: 14px; gap: 7px; font-size: 12px; }

@@ -1,19 +1,7 @@
-.landing-root[data-light] {
-  --canvas: #faf8f4;
-  --panel: #f1eee8;
-  --inset: #fffefa;
-  --raised: #eae6df;
-  --rule: #dad5cd;
-  --ink: #191916;
-  --muted: #625f58;
-  --accent: #ae4c12;
-  color-scheme: light;
-}
 .landing-root :is(.landing-nav-brand, .op-footer-logo) > span:first-child { color: var(--ink) !important; }
 .landing-pixels { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .pixels-intro { position: fixed; z-index: 50; }
-.pixels-closing, .pixels-plan { z-index: -1; }
-.pixels-plan { opacity: .58; }
+.pixels-closing { z-index: -1; }
 .op-signature { position: relative; }
 @media (prefers-reduced-motion:no-preference) {
   .op-signature:has(.pixels-signature[data-painted]) { background-image: none; }
@@ -23,7 +11,7 @@
   transition-timing-function: cubic-bezier(.4,0,.2,1);
 }
 .landing-root :is(.op-hero-primary,.op-hero-secondary,.landing-nav-launch,.landing-nav-signin,.approval-demo li button):active { scale: .97; }
-.landing-root :is(.op-footer a,.landing-nav-links a,.landing-nav-links button,.quote-people button,.source-switch,.faq-item,.lp-tools li,.approval-demo li) {
+.landing-root :is(.op-footer a,.landing-nav-links a,.landing-nav-links button,.role-options button,.source-switch,.faq-item,.lp-tools li,.approval-demo li) {
   transition: color .2s, background-color .2s;
 }
 .landing-nav-links { align-self: stretch; }
@@ -85,7 +73,7 @@
 .story-pin { min-width: 0; }
 @keyframes lp-line { from { transform: translateY(110%); } }
 @keyframes lp-rise { from { transform: translateY(var(--rise,24px)); opacity: 0; } }
-@keyframes lp-spark { 50% { opacity: .4; } }
+@keyframes lp-spark { 50% { opacity: .55; } }
 @media (prefers-reduced-motion:no-preference) {
   [data-intro] :where(.landing-nav-inner,.op-hero-description,.op-hero-section .op-hero-actions,.lp-theme) {
     --rise: 18px;
@@ -105,10 +93,10 @@
   [data-motion-enabled] [data-revealed]:not(.reveal-title) {
     animation: lp-rise .9s var(--ease) var(--delay, calc(var(--order, 0) * 60ms)) backwards;
   }
-  .landing-section-intro p:not(.landing-section-index), .lp-description, .lp-pricing .lp-tabs { --delay: .15s; }
+  .landing-section-intro p:not(.landing-section-index), .lp-description { --delay: .15s; }
   .landing-closing-inner .op-hero-actions { --delay: .25s; }
   .groups-card, .lp-faq > div { --delay: .1s; }
-  .lp-perspective dl > div { --delay: calc(var(--order, 0) * 80ms); }
+  .lp-teams dl > div { --delay: calc(var(--order, 0) * 80ms); }
   [data-revealed] .reveal-word > span { animation: lp-line 1.05s var(--ease) calc(var(--line, 0) * 90ms) backwards; }
 }
 @media (max-width:920px) {
@@ -151,13 +139,13 @@
   display: flex; align-items: center; gap: 7px; position: absolute; left: 16px; top: 12px;
   margin: 0; font: 11px/1.2 var(--mono); color: var(--muted); text-align: left;
 }
-.job-status::before { content:''; width: 6px; height: 6px; flex: none; background: var(--accent); opacity: .4; transition: opacity .5s; }
+.job-status::before { content:''; width: 6px; height: 6px; flex: none; background: var(--accent); opacity: 1; transition: opacity .5s; }
 .platform-option:hover .job-status::before { opacity: 1; }
 @media (prefers-reduced-motion:no-preference) {
   .job-status::before { animation: lp-spark 2s infinite; }
   .platform-option:hover .job-status::before { animation: none; }
 }
-.lp-tools li:hover, .source-switch:hover, .faq-item:hover, .faq-item:has([aria-expanded=true]), .quote-people button:is(:hover,[aria-pressed=true]) {
+.lp-tools li:hover, .source-switch:hover, .faq-item:hover, .faq-item:has([aria-expanded=true]), .role-options button:is(:hover,[aria-pressed=true]) {
   background: color-mix(in srgb, var(--panel), var(--ink) 5%);
 }
 .lp-tools .lp-icon { transition: transform .5s var(--ease); }
@@ -182,16 +170,9 @@
 .lp-slider input:active::-webkit-slider-thumb { transform: scale(1.1); }
 .lp-slider input::-moz-range-thumb { transition: transform .2s; }
 .lp-slider input:active::-moz-range-thumb { transform: scale(1.1); }
-.quote-stage { min-height: 3.6em; font-size: clamp(26px, 3vw, 38px); margin-top: 32px; }
-.lp-perspective .quote-stage blockquote { margin-block: 0; }
-.quote-people { display: flex; justify-content: center; gap: 8px; margin: 28px 0 68px; }
-.quote-people button { padding: 12px 26px; border-radius: var(--pill); font-size: 14px; }
-.quote-people span { display: block; font-size: 13px; color: var(--muted); }
-.lp-plans article { position: relative; isolation: isolate; overflow: hidden; }
-.lp-pricing .lp-tabs button { position: relative; }
-.lp-pricing .lp-tabs button[aria-pressed=true] { background: transparent; }
-.lp-pricing .lp-tabs button > span:last-child { position: relative; }
-.billing-thumb { position: absolute; inset: 0; background: var(--canvas); border-radius: inherit; }
+.role-options { display: flex; justify-content: center; gap: 8px; margin: 28px 0 68px; }
+.lp-teams .role-options button[aria-pressed=true] { color: var(--canvas); background: var(--ink); }
+.role-options button { padding: 12px 26px; border-radius: var(--pill); font-size: 14px; }
 .faq-item { background: var(--panel); border-radius: var(--small-radius); margin-bottom: 10px; }
 .faq-item button { display: flex; width: 100%; text-align: left; align-items: center; justify-content: space-between; gap: 14px; padding: 22px 24px; font-weight: 500; }
 .faq-item svg { flex-shrink: 0; transition: transform .5s var(--ease); }
@@ -202,10 +183,10 @@
   .demo-row { flex-wrap: wrap; }
   .demo-actions { width: 100%; justify-content: end; }
   .demo-actions button + button { margin-left: 0; }
-  .quote-people { flex-direction: column; margin-bottom: 36px; }
-  .quote-stage { min-height: 6em; }
+  .role-options { gap: 2px; margin-bottom: 36px; }
+  .role-options button { padding-inline: 12px; }
   .platform-option .feature-art .job-status { top: 8px; left: 8px; font-size: 10px; }
-  .lp-theme { bottom: 8px; right: 8px; width: 36px; height: 36px; }
+  .lp-theme { bottom: max(8px, env(safe-area-inset-bottom)); right: 8px; width: 36px; height: 36px; }
   .op-footer { padding-bottom: 48px; }
 }
 @media (prefers-reduced-motion:reduce) {

@@ -14,6 +14,9 @@
 .op-footer-links a:is(:hover, :focus-visible) svg { opacity: 1; }
 .op-footer a:hover { color: var(--accent); }
 .op-footer-bottom { display: flex; align-items: center; justify-content: space-between; border-top: 1px solid var(--rule); padding-top: 18px; color: var(--muted); font-size: 13px; }
+@media (min-width: 701px) and (max-width: 1350px) {
+  .op-footer-top { margin-right: calc(72px - var(--gutter)); }
+}
 @media (max-width: 760px) {
   .op-footer { padding: 36px 0 18px; }
   .op-footer-main { grid-template-columns: 1fr 1fr; gap: 24px 12px; padding-bottom: 30px; }

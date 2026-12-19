@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, ArrowUpRight, ChevronDown, Moon, Sun } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, ChevronDown } from 'lucide-react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ease, useStaticMotion } from '../hooks/useLandingMotion';
 import { brand, links, nav, logs, queue, settings } from '../lib/landingDemo';
@@ -12,19 +12,7 @@ const menus = {
   '#platform': [[logs.label, '#observability'], nav[2]],
 } as const;
 
-const mobileNav = [nav[0], [queue.label, '#demo'], nav[1], [logs.label, '#observability'], ...nav.slice(2)] as const;
-
-export function ThemeSwitch({ light, toggle }: { light: boolean; toggle: () => void }) {
-  const reduced = useStaticMotion();
-  return <button className="lp-theme" aria-label={light ? 'Use dark theme' : 'Use light theme'} onClick={toggle}>
-    <AnimatePresence initial={false} mode="popLayout">
-      <motion.span key={String(light)} initial={{ y: 20, opacity: 0 }} animate={{ y: 0, opacity: 1 }}
-        exit={{ y: -20, opacity: 0 }} transition={{ duration: reduced ? 0 : .45, ease }}>
-        {light ? <Moon size={18} /> : <Sun size={18} />}
-      </motion.span>
-    </AnimatePresence>
-  </button>;
-}
+const mobileNav = [nav[0], [queue.label, '#demo'], nav[1], [logs.label, '#observability'], [settings.label, '#controls'], ...nav.slice(2)] as const;
 
 export function LandingNav() {
   const reduced = useStaticMotion();
@@ -35,6 +23,7 @@ export function LandingNav() {
   const toggle = useRef<HTMLButtonElement>(null);
   const timeout = useRef<number>(0);
   const openedOnHover = useRef(false);
+
   const select = (key: string | null, hover = false) => {
     openedOnHover.current = hover;
     clearTimeout(timeout.current);
@@ -45,13 +34,12 @@ export function LandingNav() {
     timeout.current = window.setTimeout(() => setDropdown(null), 160);
   };
   useEffect(() => {
+    const sections = mobileNav.map(([, hash]) => document.querySelector<HTMLElement>(hash));
     const update = () => {
       setScrolled(window.scrollY > 12);
-      const active = nav.findLast(([, hash]) => {
-        const section = document.querySelector(hash);
-        return section && section.getBoundingClientRect().top <= window.innerHeight * .3;
-      });
-      setCurrent(active?.[1] ?? '#home');
+      const marker = window.innerHeight * .3;
+      const active = sections.findLast(section => section && section.getBoundingClientRect().top <= marker);
+      setCurrent(active && active.getBoundingClientRect().bottom > marker ? '#' + active.id : '#home');
     };
     update();
     window.addEventListener('scroll', update, { passive: true });
@@ -73,13 +61,15 @@ export function LandingNav() {
     };
     const desktop = window.matchMedia('(min-width: 981px)');
     const reset = () => { setMobile(false); select(null); };
-    const main = document.getElementById('landing-main');
-    if (mobile && main) main.inert = true;
+    const behindMenu = mobile
+      ? document.querySelectorAll<HTMLElement>('.landing-root > :is(main, footer, .landing-skip-link, .lp-theme):not([inert])')
+      : [];
+    behindMenu.forEach(element => { element.inert = true; });
     document.addEventListener('keydown', escape);
     desktop.addEventListener('change', reset);
     if (dropdown) window.addEventListener('wheel', closeSoon, { passive: true });
     return () => {
-      if (main) main.inert = false;
+      behindMenu.forEach(element => { element.inert = false; });
       document.removeEventListener('keydown', escape);
       desktop.removeEventListener('change', reset);
       window.removeEventListener('wheel', closeSoon);
@@ -95,9 +85,10 @@ export function LandingNav() {
         {nav.map(([label, hash]) => {
           const items = hash === '#architecture' || hash === '#platform' ? menus[hash] : null;
           const open = dropdown === hash;
+          const active = current === hash || (items?.some(([, href]) => current === href) && !nav.some(([, href]) => current === href));
           const id = hash.slice(1);
           if (!items) return <a key={hash} href={hash} onPointerEnter={() => select(null)}
-            aria-current={current === hash ? 'location' : undefined}>{label}</a>;
+            aria-current={active ? 'location' : undefined}>{label}</a>;
           return <div key={hash} onPointerEnter={e => {
               if (e.pointerType !== 'mouse') return;
               if (open) clearTimeout(timeout.current);
@@ -105,7 +96,7 @@ export function LandingNav() {
             }}
             onPointerLeave={closeSoon} onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) closeSoon(); }}>
             <button id={'trigger-' + id} aria-expanded={open} aria-controls={'menu-' + id}
-              aria-current={current === hash ? 'location' : undefined} onClick={e => {
+              aria-current={active ? 'location' : undefined} onClick={e => {
                 // A pointer click confirms a hover preview. Keyboard activation always toggles.
                 const confirmHover = e.detail > 0 && openedOnHover.current;
                 select(open && !confirmHover ? null : hash);
@@ -121,6 +112,7 @@ export function LandingNav() {
                   <LandingPixels pattern="feature" /><span>{label}</span>
                 </a>
                 <div>{items.map(([name, href], i) => <motion.a key={href} href={href} onClick={() => select(null)}
+                  aria-current={current === href ? 'location' : undefined}
                   initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}
                   transition={{ duration: reduced ? 0 : .45, delay: reduced ? 0 : .1 + .04 * i, ease }}>
                   {name}<ArrowUpRight size={16} />

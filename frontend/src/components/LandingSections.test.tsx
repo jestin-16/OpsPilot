@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { ObservabilitySection } from './ObservabilitySection';
+import { getStoredTheme } from '../lib/theme';
 import { LandingPage } from '../pages/LandingPage';
 
 afterEach(cleanup);
@@ -62,6 +63,23 @@ describe('Landing page demos', () => {
 });
 
 describe('Landing page controls', () => {
+  it('restores the shared theme across visits and switches back to dark', () => {
+    const first = render(<MemoryRouter><LandingPage /></MemoryRouter>);
+    const theme = screen.getByRole('button', { name: 'Light mode' });
+    expect(screen.getByRole('banner')).not.toContainElement(theme);
+    expect(theme).toHaveTextContent(/^$/);
+    expect(theme.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
+    fireEvent.click(theme);
+    expect(getStoredTheme()).toBe('light');
+    expect(first.container.firstElementChild).toHaveAttribute('data-light');
+    expect(screen.getByRole('button', { name: 'Dark mode' })).toBeInTheDocument();
+    first.unmount();
+    const next = render(<MemoryRouter><LandingPage /></MemoryRouter>);
+    fireEvent.click(screen.getByRole('button', { name: 'Dark mode' }));
+    expect(next.container.firstElementChild).not.toHaveAttribute('data-light');
+    expect(getStoredTheme()).toBe('dark');
+  });
+
   it('filters the approval queue, completes a sample action and resets it', async () => {
     render(<MemoryRouter><LandingPage /></MemoryRouter>);
     const demo = within(screen.getByRole('region', { name: /Review a fix/ }));
@@ -75,7 +93,7 @@ describe('Landing page controls', () => {
     expect(demo.getAllByRole('button', { name: /^Approve / })).toHaveLength(4);
   });
 
-  it('updates grouping counts and changes the displayed billing interval', () => {
+  it('updates grouping counts when the alert window changes', () => {
     render(<MemoryRouter><LandingPage /></MemoryRouter>);
     const slider = screen.getByRole('slider', { name: 'Grouping window' });
     const groups = screen.getByText('Groups').nextElementSibling!;
@@ -83,11 +101,25 @@ describe('Landing page controls', () => {
     fireEvent.change(slider, { target: { value: '30' } });
     expect(slider).toHaveAttribute('aria-valuetext', '30 min');
     expect(groups.textContent).not.toEqual(initial);
-    const plans = within(screen.getByRole('region', { name: 'Pricing' }));
-    fireEvent.click(plans.getByRole('button', { name: 'Annual' }));
-    expect(plans.getByText('$290')).toBeInTheDocument();
-    fireEvent.click(plans.getByRole('button', { name: 'Monthly' }));
-    expect(plans.getByText('$29')).toBeInTheDocument();
+  });
+
+  it('links to existing sections on desktop and mobile without advertising paid plans', () => {
+    const { container } = render(<MemoryRouter><LandingPage /></MemoryRouter>);
+    fireEvent.click(screen.getByRole('button', { name: 'Open menu' }));
+    const mobile = within(screen.getByRole('navigation', { name: 'Mobile navigation' }));
+    expect(mobile.getByRole('link', { name: 'Teams' })).toHaveAttribute('href', '#teams');
+    expect(mobile.getByRole('link', { name: 'Alert grouping demo' })).toHaveAttribute('href', '#controls');
+    expect(container).not.toHaveTextContent(/pricing|billing period|start free|sample plans/i);
+    for (const anchor of container.querySelectorAll<HTMLAnchorElement>('a[href^="#"]')) {
+      expect(document.getElementById(anchor.hash.slice(1)), anchor.hash).toBeInTheDocument();
+    }
+    const footer = container.querySelector('footer')!;
+    const theme = container.querySelector<HTMLElement>('.lp-theme')!;
+    expect(theme.inert).toBe(true);
+    expect(footer.inert).toBe(true);
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(footer.inert).toBe(false);
+    expect(theme.inert).toBe(false);
   });
 });
 
@@ -145,12 +177,13 @@ describe('Landing motion controls', () => {
     expect(menu).toHaveAttribute('aria-expanded', 'false');
   });
 
-  it('changes the selected sample speaker and restores focus when a flyout is dismissed', async () => {
+  it('changes the active team example and restores focus when a flyout is dismissed', () => {
     render(<MemoryRouter><LandingPage /></MemoryRouter>);
-    const speaker = screen.getByRole('button', { name: /Jo Developer/ });
-    fireEvent.click(speaker);
-    expect(speaker).toHaveAttribute('aria-pressed', 'true');
-    expect(await screen.findByText(/The build failed on the runner/)).toBeInTheDocument();
+    const developer = screen.getByRole('button', { name: 'Developer' });
+    fireEvent.click(developer);
+    expect(developer).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText(/Open a failed build/)).toHaveAttribute('aria-hidden', 'false');
+    expect(screen.getByText(/Check which pods restarted/)).toHaveAttribute('aria-hidden', 'true');
     const menu = screen.getByRole('button', { name: 'Platform' });
     fireEvent.click(menu);
     expect(menu).toHaveAttribute('aria-expanded', 'true');

@@ -1,15 +1,16 @@
 ﻿import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { ArrowRight, ArrowUpRight } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, Moon, Sun } from 'lucide-react';
 import { LandingHero } from '../components/LandingHero';
 import { LandingFooter } from '../components/LandingFooter';
 import { PlatformSection, type CapabilityId } from '../components/PlatformSection';
 import { ObservabilitySection } from '../components/ObservabilitySection';
-import { LandingNav, ThemeSwitch } from '../components/LandingNav';
+import { LandingNav } from '../components/LandingNav';
 import { LandingPixels } from '../components/LandingPixels';
 import { RevealTitle } from '../components/LandingMotion';
+import { useOpsPilotTheme } from '../lib/theme';
 import { useLandingMotion } from '../hooks/useLandingMotion';
-import { ApprovalDemo, AlertControls, IntegrationGrid, Perspective, Pricing, Questions } from '../components/LandingExtras';
+import { ApprovalDemo, AlertControls, IntegrationGrid, TeamExamples, Questions } from '../components/LandingExtras';
 import { links, positioning, closing } from '../lib/landingDemo';
 import '../styles/landing.css';
 import '../styles/landing-composition.css';
@@ -19,10 +20,21 @@ import '../styles/landing-motion.css';
 export function LandingPage() {
   const { hash } = useLocation();
   const [capability, setCapability] = useState<CapabilityId>('deployments');
-  const [light, setLight] = useState(false);
+  const [theme, setTheme] = useOpsPilotTheme();
+  const light = theme === 'light';
+  const ThemeIcon = light ? Moon : Sun;
+  const themeLabel = light ? 'Dark mode' : 'Light mode';
   const [intro, setIntro] = useState(() => !hash && window.scrollY === 0);
   const rootRef = useRef<HTMLDivElement>(null);
   const navigate = useLandingMotion(rootRef);
+
+  useEffect(() => {
+    const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+    if (!meta || !rootRef.current) return;
+    const previous = meta.content;
+    meta.content = getComputedStyle(rootRef.current).getPropertyValue('--canvas').trim();
+    return () => { meta.content = previous; };
+  }, [light]);
 
   useEffect(() => {
     if (!intro) return;
@@ -51,7 +63,10 @@ export function LandingPage() {
       {intro && <LandingPixels pattern="intro" />}
       <a className="landing-skip-link" href="#landing-main">{links.main}</a>
       <LandingNav />
-      <ThemeSwitch light={light} toggle={() => setLight(!light)} />
+      <button type="button" className="lp-theme" onClick={() => setTheme(light ? 'dark' : 'light')}
+        aria-label={themeLabel} title={themeLabel}>
+        <ThemeIcon size={18} strokeWidth={1.75} aria-hidden="true" />
+      </button>
       <main id="landing-main" tabIndex={-1}>
         <LandingHero />
         <section id="architecture" className="landing-section story" aria-labelledby="workflow-title">
@@ -81,8 +96,7 @@ export function LandingPage() {
         <ObservabilitySection onDeploy={() => setCapability('deployments')} />
         <AlertControls />
         <IntegrationGrid />
-        <Perspective />
-        <Pricing />
+        <TeamExamples />
         <Questions />
         <section className="landing-closing" aria-labelledby="closing-title">
           <LandingPixels pattern="closing" />

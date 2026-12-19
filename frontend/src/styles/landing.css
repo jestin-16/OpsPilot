@@ -1,14 +1,20 @@
-/* Single set of public-site tokens, separate from authenticated workspace themes. */
+/* The landing page and its canvases share a palette for each appearance. */
 .landing-root {
   --canvas: #0f0f0e;
-  --panel: #1b1b19;
+  --panel: #1c1c1a;
   --inset: #141413;
-  --raised: #252522;
+  --raised: #292926;
   --ink: #f6f3eb;
-  --muted: #b8b6ae;
-  --rule: #343430;
+  --muted: #bfbdb5;
+  --rule: #3b3b36;
   --accent: #ffb576;
-  --tint: color-mix(in srgb, var(--accent) 11%, transparent);
+  --positive: #65d6a5;
+  --negative: #ff917e;
+  --info: #80baff;
+  --gold: #ffc65b;
+  --pink: #ff8bb2;
+  --shadow: 0 8px 22px -14px #0009;
+  --tint: color-mix(in srgb, var(--accent) 9%, transparent);
   --display: 'Newsreader', Georgia, 'Times New Roman', serif;
   --body: 'Geist', system-ui, sans-serif;
   --mono: 'JetBrains Mono', monospace;
@@ -28,7 +34,25 @@
   letter-spacing: -.014em;
   overflow-x: clip;
 }
-html:has(.landing-root) { scroll-padding-top: 80px; scroll-behavior: auto; background: var(--canvas, #0f0f0e); }
+.landing-root[data-light] {
+  --canvas: #faf9f6;
+  --panel: #efeee9;
+  --inset: #ffffff;
+  --raised: #e5e3dc;
+  --rule: #d3d1c8;
+  --ink: #1b1c19;
+  --muted: #565850;
+  --accent: #943d0b;
+  --positive: #006b50;
+  --negative: #9e2922;
+  --info: #15579e;
+  --gold: #a45a02;
+  --pink: #ae2454;
+  --shadow: 0 8px 22px -14px #39352938;
+  color-scheme: light;
+}
+html:has(.landing-root) { scroll-padding-top: 80px; scroll-behavior: auto; background: #0f0f0e; }
+html:has(.landing-root[data-light]) { background: #faf9f6; color-scheme: light; }
 .landing-root ::selection { color: var(--canvas); background: var(--accent); }
 .landing-root button, .landing-root summary { cursor: pointer; }
 .landing-root :focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
@@ -42,7 +66,6 @@ html:has(.landing-root) { scroll-padding-top: 80px; scroll-behavior: auto; backg
   top: 0;
   z-index: 10;
   background: var(--canvas);
-
 }
 .landing-nav.is-scrolled { background: color-mix(in srgb,var(--canvas) 80%,transparent); backdrop-filter: blur(24px); }
 .landing-nav-inner { width: min(1440px, 100% - 2 * var(--pad)); display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; height: 76px; }

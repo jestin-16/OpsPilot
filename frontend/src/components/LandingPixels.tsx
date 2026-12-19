@@ -1,8 +1,9 @@
 import { useLayoutEffect, useRef } from 'react';
 import { trackGridPointer } from '../lib/gridPointer';
+import { landingPalette } from '../lib/landingPalette';
 import { useStaticMotion } from '../hooks/useLandingMotion';
 
-type Pattern = 'intro' | 'menu' | 'plan' | 'closing' | 'signature' | 'alerts' | 'feature';
+type Pattern = 'intro' | 'menu' | 'closing' | 'signature' | 'alerts' | 'feature';
 const noise = (x: number, y: number) => Math.abs(Math.sin(x * 111.1 + y * 37.7) * 43758.54) % 1;
 
 // Render only visible fields. Coordinates use CSS pixels, including the pointer
@@ -81,14 +82,10 @@ export function LandingPixels({ pattern, level = 0, sources }: { pattern: Patter
       resize();
       resizeObserver.observe(canvas);
     }
-    let ink = style.color, accent = style.getPropertyValue('--accent');
-    const theme = new MutationObserver(() => {
-      ink = style.color;
-      accent = style.getPropertyValue('--accent');
-    });
+    let palette = landingPalette(parent);
+    const theme = new MutationObserver(() => { palette = landingPalette(parent); });
     const root = parent.closest('.landing-root');
     if (root) theme.observe(root, { attributeFilter: ['data-light'] });
-    const paper = style.getPropertyValue('--canvas');
     const start = performance.now();
 
     const finish = () => {
@@ -100,6 +97,7 @@ export function LandingPixels({ pattern, level = 0, sources }: { pattern: Patter
     const draw = (now: number) => {
       pointer?.advance(Math.min(.05, Math.max(0, now - last) / 1000));
       last = now;
+      const { ink, accent, signals, paper } = palette;
       const elapsed = Math.max(0, now - start);
       const t = intro ? (elapsed - 900) / 1900 : elapsed / 820;
       if (burst && (t >= 1 || (intro && window.scrollY > 0))) return finish();
@@ -133,7 +131,7 @@ export function LandingPixels({ pattern, level = 0, sources }: { pattern: Patter
             const col = (stopped ? gate - 2 : head) - i;
             if (col * step < 60 || col * step > width - 12) continue;
             ctx.globalAlpha = (1 - i / count) * (stopped ? .7 + .23 * Math.sin(row + time * 2.6) : .95);
-            ctx.fillStyle = i === 0 && (stopped || seed < .17) ? ['#ff8064', '#619fe4', '#64ba92'][row % 3] : ink;
+            ctx.fillStyle = i === 0 && (stopped || seed < .17) ? signals[row % 3] : ink;
             const x = (col + .5) * step, y = (row + .5) * size;
             const scale = Math.min(.92, .72 * (1 + .32 * (pointer?.strength(x, y, size) ?? 0)));
             ctx.fillRect(x - step * scale / 2, y - size * scale / 2, step * scale, size * scale);
@@ -163,18 +161,15 @@ export function LandingPixels({ pattern, level = 0, sources }: { pattern: Patter
           } else {
             const wave = waveX[col] * waveY;
             if (pattern === 'closing') power = Math.max(0, 1 - 5 * Math.abs(distance - .83 - wave * .18)) * .26;
-            if (pattern === 'plan') power = Math.max(0, x / width + y / height - 1.01) ** 2 * (.55 + .25 * wave);
             if (pattern === 'feature') power = Math.max(0, 1 - distance) * (.65 + wave * .6);
             if (letters) power = .82 + .12 * wave;
           }
           const near = pointer?.strength(x + step / 2, y + size / 2, size) ?? 0;
-          if (pattern === 'plan') power += near * .35 * (x / width + y / height) / 2;
           if (power < .03 || (!letters && seed > power + .08)) continue;
           ctx.globalAlpha = Math.min(1, power * (burst ? 1.6 : 1));
           const spark = letters ? noise(y, x + Math.floor(.35 * time + seed * 9)) < .012 : noise(y, x) < .055;
           ctx.fillStyle = spark ? accent : ink;
-          const swell = pattern === 'plan' ? .45 : .32;
-          const scale = Math.min(.92, (.45 + .25 * power) * (1 + near * swell));
+          const scale = Math.min(.92, (.45 + .25 * power) * (1 + near * .32));
           ctx.fillRect(x + step * (1 - scale) / 2, y + size * (1 - scale) / 2, step * scale, size * scale);
         }
       }

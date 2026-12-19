@@ -21,12 +21,12 @@ export const seo = {
 
 export const nav = [
   ['How it works', '#architecture'], ['Platform', '#platform'], ['Integrations', '#integrations'],
-  ['Pricing', '#pricing'], ['FAQ', '#faq'],
+  ['Teams', '#teams'], ['FAQ', '#faq'],
 ] as const;
 export const links = {
   home: 'OpsPilot home', main: 'Skip to content', primary: 'Primary navigation', mobile: 'Mobile navigation',
-  open: 'Open menu', close: 'Close menu', login: 'Log in', signup: 'Start free', console: 'Launch console',
-  explore: 'Explore OpsPilot', account: 'Your workspace', top: 'Back to top', create: 'Create your workspace',
+  open: 'Open menu', close: 'Close menu', login: 'Log in', signup: 'Sign up', console: 'Launch console',
+  explore: 'Explore OpsPilot', account: 'Your workspace', top: 'Back to top', create: 'Create an account',
 };
 export const hero = {
   eyebrow: 'The developer control plane', first: 'Less noise.', second: 'More control.',
@@ -92,8 +92,8 @@ export const logs = {
 export const settings = {
   sources: ['Pod health', 'Pipeline events', 'Service logs'],
   descriptions: ['Restarts and failed health checks', 'Build failures and retries', 'Timeouts and application errors'],
-  label: 'Alert settings', title: 'Group alerts that arrive together.',
-  intro: 'Drag the slider or the chart marker. Alerts within the same time window form one group.',
+  label: 'Alert grouping demo', title: 'Group alerts that arrive together.',
+  intro: 'Drag the slider or the chart marker to see how many sample alerts fall within the same time window.',
   slider: 'Grouping window', unit: 'min', alerts: 'Sample alerts', groups: 'Groups', grouped: 'Grouped with others',
   // Placeholder alert arrival times in minutes since the start of the demo.
   times: [0, 2, 7, 9, 11, 18, 20, 28, 30, 33, 39, 40, 43, 51, 55, 59],
@@ -107,29 +107,18 @@ export const integrations = {
     ['Slack', 'Send alerts to a channel.'], ['PagerDuty', 'Route incidents to on-call teams.'],
   ],
 };
-export const perspective = {
-  // PLACEHOLDER. Replace with a verified quote and permission before attributing it to a customer.
-  label: 'Sample scenarios by role',
-  quotes: [
-    { name: 'Alex', role: 'On-call engineer', text: 'When the API timed out, I could see the release and the first failed request side by side.' },
-    { name: 'Sam', role: 'Platform lead', text: 'I can check the commit, the cluster and the pods before I approve a restart.' },
-    { name: 'Jo', role: 'Developer', text: 'The build failed on the runner. I could retry it without pushing another commit.' },
+export const teams = {
+  label: 'OpsPilot by role',
+  examples: [
+    { role: 'DevOps', text: 'Check which pods restarted after a release, then inspect their logs for the first error.' },
+    { role: 'Developer', text: 'Open a failed build, find the commit that triggered it and review the pipeline logs.' },
+    { role: 'Admin', text: 'Review who has access to a project and check the audit trail for recent changes.' },
   ],
   stats: [
-    [integrations.tools.length, 'Integrations shown'], [capabilities.length, 'Workspace views in the demo'],
+    [integrations.tools.length, 'Featured integrations'], [capabilities.length, 'Workspace previews'],
     [platform.roles.length, 'Workspace roles'],
   ],
 } as const;
-export const pricing = {
-  // PLACEHOLDER prices and packaging. No published paid plans were found in the project.
-  title: 'Pricing', note: 'Sample plans and prices for this demo. No purchase is available.',
-  billing: 'Billing period', monthly: 'Monthly', annual: 'Annual', perMonth: '/ month', perYear: '/ year',
-  plans: [
-    { name: 'Solo', description: 'Track releases for your own projects.', month: 0, year: 0, features: ['Repository connection', 'Deployment history', 'Service logs'] },
-    { name: 'Team', description: 'Review production changes with your team.', month: 29, year: 290, features: ['Cluster monitoring', 'Alert grouping', 'Runbook approvals'] },
-    { name: 'Organization', description: 'Manage access across projects and teams.', month: 89, year: 890, features: ['Workspace roles', 'Audit history', 'Incident routing'] },
-  ],
-};
 export const faq = {
   title: 'Frequently asked questions',
   items: [

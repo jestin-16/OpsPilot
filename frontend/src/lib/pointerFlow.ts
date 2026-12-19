@@ -1,3 +1,22 @@
+const smooth = (value: number) => {
+  const t = Math.min(1, Math.max(0, value));
+  return t * t * (3 - 2 * t);
+};
+
+// The field follows the sticky section as it leaves the screen. A pointer
+// stroke stays brighter near the artwork than the surrounding idle pixels.
+export function particleRow(y: number, height: number, bottom: number, turn: number, center: number, size: number) {
+  const depth = (y + Math.max(0, height - bottom)) / height;
+  const soft = (1 - smooth((depth - .18) / .82)) ** 1.35;
+  const visibility = (1 - .55 * turn) * smooth((y - 48) / 112) * smooth(bottom / height);
+  // Even a tall emblem must leave the bottom edge clear of pointer trails.
+  const belowArt = smooth(Math.max(((y - center) / size - .58) / .23, (depth - .82) / .18));
+  return {
+    pattern: visibility * soft,
+    stroke: visibility * (1 - (1 - soft) * belowArt),
+  };
+}
+
 // Simulate a low-resolution velocity field and a fading scalar field. The
 // display samples these separately so the tiles stay aligned as the ink moves.
 export function createPointerFlow(width: number, height: number) {
@@ -139,6 +158,7 @@ export function createPointerFlow(width: number, height: number) {
       return (1 + Math.floor(py * rows / height)) * stride + 1 + Math.floor(px * cols / width);
     },
     warp: .05 / density,
+    get moving() { return remaining > 0; },
     get horizontal() { return u; },
     get vertical() { return v; },
     get ink() { return ink; },

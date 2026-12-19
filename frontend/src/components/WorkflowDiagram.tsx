@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef } from 'react';
+import { landingPalette } from '../lib/landingPalette';
 import { useStaticMotion } from '../hooks/useLandingMotion';
 import { trackGridPointer } from '../lib/gridPointer';
 import type { CapabilityId } from './PlatformSection';
@@ -14,10 +15,10 @@ const clamp = (value: number) => Math.max(0, Math.min(1, value));
 type Plot = (col: number, row: number, opacity: number, color?: string) => void;
 
 // Each diagram is driven by the same timeline as its status text.
-function renderJob(view: CapabilityId, progress: number, cols: number, rows: number, plot: Plot) {
+function renderJob(view: CapabilityId, progress: number, cols: number, rows: number, plot: Plot, palette: ReturnType<typeof landingPalette>) {
   const run = clamp((progress - .05) / .53);
   const middle = Math.floor(rows / 2);
-  const green = '#59bb91', coral = '#ff816a', blue = '#669ce3';
+  const { green, coral, blue } = palette;
   if (view === 'deployments') {
     // A build forks into two check jobs, then merges back into the release.
     const span = Math.floor((cols - 12) / 3);
@@ -96,8 +97,8 @@ export function WorkflowDiagram({ view }: { view: CapabilityId }) {
     let frame = 0, last = 0, time = 0, hover = 0;
     const pointer = reduced ? null : trackGridPointer(el, button);
     let cols = 0, rows = 0, dx = 0, dy = 0;
-    let ink = getComputedStyle(el).color;
-    const plot: Plot = (col, row, opacity, color = ink) => {
+    let palette = landingPalette(el);
+    const plot: Plot = (col, row, opacity, color = palette.ink) => {
       const x = (col + .5) * dx, y = (row + .5) * dy;
       const near = pointer?.strength(x, y, dy) ?? 0;
       const scale = .71 * (1 + .1 * near);
@@ -110,7 +111,7 @@ export function WorkflowDiagram({ view }: { view: CapabilityId }) {
       const text = stages.findLast(([at]) => progress >= at)?.[1] ?? stages[0][1];
       if (status.textContent !== text) status.textContent = text;
       ctx.clearRect(0, 0, cols * dx, rows * dy);
-      renderJob(view, progress, cols, rows, plot);
+      renderJob(view, progress, cols, rows, plot, palette);
     };
     const size = new ResizeObserver(() => {
       const w = el.clientWidth, h = el.clientHeight, dpr = Math.min(2, devicePixelRatio);
@@ -124,7 +125,7 @@ export function WorkflowDiagram({ view }: { view: CapabilityId }) {
       paint();
     });
     size.observe(el);
-    const theme = new MutationObserver(() => { ink = getComputedStyle(el).color; paint(); });
+    const theme = new MutationObserver(() => { palette = landingPalette(el); paint(); });
     theme.observe(button.closest('.landing-root') ?? button, { attributeFilter: ['data-light'] });
     const tick = (now: number) => {
       const dt = Math.max(0, Math.min(.05, (now - last) / 1000));

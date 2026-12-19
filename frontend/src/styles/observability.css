@@ -9,7 +9,7 @@
 .observability-filters { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 22px 24px; }
 .observability-filters > div { display: flex; gap: 6px; }
 .observability-filters button { display: inline-flex; align-items: center; gap: 9px; min-height: 38px; padding: 7px 12px; border: 1px solid var(--rule); border-radius: 7px; font: inherit; font-size: 13px; color: var(--muted); background: var(--panel); cursor: pointer; }
-.observability-filters button:hover { border-color: var(--rule); }
+.observability-filters button:hover { border-color: var(--muted); color: var(--ink); }
 .observability-filters button[aria-pressed='true'] { color: var(--canvas); background: var(--ink); border-color: var(--ink); }
 .observability-filters button span { font-family: var(--mono); font-size: 11px; opacity: .8; }
 .observability-filters > span { font-family: var(--mono); font-size: 11px; color: var(--muted); }
@@ -22,8 +22,8 @@
 .observability-event-meta { display: flex; align-items: center; gap: 10px; font-family: var(--mono); }
 .observability-event-meta time { font-size: 12px; color: var(--muted); }
 .observability-level { font-size: 10px; font-weight: 600; color: var(--muted); }
-.observability-level.is-warn { color: var(--ink); }
-.observability-level.is-error { padding: 2px 5px; background: var(--tint); border-radius: 3px; color: var(--accent); }
+.observability-level.is-warn { color: var(--accent); }
+.observability-level.is-error { padding: 2px 5px; background: color-mix(in srgb, var(--negative) 8%, transparent); border-radius: 3px; color: var(--negative); }
 .observability-event-copy { min-width: 0; }
 .observability-event-copy strong { display: block; font-size: 13px; font-weight: 500; overflow-wrap: anywhere; line-height: 1.6; }
 .observability-event-copy > span { display: block; font-size: 11px; color: var(--muted); margin-top: 3px; }

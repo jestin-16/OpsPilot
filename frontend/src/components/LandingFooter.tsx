@@ -14,12 +14,19 @@ export function LandingFooter() {
             <a href="#home" className="op-footer-logo" aria-label={links.home}>
               <OpsPilotLogo size={30} variant="inverted" /><span>{brand}</span>
             </a>
+            <p>Deployments, service health and logs in one workspace.</p>
           </div>
 
           <nav className="op-footer-links" aria-labelledby="footer-platform-heading">
             <h2 id="footer-platform-heading">{links.explore}</h2>
             {nav.map(([label, href]) => <a key={href} href={href}>{label} <ArrowUpRight size={14} aria-hidden="true" /></a>)}
-            <a href="#observability">{logs.label} <ArrowUpRight size={14} aria-hidden="true" /></a>
+          </nav>
+
+          <nav className="op-footer-links" aria-labelledby="footer-demos-heading">
+            <h2 id="footer-demos-heading">Try a demo</h2>
+            <a href="#platform-preview">Workspace <ArrowUpRight size={14} aria-hidden="true" /></a>
+            <a href="#observability">{logs.name} <ArrowUpRight size={14} aria-hidden="true" /></a>
+            <a href="#controls">Alert grouping <ArrowUpRight size={14} aria-hidden="true" /></a>
           </nav>
 
           <nav className="op-footer-links" aria-labelledby="footer-workspace-heading">

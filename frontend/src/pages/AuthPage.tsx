@@ -83,11 +83,12 @@ const Field: React.FC<{ icon: React.ReactNode; index: number; children: React.Re
   </div>
 );
 
-const RevealButton: React.FC<{ shown: boolean; onToggle: () => void }> = ({ shown, onToggle }) => (
+const RevealButton: React.FC<{ inputId: string; shown: boolean; onToggle: () => void }> = ({ inputId, shown, onToggle }) => (
   <button
     type="button"
     onClick={onToggle}
-    aria-label={shown ? 'Hide password' : 'Show password'}
+    aria-controls={inputId}
+    aria-label={`${shown ? 'Hide' : 'Show'} ${inputId === 'signup-confirm' ? 'password confirmation' : 'password'}`}
     aria-pressed={shown}
     className="auth-password-toggle"
   >
@@ -388,7 +389,7 @@ export const AuthPage: React.FC = () => {
             className="auth-brand-home"
             aria-label="OpsPilot home"
           >
-            <OpsPilotMark size={24} />
+            <OpsPilotMark size={30} />
             <span>OpsPilot</span>
           </button>
 
@@ -542,6 +543,7 @@ export const AuthPage: React.FC = () => {
                           required
                         />
                         <RevealButton
+                          inputId="password-login"
                           shown={showPassword}
                           onToggle={() => setShowPassword(!showPassword)}
                         />
@@ -556,9 +558,6 @@ export const AuthPage: React.FC = () => {
                       <span>{loading ? 'Authenticating...' : 'Sign In'}</span>
                       {loading ? <LoaderCircle className="auth-loading-icon h-4 w-4" aria-hidden="true" /> : <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />}
                     </button>
-                    <p className="auth-inline-switch">
-                      New to OpsPilot? <Link to="/signup">Register</Link>
-                    </p>
                   </form>
                 </div>
 
@@ -624,6 +623,7 @@ export const AuthPage: React.FC = () => {
                           required
                         />
                         <RevealButton
+                          inputId="password-signup"
                           shown={showPassword}
                           onToggle={() => setShowPassword(!showPassword)}
                         />
@@ -650,6 +650,7 @@ export const AuthPage: React.FC = () => {
                           required
                         />
                         <RevealButton
+                          inputId="signup-confirm"
                           shown={showConfirmPassword}
                           onToggle={() => setShowConfirmPassword(!showConfirmPassword)}
                         />
@@ -680,14 +681,11 @@ export const AuthPage: React.FC = () => {
                       <span>{loading ? 'Creating...' : 'Create Account'}</span>
                       {loading ? <LoaderCircle className="auth-loading-icon h-4 w-4" aria-hidden="true" /> : <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />}
                     </button>
-                    <p className="auth-inline-switch">
-                      Already registered? <Link to="/login">Sign in</Link>
-                    </p>
                   </form>
                 </div>
               </div>
 
-              <div className="auth-divider">Or continue with</div>
+              <div className="auth-divider">or</div>
               <div data-testid="google-login" className="auth-google-login" inert={loading}>
                 <GoogleLogin
                   onSuccess={handleGoogleSuccess}
@@ -698,6 +696,11 @@ export const AuthPage: React.FC = () => {
                   text={mode === 'login' ? 'signin_with' : 'signup_with'}
                 />
               </div>
+              <p className="auth-inline-switch">
+                {mode === 'login'
+                  ? <>New to OpsPilot? <Link to="/signup">Register</Link></>
+                  : <>Already registered? <Link to="/login">Sign in</Link></>}
+              </p>
             </div>
           </div>
         </div>

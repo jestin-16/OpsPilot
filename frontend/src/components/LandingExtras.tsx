@@ -1,100 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
-import { AnimatePresence, motion, useIsPresent } from 'framer-motion';
-import { Box, ChevronDown, GitBranch, GitPullRequest, Layers, Plus, Radio, RotateCcw, Server, Terminal, Webhook, Bell } from 'lucide-react';
-import { faq, integrations, queue, settings, teams } from '../lib/landingDemo';
+import { useEffect, useState } from 'react';
+import { motion } from 'framer-motion';
+import { Plus } from 'lucide-react';
+import { faq, settings, teams } from '../lib/landingDemo';
 import { ease, useStaticMotion } from '../hooks/useLandingMotion';
-import { CountUp, Expand, RevealTitle, Roll } from './LandingMotion';
+import { CountUp, Expand, RevealTitle, Roll, SectionLabel } from './LandingMotion';
+import { RoleArt } from './LandingArtwork';
 import { LandingPixels } from './LandingPixels';
-
-function DemoRow({ children }: { children: React.ReactNode }) {
-  const present = useIsPresent();
-  return <div className="demo-row" inert={!present} aria-hidden={!present}>{children}</div>;
-}
-
-export function ApprovalDemo() {
-  const [filter, setFilter] = useState(0);
-  const [approved, setApproved] = useState<string[]>([]);
-  const [review, setReview] = useState<string | null>(null);
-  const [undo, setUndo] = useState<string | null>(null);
-  const resetButton = useRef<HTMLButtonElement>(null);
-  const list = useRef<HTMLUListElement>(null);
-  const reduced = useStaticMotion();
-  const pending = queue.items.filter(item => !approved.includes(item.id));
-  const visible = pending.filter(item => !filter || item.type === filter);
-
-  useEffect(() => {
-    if (!undo) return;
-    const timer = window.setTimeout(() => setUndo(null), 4000);
-    return () => clearTimeout(timer);
-  }, [undo]);
-
-  function approve(id: string) {
-    if (approved.includes(id)) return;
-    const next = visible.find(item => item.id !== id);
-    const button = next && list.current?.querySelector<HTMLButtonElement>(`[data-approve="${next.id}"]`);
-    (button || resetButton.current)?.focus({ preventScroll: true });
-    setReview(null);
-    setApproved(prev => [...prev, id]);
-    setUndo(id);
-  }
-
-  return (
-    <section id="demo" className="landing-section landing-container" aria-labelledby="demo-title">
-      <div className="landing-section-intro">
-        <RevealTitle id="demo-title">{queue.title}</RevealTitle><p data-motion>{queue.intro}</p>
-      </div>
-      <div data-motion>
-      <motion.div className="approval-demo lp-card" layout={!reduced} transition={{ duration: .5, ease }}>
-        <motion.div className="demo-head" layout={reduced ? false : 'position'}>
-          <h3>{queue.heading} <Roll value={pending.length} duration={.35} /></h3>
-          <div className="lp-tabs" role="group" aria-label={queue.filterLabel}>
-            {queue.filters.map((text, i) => <button key={text} aria-pressed={i === filter}
-              onClick={() => { setFilter(i); setReview(null); }}>{text}</button>)}
-          </div>
-        </motion.div>
-        <ul ref={list}>
-          <AnimatePresence initial={false} mode="popLayout">
-          {visible.map(item => {
-            const Icon = item.type === 1 ? Box : GitPullRequest;
-            const expanded = review === item.id;
-            return <motion.li key={item.id} layout={reduced ? false : 'position'}
-              initial={reduced ? false : { opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, x: reduced ? 0 : 40, transition: { duration: reduced ? 0 : .35 } }}
-              transition={{ duration: reduced ? 0 : .5, ease }}>
-              <DemoRow>
-                <span className="lp-icon"><Icon size={19} /></span>
-                <div><strong>{item.title}</strong><p>{item.detail}</p></div>
-                <div className="demo-actions">
-                  <button type="button" aria-expanded={expanded} aria-controls={'review-' + item.id}
-                    onClick={() => setReview(expanded ? null : item.id)}>Review <ChevronDown size={14} /></button>
-                  <button type="button" aria-label={`${queue.approve} ${item.title}`} data-approve={item.id}
-                    onClick={() => approve(item.id)}>{queue.approve}</button>
-                </div>
-              </DemoRow>
-              <Expand id={'review-' + item.id} open={expanded} duration={.4}><p>{item.plan}</p></Expand>
-            </motion.li>;
-          })}
-          </AnimatePresence>
-        </ul>
-        {!visible.length && <p className="demo-empty">{queue.empty}</p>}
-        <motion.div className="demo-bottom" layout={reduced ? false : 'position'} transition={{ duration: .5, ease }}>
-          <span role="status"><Roll value={`${approved.length} / ${queue.items.length} ${queue.approved}`} duration={.35} /></span>
-          <button ref={resetButton} onClick={() => { setApproved([]); setReview(null); setUndo(null); setFilter(0); }}>
-            <RotateCcw size={14} /> {queue.reset}
-          </button>
-        </motion.div>
-        <AnimatePresence>
-          {undo && <motion.div key={undo} className="approval-undo" initial={{ y: 12, opacity: 0 }} animate={{ y: 0, opacity: 1 }}
-            exit={{ y: 12, opacity: 0 }} transition={{ duration: reduced ? 0 : .35, ease }}>
-            <span>{queue.items.find(item => item.id === undo)?.title}</span>
-            <button onClick={() => { setApproved(ids => ids.filter(id => id !== undo)); setUndo(null); }}>Undo</button>
-          </motion.div>}
-        </AnimatePresence>
-      </motion.div>
-      </div>
-    </section>
-  );
-}
 
 export function AlertControls() {
   const [minutes, setMinutes] = useState(15);
@@ -115,6 +26,7 @@ export function AlertControls() {
   return (
     <section className="landing-section landing-container lp-split" id="controls" aria-labelledby="settings-title">
       <div>
+        <SectionLabel>{settings.label}</SectionLabel>
         <RevealTitle id="settings-title">{settings.title}</RevealTitle>
         <p className="lp-description" data-motion>{settings.intro}</p>
         <div data-motion>
@@ -124,11 +36,11 @@ export function AlertControls() {
           </label>
           {settings.sources.map((label, i) => <button className="source-switch" key={label} role="switch" aria-label={label} aria-checked={enabled[i]}
             onClick={() => setEnabled(prev => prev.map((on, index) => index === i ? !on : on))}>
-            <span>{label}<small>{settings.descriptions[i]}</small></span><i />
+            <span><b className="source-dot" aria-hidden="true" />{label}<small>{settings.descriptions[i]}</small></span><i />
           </button>)}
         </div>
       </div>
-      <div className="lp-card groups-card" data-motion>
+      <div className="alert-plot" data-motion>
         <div className="alert-flow" aria-hidden="true">
           <LandingPixels pattern="alerts" level={level} sources={enabled} />
           {[30, 20, 10, 1].map(n => <span className="alert-tick" key={n} style={{ top: (.82 - (n - 1) / 29 * .69) * 100 + '%' }}>{n} min</span>)}
@@ -145,22 +57,6 @@ export function AlertControls() {
   );
 }
 
-const toolIcons = [GitBranch, Box, Server, Radio, Terminal, Webhook, Layers, Bell];
-
-export function IntegrationGrid() {
-  return (
-    <section id="integrations" className="landing-container landing-section" aria-labelledby="tools-title">
-      <div className="landing-section-intro"><RevealTitle id="tools-title">{integrations.title}</RevealTitle><p data-motion>{integrations.intro}</p></div>
-      <ul className="lp-tools">{integrations.tools.map(([name, text], i) => {
-        const Icon = toolIcons[i];
-        return <li className="lp-card" data-motion data-motion-order={i % 4} key={name}>
-          <span className="lp-icon"><Icon size={20} /></span><h3>{name}</h3><p>{text}</p>
-        </li>;
-      })}</ul>
-    </section>
-  );
-}
-
 export function TeamExamples() {
   const [selected, setSelected] = useState(0);
   const [paused, setPaused] = useState(false);
@@ -173,20 +69,23 @@ export function TeamExamples() {
   }, [selected, paused, reduced, examples.length]);
   return (
     <section id="teams" className="landing-container landing-section lp-teams" aria-labelledby="teams-title">
-      <div data-motion onFocus={() => setPaused(true)}>
-        <h2 id="teams-title">{teams.label}</h2>
-        <div className="role-examples" aria-live={paused ? 'polite' : 'off'}>
-          {examples.map(({ role, text }, i) => (
-            <motion.p key={role} initial={false} aria-hidden={i !== selected}
-              animate={i === selected ? { opacity: 1, y: 0, filter: 'blur(0px)' } : { opacity: 0, y: -10, filter: 'blur(6px)' }}
-              transition={{ duration: reduced ? 0 : .6, delay: reduced || i !== selected ? 0 : .6, ease }}>
-              {text}
-            </motion.p>
-          ))}
-        </div>
-        <div className="role-options" role="group" aria-label="Choose a workspace role">
-          {examples.map(({ role }, i) => <button key={role} aria-pressed={i === selected}
-            onClick={() => { setPaused(true); setSelected(i); }}>{role}</button>)}
+      <div className="team-layout" data-motion onFocus={() => setPaused(true)}>
+        <RoleArt role={examples[selected].role} />
+        <div className="team-copy">
+          <h2 id="teams-title">{teams.label}</h2>
+          <div className="role-examples" aria-live={paused ? 'polite' : 'off'}>
+            {examples.map(({ role, text }, i) => (
+              <motion.p key={role} initial={false} aria-hidden={i !== selected}
+                animate={i === selected ? { opacity: 1, y: 0, filter: 'blur(0px)' } : { opacity: 0, y: -10, filter: 'blur(6px)' }}
+                transition={{ duration: reduced ? 0 : .6, delay: reduced || i !== selected ? 0 : .6, ease }}>
+                {text}
+              </motion.p>
+            ))}
+          </div>
+          <div className="role-options" role="group" aria-label="Choose a workspace role">
+            {examples.map(({ role }, i) => <button key={role} aria-pressed={i === selected}
+              onClick={() => { setPaused(true); setSelected(i); }}>{role}</button>)}
+          </div>
         </div>
       </div>
       <dl>{teams.stats.map(([count, label], i) => <div key={label} data-motion data-motion-order={i}>
@@ -200,7 +99,7 @@ export function Questions() {
   const [open, setOpen] = useState<number | null>(0);
   return (
     <section id="faq" className="landing-container landing-section lp-split lp-faq" aria-labelledby="faq-title">
-      <RevealTitle id="faq-title">{faq.title}</RevealTitle>
+      <div><SectionLabel>FAQ</SectionLabel><RevealTitle id="faq-title">{faq.title}</RevealTitle></div>
       <div data-motion>{faq.items.map(([question, answer], i) =>
         <div className="faq-item" key={question}>
           <h3><button aria-expanded={open === i} aria-controls={'answer-' + i} onClick={() => setOpen(open === i ? null : i)}>

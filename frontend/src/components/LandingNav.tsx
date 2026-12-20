@@ -3,16 +3,16 @@ import { Link } from 'react-router-dom';
 import { ArrowRight, ArrowUpRight, ChevronDown } from 'lucide-react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ease, useStaticMotion } from '../hooks/useLandingMotion';
-import { brand, links, nav, logs, queue, settings } from '../lib/landingDemo';
+import { brand, links, nav, logs, settings } from '../lib/landingDemo';
 import { OpsPilotLogo } from './OpsPilotLogo';
 import { LandingPixels } from './LandingPixels';
 
 const menus = {
-  '#architecture': [[queue.label, '#demo'], [settings.label, '#controls']],
+  '#architecture': [['Workspace preview', '#platform-preview'], [settings.label, '#controls']],
   '#platform': [[logs.label, '#observability'], nav[2]],
 } as const;
 
-const mobileNav = [nav[0], [queue.label, '#demo'], nav[1], [logs.label, '#observability'], [settings.label, '#controls'], ...nav.slice(2)] as const;
+const mobileNav = [nav[0], nav[1], [logs.label, '#observability'], [settings.label, '#controls'], ...nav.slice(2)] as const;
 
 export function LandingNav() {
   const reduced = useStaticMotion();

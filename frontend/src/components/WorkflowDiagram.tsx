@@ -92,10 +92,10 @@ export function WorkflowDiagram({ view }: { view: CapabilityId }) {
   useLayoutEffect(() => {
     const el = canvas.current, status = label.current;
     const ctx = el?.getContext('2d');
-    const button = el?.closest('button');
-    if (!el || !ctx || !button || !status) return;
+    const figure = el?.parentElement;
+    if (!el || !ctx || !figure || !status) return;
     let frame = 0, last = 0, time = 0, hover = 0;
-    const pointer = reduced ? null : trackGridPointer(el, button);
+    const pointer = reduced ? null : trackGridPointer(el, figure);
     let cols = 0, rows = 0, dx = 0, dy = 0;
     let palette = landingPalette(el);
     const plot: Plot = (col, row, opacity, color = palette.ink) => {
@@ -126,12 +126,12 @@ export function WorkflowDiagram({ view }: { view: CapabilityId }) {
     });
     size.observe(el);
     const theme = new MutationObserver(() => { palette = landingPalette(el); paint(); });
-    theme.observe(button.closest('.landing-root') ?? button, { attributeFilter: ['data-light'] });
+    theme.observe(figure.closest('.landing-root') ?? figure, { attributeFilter: ['data-light'] });
     const tick = (now: number) => {
       const dt = Math.max(0, Math.min(.05, (now - last) / 1000));
       last = now;
       pointer?.advance(dt);
-      hover += (Number(button.matches(':hover')) - hover) * 3.2 * dt;
+      hover += (Number(figure.matches(':hover')) - hover) * 3.2 * dt;
       time = (time + dt * (1 + .7 * hover)) % seconds;
       paint();
       frame = requestAnimationFrame(tick);

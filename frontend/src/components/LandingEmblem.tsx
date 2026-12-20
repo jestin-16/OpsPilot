@@ -54,7 +54,11 @@ export function LandingEmblem() {
       const cy = reduced ? height / 2 : box.top + box.height / 2;
       const size = Math.min(box.width * .56, box.height * (.53 - turn * .038)) * (.5 + .5 * form);
       const gap = size * (.46 + turn * .06 + Math.sin(time * .9) * .013);
-      const { ink, light, sparks, green: ledColor } = palette;
+      const { ink, light, sparks } = palette;
+      // The LEDs sit on dark panels even when the surrounding page is light.
+      const ledColor = light ? '#0fc48e' : palette.green;
+      const sparkDensity = light ? .007 : .015;
+      const panelHeight = size * .18;
       const center = cy - size * .085 + Math.sin(time * .9) * 4;
 
       model.setTransform(1, 0, 0, 1, 0, 0);
@@ -68,10 +72,11 @@ export function LandingEmblem() {
           const vz = side < 0 ? b : a;
           model.setTransform(vx / dx, (vz * tilt) / dy, 0, 1 / dy,
             (cx + (side < 0 ? -b : a) * half) / dx, (top + Math.abs(vx) * tilt * half) / dy);
-          // The mask encodes a light source above the rack in either theme.
-          model.fillStyle = side < 0 ? '#777' : '#484848';
-          model.fillRect(-half, 0, size, size * .18);
-          model.fillStyle = '#bbb';
+          // Cut a narrow gap in the plate below, following the projected edge.
+          if (light && layer !== 1) model.clearRect(-half, panelHeight, size, dy * 1.6);
+          model.fillStyle = side < 0 ? (light ? '#999' : '#777') : '#484848';
+          model.fillRect(-half, 0, size, panelHeight);
+          model.fillStyle = light ? '#fff' : '#bbb';
           model.fillRect(-half, 0, size, size * .024);
           model.fillStyle = '#101010';
           model.fillRect(-size * .41, size * .058, size * .44, size * .064);
@@ -83,12 +88,21 @@ export function LandingEmblem() {
           }
         }
         model.setTransform(a / dx, b * tilt / dy, -b / dx, a * tilt / dy, cx / dx, top / dy);
-        model.fillStyle = layer === -1 ? '#fff' : '#ddd';
+        if (light) {
+          // Shadow the recessed plates and catch light at the front edge.
+          const face = model.createLinearGradient(-half, -half, half, half);
+          face.addColorStop(0, layer === -1 ? '#ddd' : '#999');
+          face.addColorStop(.8, '#fff');
+          model.fillStyle = face;
+        } else {
+          model.fillStyle = layer === -1 ? '#fff' : '#ddd';
+        }
         model.fillRect(-half, -half, size, size);
         if (layer === -1) {
           // Keep the mark facing forward on the sloped top plate.
           model.rotate(-Math.PI / 4);
-          model.scale(size / 74, size / 74);
+          // Compensate for foreshortening so the small counters stay open.
+          model.scale(size / 74, size / (light ? 58 : 74));
           model.translate(-24, -24);
           model.fillStyle = '#090909';
           for (const path of logo) model.fill(path, 'evenodd');
@@ -129,7 +143,7 @@ export function LandingEmblem() {
           if (!light && !led && tone < .1) continue;
           const radius = Math.hypot(px - cx, py - center) / size;
           if (form < 1 && radius + seed * .3 > form * 1.75) continue;
-          const spark = tone > .1 && random(i + Math.floor(time * .55 + seed * 7)) < .015;
+          const spark = tone > .1 && random(i + Math.floor(time * .55 + seed * 7)) < sparkDensity;
           const wave = Math.sin(time * 2 + radius * 12 + seed * 4);
           // On paper the top plates catch light and the logo and vents hold ink.
           const shade = light ? 1.1 - .82 * tone : tone;

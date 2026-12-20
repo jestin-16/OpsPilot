@@ -98,6 +98,8 @@ export function useLandingMotion(rootRef: RefObject<HTMLElement | null>) {
     const destination = pinned
       ? window.scrollY + target.getBoundingClientRect().bottom - window.innerHeight
       : target;
+    // A hash can be resolved before Lenis measures the mounted route.
+    if (immediate) scroller.current.resize();
     scroller.current.scrollTo(destination, {
       immediate, onComplete: focus,
       ...(target.id === 'platform-preview' && { duration: .95 }),

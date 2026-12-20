@@ -1,16 +1,58 @@
-.observability-demo { margin-top: 42px; }
+/* The release runs across the page above a full-width log stream. */
+.landing-section.observability-section { padding-bottom: 0; }
+.observability-intro { margin: 0 auto clamp(48px, 6vw, 84px); }
+.observability-intro .op-release {
+  --accent: var(--positive);
+  border: 0; border-radius: 0; box-shadow: none; background: none;
+}
+.op-release :is(.op-release-header, .op-release-output) { padding-inline: 0; background: none; }
+.op-release .op-hero-workflow { background: none; }
+.op-release .op-stage-icon { border-radius: 50%; background: none; box-shadow: none; }
+.log-stage {
+  padding-block: 36px 46px;
+  --ink: #f6f3eb;
+  --muted: #b9c1bc;
+  --rule: #363d39;
+  --canvas: #121513;
+  --panel: #191d1b;
+  --inset: #202522;
+  --raised: #2d3531;
+  --positive: #76dbb0;
+  --accent: #ffc78d;
+  --negative: #ff9784;
+  background: var(--panel);
+  color: var(--ink);
+}
+.event-timeline { display: flex; padding: 14px 8px; border-bottom: 1px solid var(--rule); }
+.event-timeline button {
+  flex: 1; position: relative; display: grid; justify-items: center; gap: 10px;
+  padding-block: 10px 3px; font: 12px var(--mono); color: var(--muted); --marker: var(--positive);
+}
+.event-timeline button[data-level=WARN] { --marker: var(--accent); }
+.event-timeline button[data-level=ERROR] { --marker: var(--negative); }
+.event-timeline button:not(:last-child)::before {
+  content: ''; position: absolute; width: 100%; left: 50%; top: 14px; border-top: 1px dashed #66736c;
+}
+.event-timeline i { position: relative; width: 9px; height: 9px; background: var(--marker); box-shadow: 0 0 0 5px var(--panel); transition: transform .3s var(--ease); }
+.event-timeline button:is(:hover,[aria-pressed=true]) { color: var(--marker); }
+.event-timeline button:hover i { transform: scale(1.25); }
+.event-timeline button[aria-pressed=true] i { outline: 1px solid currentColor; outline-offset: 4px; }
+@media (max-width: 530px) {
+  .event-timeline { padding-inline: 2px; }
+  .event-timeline button { font-size: clamp(9px, 2.6vw, 11px); }
+}
 .observability-eyebrow { display: flex; align-items: center; gap: 8px; font-family: var(--mono); letter-spacing: .08em; color: var(--muted); }
-.observability-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 19px 24px; border-bottom: 1px solid var(--rule); }
+.observability-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 14px 0; border-bottom: 1px solid var(--rule); }
 .observability-breadcrumb { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--muted); }
 .observability-breadcrumb strong { font-weight: 500; color: var(--ink); }
 .observability-sample { color: var(--muted); font-size: 12px; }
 .observability-demo-body { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); }
 .observability-stream { min-width: 0; display: flex; flex-direction: column; }
-.observability-filters { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 22px 24px; }
-.observability-filters > div { display: flex; gap: 6px; }
-.observability-filters button { display: inline-flex; align-items: center; gap: 9px; min-height: 38px; padding: 7px 12px; border: 1px solid var(--rule); border-radius: 7px; font: inherit; font-size: 13px; color: var(--muted); background: var(--panel); cursor: pointer; }
+.observability-filters { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 24px 14px 0; }
+.observability-filters > div { display: flex; gap: 24px; }
+.observability-filters button { display: inline-flex; align-items: center; gap: 9px; min-height: 38px; padding: 7px 0; border-bottom: 2px solid transparent; font: inherit; font-size: 13px; color: var(--muted); background: var(--panel); cursor: pointer; }
 .observability-filters button:hover { border-color: var(--muted); color: var(--ink); }
-.observability-filters button[aria-pressed='true'] { color: var(--canvas); background: var(--ink); border-color: var(--ink); }
+.observability-filters button[aria-pressed='true'] { color: var(--positive); border-color: currentColor; }
 .observability-filters button span { font-family: var(--mono); font-size: 11px; opacity: .8; }
 .observability-filters > span { font-family: var(--mono); font-size: 11px; color: var(--muted); }
 .observability-list-heading { display: grid; grid-template-columns: 130px 1fr; gap: 18px; padding: 11px 24px; border-block: 1px solid var(--rule); background: var(--inset); color: var(--muted); font: 10px var(--mono); letter-spacing: .08em; }
@@ -29,7 +71,7 @@
 .observability-event-copy > span { display: block; font-size: 11px; color: var(--muted); margin-top: 3px; }
 .observability-event > svg { color: var(--muted); }
 .observability-event-count { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin: auto 0 0; padding: 16px 24px; font-size: 11px; color: var(--muted); }
-.observability-detail { padding: 26px; border-left: 1px solid var(--rule); background: var(--inset); }
+.observability-detail { padding: 26px 0 0 clamp(24px, 4vw, 64px); border-left: 1px solid var(--rule); }
 .observability-detail .observability-eyebrow { font-size: 11px; margin-bottom: 20px; }
 .observability-detail h3 { margin: 0; font-size: 19px; font-weight: 500; line-height: 1.4; letter-spacing: -.035em; }
 .observability-detail-description { min-height: 63px; margin: 12px 0 22px; font-size: 14px; line-height: 1.8; color: var(--muted); }
@@ -37,36 +79,36 @@
 .observability-detail dl > div { display: grid; grid-template-columns: 70px minmax(0, 1fr); gap: 10px; font-size: 12px; }
 .observability-detail dt { color: var(--muted); }
 .observability-detail dd { margin: 0; overflow-wrap: anywhere; }
-.observability-release { display: flex; align-items: center; gap: 13px; margin-top: 22px; padding: 15px; border: 1px solid var(--rule); border-radius: var(--small-radius); background: var(--panel); }
+.observability-release { display: flex; align-items: center; gap: 13px; margin-top: 22px; padding: 0; }
 .observability-release > svg { flex-shrink: 0; }
 .observability-release span { display: block; font: 10px var(--mono); color: var(--muted); letter-spacing: .05em; }
 .observability-release strong { display: block; font-size: 13px; font-weight: 500; margin-top: 5px; }
 .observability-release p { font: 11px var(--mono); color: var(--muted); margin: 5px 0 0; }
 .observability-context-note { font-size: 11px; line-height: 1.6; color: var(--muted); margin: 12px 0 0; }
-.observability-footer { display: flex; align-items: center; justify-content: center; gap: 20px; padding-top: 20px; }
+.observability-footer { display: flex; align-items: center; justify-content: center; gap: 20px; padding-top: 26px; }
 .observability-footer p { margin: 0; font-size: 14px; color: var(--muted); }
-.observability-footer a { display: inline-flex; align-items: center; gap: 12px; min-height: 44px; font-size: 14px; color: var(--ink); text-decoration: none; }
-.observability-footer a:hover { text-decoration: underline; }
+.observability-footer a { display: inline-flex; align-items: center; gap: 12px; min-height: 44px; font-size: 14px; font-weight: 550; color: var(--ink); border-bottom: 1px solid currentColor; }
+.observability-footer a:hover svg { transform: translateX(4px); }
 @media (max-width: 1050px) {
   .observability-demo-body { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); }
   .observability-event, .observability-list-heading { grid-template-columns: 65px minmax(0, 1fr); gap: 14px; padding-inline: 20px; }
   .observability-event-meta { align-items: start; flex-direction: column; gap: 4px; }
   .observability-event > svg { display: none; }
-  .observability-filters { padding-inline: 20px; }
+  .observability-filters { padding-inline: 0; }
   .observability-filters > span { display: none; }
 }
 @media (max-width: 760px) {
   .observability-demo-body { grid-template-columns: minmax(0, 1fr); }
   .observability-breadcrumb > :is(span, svg:nth-child(3)), .observability-event-count span { display: none; }
-  .observability-toolbar { padding: 18px 16px; }
-  .observability-detail { border-left: 0; border-top: 1px solid var(--rule); padding: 24px 20px; }
+  .observability-toolbar { padding-block: 18px; }
+  .observability-detail { border-left: 0; border-top: 1px solid var(--rule); padding: 24px 0; }
   .observability-detail-description { min-height: 0; }
-  .observability-event-count { padding-inline: 20px; }
+  .observability-event-count { padding-inline: 0; }
+  .observability-events { min-height: auto; }
 }
 @media (max-width: 420px) {
-  .observability-filters, .observability-list-heading, .observability-event { padding-inline: 14px; }
-  .observability-filters button { min-height: 44px; padding-inline: 9px; font-size: 12px; gap: 6px; }
+  .observability-list-heading, .observability-event { padding-inline: 10px; }
+  .observability-filters button { min-height: 44px; font-size: 12px; gap: 6px; }
   .observability-event { min-height: 78px; gap: 8px; }
-  .observability-events { min-height: 390px; }
   .observability-event-copy strong { font-size: 12px; }
 }

@@ -1,5 +1,5 @@
 import { ReleasePreview } from './LandingHero';
-import { RevealTitle } from './LandingMotion';
+import { RevealTitle, SectionLabel } from './LandingMotion';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, ArrowUpRight, ChevronRight, GitBranch, Search, Terminal } from 'lucide-react';
@@ -17,16 +17,25 @@ export function ObservabilitySection({ onDeploy }: { onDeploy?: () => void }) {
       <div className="landing-container">
         <div className="lp-split observability-intro">
           <div>
+            <SectionLabel>{copy.label}</SectionLabel>
             <RevealTitle id="observability-title">{copy.title}</RevealTitle>
             <p className="lp-description" data-motion>{copy.intro}</p>
           </div>
           <ReleasePreview onDeploy={onDeploy} />
         </div>
-
-        <div className="observability-demo lp-card" data-motion>
+      </div>
+      <div className="log-stage">
+        <div className="observability-demo landing-container" data-motion>
           <div className="observability-toolbar">
             <div className="observability-breadcrumb"><Terminal size={16} aria-hidden="true" /><span>{platform.workspace}</span><ChevronRight size={12} aria-hidden="true" /><strong>{copy.name}</strong></div>
             <span className="observability-sample">{platform.sample}</span>
+          </div>
+          <div className="event-timeline" role="group" aria-label="Release timeline">
+            {SAMPLE_EVENTS.map(event => <button key={event.id} type="button" data-level={event.level} aria-pressed={selected.id === event.id}
+              aria-label={`Inspect ${event.level} at ${event.time}`} aria-controls="observability-event-detail"
+              onClick={() => { setErrorsOnly(false); setSelectedId(event.id); }}>
+              <i />{event.time}
+            </button>)}
           </div>
           <div className="observability-demo-body">
             <div className="observability-stream">

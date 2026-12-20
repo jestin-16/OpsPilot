@@ -74,7 +74,7 @@ html:has(.landing-root[data-light]) { background: #faf9f6; color-scheme: light; 
 .landing-nav-actions { justify-content: flex-end; gap: 10px; }
 .landing-nav-links > a, .landing-nav-links button { color: var(--muted); font-size: 15px; padding-block: 12px; }
 .landing-nav-links :is(button,a):is([aria-current], :hover), .landing-mobile-menu a[aria-current] { color: var(--ink); }
-.landing-nav-launch, .landing-nav-signin, .op-hero-primary, .op-hero-secondary, .approval-demo li button {
+.landing-nav-launch, .landing-nav-signin, .op-hero-primary, .op-hero-secondary {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -92,7 +92,7 @@ html:has(.landing-root[data-light]) { background: #faf9f6; color-scheme: light; 
 .landing-nav-launch, .landing-nav-signin { min-height: 44px; padding-inline: 20px; }
 .landing-nav-signin, .op-hero-secondary { background: var(--raised); color: var(--ink); }
 .op-hero-secondary { background: transparent; }
-.landing-root :is(.op-hero-primary, .landing-nav-launch, .approval-demo li button):hover { background: var(--accent); }
+.landing-root :is(.op-hero-primary, .landing-nav-launch):hover { background: var(--accent); }
 .landing-root :is(.op-hero-secondary, .landing-nav-signin):hover { color: var(--accent); }
 .landing-root a svg { transition: transform .25s; }
 .landing-root :is(.op-hero-primary, .landing-nav-launch):hover svg { transform: translate(2px, -2px); }

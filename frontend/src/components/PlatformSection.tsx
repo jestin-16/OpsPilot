@@ -1,7 +1,6 @@
 import { useRef } from 'react';
-import { RevealTitle } from './LandingMotion';
-import { Activity, ArrowDownRight, Check, CheckCheck, ChevronLeft, ChevronRight, GitBranch, GitCommitHorizontal, LockKeyhole, Server, Terminal } from 'lucide-react';
-import { OpsPilotMark } from './OpsPilotLogo';
+import { RevealTitle, SectionLabel } from './LandingMotion';
+import { Activity, Check, CheckCheck, ChevronLeft, ChevronRight, GitBranch, GitCommitHorizontal, LockKeyhole, Server, Terminal } from 'lucide-react';
 import { SAMPLE_EVENTS, SAMPLE_RELEASE, capabilities as CAPABILITIES, platform as copy, hero } from '../lib/landingDemo';
 import { WorkflowDiagram } from './WorkflowDiagram';
 import '../styles/platform.css';
@@ -71,33 +70,40 @@ export function PlatformSection({ selected, onSelect, navigate }: PlatformSectio
     <section id="platform" className="platform-section landing-section" aria-labelledby="platform-title">
       <div className="landing-container">
         <div className="landing-section-intro">
-          <RevealTitle id="platform-title">{copy.title}</RevealTitle>
+          <div><SectionLabel>{copy.label}</SectionLabel><RevealTitle id="platform-title">{copy.title}</RevealTitle></div>
           <p data-motion>{copy.intro}</p>
         </div>
-        <div className="platform-options" role="group" aria-label={copy.selector}>
-          {CAPABILITIES.map(({ id, shortLabel, description }, index) => {
-            return (
-              <button type="button" key={id} data-motion data-motion-order={index % 2} className="platform-option lp-card" aria-pressed={selected === id}
-                aria-controls="platform-preview" onClick={() => {
-                  onSelect(id);
-                  if (preview.current) navigate(preview.current);
-                }}>
-                <WorkflowDiagram view={id} />
-                <span className="feature-copy"><strong>{shortLabel}<ArrowDownRight size={18} aria-hidden="true" /></strong><span>{description}</span></span>
-              </button>
-            );
-          })}
+        <div className="platform-options" role="group" aria-label={copy.selector} data-motion>
+          {CAPABILITIES.map(({ id, shortLabel }, i) => (
+            <button type="button" key={id} className="platform-option" aria-pressed={selected === id}
+              aria-controls="platform-preview" onClick={() => {
+                onSelect(id);
+                const panel = preview.current;
+                if (!panel) return;
+                const bounds = panel.getBoundingClientRect();
+                if (bounds.top >= 80 && bounds.bottom <= innerHeight) panel.focus({ preventScroll: true });
+                else navigate(panel);
+              }}>
+              <span aria-hidden="true">0{i + 1}</span>{shortLabel}
+            </button>
+          ))}
         </div>
-        <div ref={preview} tabIndex={-1} id="platform-preview" className="platform-preview lp-card" data-motion role="region" aria-label={active.view}>
-          <div className="platform-preview-bar">
-            <OpsPilotMark size={24} /><span>{copy.workspace}</span><ChevronRight size={13} /><span aria-live="polite">{active.view}</span>
-            <small>{copy.sample}</small>
-            <div className="preview-controls">
-              <button aria-label={`Previous view, ${previous.view}`} onClick={() => onSelect(previous.id)}><ChevronLeft size={16} /></button>
-              <button aria-label={`Next view, ${next.view}`} onClick={() => onSelect(next.id)}><ChevronRight size={16} /></button>
-            </div>
+        <div ref={preview} tabIndex={-1} id="platform-preview" className="platform-preview" data-motion role="region" aria-label={active.view}>
+          <div className="platform-figure">
+            <WorkflowDiagram key={selected} view={selected} />
+            <p>{active.description}</p>
           </div>
-          <div className="platform-preview-body" key={selected}><PlatformPreview view={selected} /></div>
+          <div className="platform-data">
+            <div className="platform-preview-bar">
+              <span aria-live="polite">{active.view}</span>
+              <small>{copy.sample}</small>
+              <div className="preview-controls">
+                <button aria-label={`Previous view, ${previous.view}`} onClick={() => onSelect(previous.id)}><ChevronLeft size={18} /></button>
+                <button aria-label={`Next view, ${next.view}`} onClick={() => onSelect(next.id)}><ChevronRight size={18} /></button>
+              </div>
+            </div>
+            <div className="platform-preview-body" key={selected}><PlatformPreview view={selected} /></div>
+          </div>
         </div>
       </div>
     </section>

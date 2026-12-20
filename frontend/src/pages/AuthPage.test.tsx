@@ -81,6 +81,19 @@ describe('AuthPage', () => {
     expect(options.some(opt => opt?.includes('Admin'))).toBe(false);
   });
 
+  it('distinguishes the two signup password visibility controls', async () => {
+    const user = userEvent.setup();
+    renderWithRouter('/signup');
+    const confirmation = screen.getByLabelText('Confirm password');
+    const toggle = screen.getByRole('button', { name: 'Show password confirmation' });
+    expect(toggle).toHaveAttribute('aria-controls', confirmation.id);
+    await user.click(toggle);
+    expect(confirmation).toHaveAttribute('type', 'text');
+    expect(screen.getByRole('button', { name: 'Show password' })).toHaveAttribute('aria-pressed', 'false');
+    await user.click(screen.getByRole('button', { name: 'Hide password confirmation' }));
+    expect(confirmation).toHaveAttribute('type', 'password');
+  });
+
   it('switches to signup mode when clicking the header switch button', async () => {
     const user = userEvent.setup();
     renderWithRouter('/login');
@@ -224,10 +237,10 @@ describe('AuthPage', () => {
     const animate = vi.fn().mockReturnValue({ playState: 'running', cancel });
     panels.animate = animate;
 
-    await user.click(within(login).getByRole('link', { name: 'Register' }));
+    await user.click(screen.getByRole('link', { name: 'Register' }));
     expect(animate.mock.calls[0][0]).toEqual([{ height: '400px' }, { height: '600px' }]);
     vi.spyOn(panels, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 400, 480));
-    await user.click(within(signup).getByRole('link', { name: 'Sign in' }));
+    await user.click(screen.getByRole('link', { name: 'Sign in' }));
     expect(cancel).toHaveBeenCalledOnce();
     expect(animate.mock.calls[1][0]).toEqual([{ height: '480px' }, { height: '400px' }]);
     expect(login).not.toHaveAttribute('inert');

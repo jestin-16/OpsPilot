@@ -2,6 +2,10 @@ import { useEffect, useRef, type ReactNode } from 'react';
 import { animate, AnimatePresence, motion } from 'framer-motion';
 import { ease, useStaticMotion } from '../hooks/useLandingMotion';
 
+export function SectionLabel({ children }: { children: string }) {
+  return <span className="section-label" data-motion>{children}</span>;
+}
+
 export function RevealTitle({ id, children }: { id: string; children: string }) {
   return <h2 id={id} className="reveal-title" data-motion>
     <span className="sr-only">{children}</span>

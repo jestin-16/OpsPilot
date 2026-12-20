@@ -10,7 +10,7 @@ import { LandingPixels } from '../components/LandingPixels';
 import { RevealTitle } from '../components/LandingMotion';
 import { useOpsPilotTheme } from '../lib/theme';
 import { useLandingMotion } from '../hooks/useLandingMotion';
-import { ApprovalDemo, AlertControls, IntegrationGrid, TeamExamples, Questions } from '../components/LandingExtras';
+import { AlertControls, TeamExamples, Questions } from '../components/LandingExtras';
 import { links, positioning, closing } from '../lib/landingDemo';
 import '../styles/landing.css';
 import '../styles/landing-composition.css';
@@ -91,18 +91,16 @@ export function LandingPage() {
             <div className="story-target" aria-hidden="true" />
           </div>
         </section>
-        <ApprovalDemo />
         <PlatformSection selected={capability} onSelect={setCapability} navigate={navigate} />
         <ObservabilitySection onDeploy={() => setCapability('deployments')} />
         <AlertControls />
-        <IntegrationGrid />
         <TeamExamples />
         <Questions />
         <section className="landing-closing" aria-labelledby="closing-title">
           <LandingPixels pattern="closing" />
           <div className="landing-container landing-closing-inner">
             <RevealTitle id="closing-title">{closing}</RevealTitle>
-            <p className="lp-description" data-motion>Connect a repository and follow your first deployment from the build log to the running service.</p>
+            <p className="lp-description" data-motion>Connect a repository to follow your first deployment in OpsPilot.</p>
             <div className="op-hero-actions" data-motion>
               <Link to="/signup" className="op-hero-primary">{links.create} <ArrowUpRight size={16} aria-hidden="true" /></Link>
               <Link to="/dashboard" className="op-hero-secondary">{links.console} <ArrowRight size={15} aria-hidden="true" /></Link>

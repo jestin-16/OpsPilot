@@ -20,7 +20,7 @@ export const seo = {
 };
 
 export const nav = [
-  ['How it works', '#architecture'], ['Platform', '#platform'], ['Integrations', '#integrations'],
+  ['How it works', '#architecture'], ['Platform', '#platform'],
   ['Teams', '#teams'], ['FAQ', '#faq'],
 ] as const;
 export const links = {
@@ -47,27 +47,14 @@ export const positioning = {
   ],
 } as const;
 
-// Placeholder demo scenarios only. No API calls or live changes.
-export const queue = {
-  label: 'Interactive demo', title: 'Review a fix before it runs.',
-  intro: 'Inspect a proposed fix, then approve it or leave it pending. This demo uses sample incidents.',
-  heading: 'Pending approvals', filters: ['All', 'Kubernetes', 'Pipelines'], filterLabel: 'Filter pending approvals',
-  approve: 'Approve', approved: 'approved', reset: 'Reset demo', empty: 'No pending approvals here.',
-  items: [
-    { id: 'api', plan: 'Replace the failing pod and wait for the new instance to pass its readiness check.', type: 1, title: 'Restart failing API pod', detail: 'api-service · production · CrashLoopBackOff' },
-    { id: 'web', plan: 'Retry the same commit on a fresh runner. Keep the current deployment active.', type: 2, title: 'Rerun frontend build', detail: 'web-client · main · runner timeout' },
-    { id: 'worker', plan: 'Drain the worker before restarting it. Resume processing after the health check passes.', type: 1, title: 'Restart stalled queue worker', detail: 'worker-02 · staging · readiness probe failed' },
-    { id: 'test', plan: 'Run the failed suite again against the same build and save the new test report.', type: 2, title: 'Retry integration tests', detail: 'api-service · main · connection reset' },
-  ],
-};
 export const capabilities = [
   { id: 'deployments', shortLabel: 'Deployments', description: 'Check the commit, branch and environment for each deployment.', view: 'Deployment pipeline' },
   { id: 'infrastructure', shortLabel: 'Infrastructure', description: 'Check node health, pod restarts and resource usage across the cluster.', view: 'Infrastructure overview' },
   { id: 'logs', shortLabel: 'Logs & signals', description: 'Follow container logs to see how a service responded after a release.', view: 'Service logs' },
-  { id: 'access', shortLabel: 'Access & roles', description: 'Review team permissions and see who made each change.', view: 'Access and activity' },
+  { id: 'access', shortLabel: 'Access & roles', description: 'See who can approve a fix and trace each action in the audit trail.', view: 'Access and activity' },
 ] as const;
 export const platform = {
-  label: 'Platform', title: 'Inside the workspace.', intro: 'Select a card to explore a sample deployment, its infrastructure, logs and team permissions.', selector: 'Explore platform capabilities',
+  label: 'Platform', title: 'Inside the workspace.', intro: 'Follow a sample release across deployments, infrastructure, logs and team access.', selector: 'Explore platform capabilities',
   workspace: 'Workspace', sample: 'Sample data', deployed: 'Deployed', commit: 'Refine request handling',
   pipeline: ['Source', 'Build', 'Checks', 'Deploy'], complete: 'Source, build, checks, and deployment complete',
   repo: 'Repository', repoName: 'acme / api-service', branch: 'Branch', branchName: 'main', environment: 'Environment',
@@ -77,12 +64,12 @@ export const platform = {
   runtimeNote: 'A clear view of the services behind your product.', stream: 'Container log stream', logProvider: 'Loki',
   query: '{ service="api-service" }', logNote: 'The details you need, with their context intact.',
   access: 'Workspace access', permissions: 'Roles & permissions', accessTag: 'RBAC',
-  roles: [['Admin', 'Manage workspace and access'], ['DevOps', 'Monitor infrastructure and deployments'], ['Developer', 'Manage projects and integrations']],
-  audit: 'Audit trail', recorded: 'Deployment recorded', owner: 'DevOps · 2m ago', accessNote: 'Clear permissions. Accountable changes.',
+  roles: [['Admin', 'Manage workspace and access'], ['DevOps', 'Review and approve runbooks'], ['Developer', 'Manage projects and integrations']],
+  audit: 'Audit trail', recorded: 'Pod restart approved', owner: 'DevOps · 2m ago', accessNote: 'Review the target pod and expected impact before approving a restart.',
 };
 export const logs = {
   label: 'Observability', title: 'What changed in production?',
-  intro: 'Select an event to see its source and the nearest release. Filter for errors to find the database timeout.',
+  intro: 'A database request timed out just after a release. Select a log entry to investigate what happened.',
   name: 'Service logs', filter: 'Filter sample logs', all: 'All events', errors: 'Errors only', time: 'Time / level', event: 'Event',
   group: 'Sample log events', select: 'Select an event to inspect it', details: 'Selected event details', detailTitle: 'Event details',
   service: 'Service', source: 'Source', timestamp: 'Timestamp', level: 'Level', release: 'Nearby deployment',
@@ -93,19 +80,10 @@ export const settings = {
   sources: ['Pod health', 'Pipeline events', 'Service logs'],
   descriptions: ['Restarts and failed health checks', 'Build failures and retries', 'Timeouts and application errors'],
   label: 'Alert grouping demo', title: 'Group alerts that arrive together.',
-  intro: 'Drag the slider or the chart marker to see how many sample alerts fall within the same time window.',
+  intro: 'Choose which signals to include, then adjust the time window to see how many alerts belong together.',
   slider: 'Grouping window', unit: 'min', alerts: 'Sample alerts', groups: 'Groups', grouped: 'Grouped with others',
   // Placeholder alert arrival times in minutes since the start of the demo.
   times: [0, 2, 7, 9, 11, 18, 20, 28, 30, 33, 39, 40, 43, 51, 55, 59],
-};
-export const integrations = {
-  label: 'Integrations', title: 'Works with your stack.', intro: 'Connect your build pipeline, containers and monitoring tools. Send alerts to the people on call.',
-  tools: [
-    ['GitHub', 'Connect commits and workflow runs.'], ['Docker', 'Check containers and their logs.'],
-    ['Kubernetes', 'See cluster and pod health.'], ['Prometheus', 'Track service metrics.'],
-    ['Grafana Loki', 'Search container logs.'], ['Jenkins', 'Follow CI builds.'],
-    ['Slack', 'Send alerts to a channel.'], ['PagerDuty', 'Route incidents to on-call teams.'],
-  ],
 };
 export const teams = {
   label: 'OpsPilot by role',
@@ -115,7 +93,7 @@ export const teams = {
     { role: 'Admin', text: 'Review who has access to a project and check the audit trail for recent changes.' },
   ],
   stats: [
-    [integrations.tools.length, 'Featured integrations'], [capabilities.length, 'Workspace previews'],
+    [capabilities.length, 'Workspace previews'],
     [platform.roles.length, 'Workspace roles'],
   ],
 } as const;
@@ -125,7 +103,7 @@ export const faq = {
     ['What does OpsPilot connect?', 'OpsPilot connects deployment history, container health, metrics and logs within each project. Start with your repository and add the tools you use in production.'],
     ['Do I have to change my CI pipeline?', 'You can track existing GitHub Actions and Jenkins builds. OpsPilot shows the release alongside the services it affects.'],
     ['Who can approve a remediation?', 'Project owners, DevOps users and admins can approve supported runbooks. OpsPilot records the action for review.'],
-    ['Does the demo change my infrastructure?', 'No. The examples on this page use sample data. You can replay the release and reset approvals without connecting a project.'],
+    ['Does the demo change my infrastructure?', 'No. You can explore sample logs and group alerts without connecting a project.'],
     ['Can I run OpsPilot on my own infrastructure?', 'Yes. OpsPilot includes a Docker Compose setup for the frontend, backend services and observability tools.'],
   ],
 };

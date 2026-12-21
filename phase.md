@@ -21,17 +21,13 @@ Phase 1 established the core Internal Developer Platform (RBAC, Projects, Deploy
 
 ## 2. Core Design Pattern: How Tools, Notifications & AI Work Together
 
-To avoid fragmented error views across different screens, OpsPilot Phase 2 separates **deep inspection** from **centralized AI triage**:
+Tool pages expose the raw evidence. The Notification Center brings failures together for triage, and Incident Management handles recovery.
 
-1. **Tool Pages = Deep Raw Inspection**
-   Each section (`GitHub Activity`, `Kubernetes`, `Docker`, `Blackbox Probes`, `Deployments`, `System Logs`) stays focused on live telemetry, raw logs, container/pod state, and resource controls.
-2. **Notification Center = Unified Cross-Tool Error Inbox & AI Triage**
-   Whenever *any* integrated tool reports a failure (CI/CD failure, `CrashLoopBackOff`, container crash, Blackbox TLS/HTTP failure, deployment error, or log anomaly):
-   - It creates a normalized notification tagged by source (`GITHUB_ACTIONS`, `KUBERNETES`, `DOCKER`, `BLACKBOX`, `DEPLOYMENT`, `INCIDENT`, `SYSTEM_LOGS`).
-   - It automatically maps the error context to `ai-service` (`/api/v1/ai/analyze-pipeline` or `/api/v1/ai/analyze-error`) via `ErrorNotificationAiService`.
-   - Every error card displays: **What happened (How the error occurred)**, **How to fix it (Rectification / Rescue)**, a **Re-analyze with AI** button, and a **deep link** straight back to the failing tool/logs.
-3. **Guided Rescue = Safe Execution (Step 7 — Implemented)**
-   Instead of stopping at text advice, AI remediation suggestions connect to symptom-matched runbooks and human-approved operational actions (`RemediationService` + `GuidedRemediation.tsx` for Kubernetes pod restart/scaling, Docker container start/restart, CI/CD reruns, and deployment rollbacks) with full `remediation_executions` and `audit_logs` persistence.
+1. **Inspect the source.** Use GitHub Activity, Kubernetes, Docker, Blackbox Probes, Deployments or System Logs to inspect logs, telemetry and resource state.
+2. **Triage in the Notification Center.** For events routed through [ErrorNotificationAiService](backend/shared-lib/src/main/java/com/opspilot/service/ErrorNotificationAiService.java), the service normalizes the source, fills missing diagnosis and remediation fields using AI or fallback guidance, then saves the notification. Select **Generate AI Rescue** or **Refresh AI Rescue** to request analysis. Follow the source link for raw evidence or **Investigate incident** when both project and incident IDs are available.
+3. **Review and approve a rescue.** In Incident Management, review the matched runbook, target and expected impact. `RemediationService` checks authorization and explicit approval before execution and records the outcome in `remediation_executions` and `audit_logs`.
+
+**Coverage gap.** The diagram shows the target workflow. Generic webhook logs, repository webhook failures, Blackbox failures, SLO breaches and scheduled Kubernetes pod checks still need work to reach the inbox consistently. Workstream 2 tracks these paths and the direct link to Guided Remediation.
 
 ```text
 ┌─────────────────────────────────────────────────────────────────────────┐
@@ -41,8 +37,8 @@ To avoid fragmented error views across different screens, OpsPilot Phase 2 separ
                                     │ Failure / Anomaly Event
                                     ▼
 ┌─────────────────────────────────────────────────────────────────────────┐
-│             Unified Notification Pipeline (observability-service)       │
-│  Normalize Source Type ─▶ Persist Notification ─▶ Enrich via ai-service │
+│       Notification pipeline (core-service + observability-service)      │
+│     Normalize source ─▶ AI analysis or fallback ─▶ Save notification    │
 └───────────────────────────────────┬─────────────────────────────────────┘
                                     │
           ┌─────────────────────────┴─────────────────────────┐
@@ -66,11 +62,11 @@ To avoid fragmented error views across different screens, OpsPilot Phase 2 separ
 
 | Layer | Implemented in OpsPilot (Phase 1 + Phase 2) | Next Steps & Phase 3 Evolution |
 |---|---|---|
-| **Frontend** | React, TypeScript, Tailwind CSS (Nginx ingress on `:80` / `:8080`); Unified Notification Center, Operational Timeline (`OperationalInsights.tsx`), Pre-Deploy Risk (`DeploymentRisk.tsx`), Predictive Anomalies (`PredictiveAnomalyPanel.tsx`), Alert Correlation (`AlertCorrelationPanel.tsx`), Guided Remediation (`GuidedRemediation.tsx`), Capacity/Cost (`CapacityCostPanel.tsx`), SLOs (`SourceReliability.tsx`, `BlackboxMonitoring.tsx`), AI Copilot & Admin AI Drift view | Selenium E2E coverage for Phase 2 workflows; direct remediation deep-links from Notification Center |
+| **Frontend** | React, TypeScript, Tailwind CSS (Nginx ingress on `:80` / `:8080`); Unified Notification Center, Operational Timeline (`OperationalInsights.tsx`), Pre-Deploy Risk (`DeploymentRisk.tsx`), Predictive Anomalies (`PredictiveAnomalyPanel.tsx`), Alert Correlation (`AlertCorrelationPanel.tsx`), Guided Remediation (`GuidedRemediation.tsx`), Capacity/Cost (`CapacityCostPanel.tsx`), SLOs (`SourceReliability.tsx`, `BlackboxMonitoring.tsx`), AI Copilot with tool traces and approval controls, and Admin AI Drift view | Selenium E2E coverage for Phase 2 workflows; direct remediation deep-links from Notification Center |
 | **Core Backend** | Spring Boot `core-service` (`:8082`) — Auth/RBAC, Projects, CI/CD, Deployments, Incidents, K8s; `InvestigationService`, `DeploymentRiskService`, `MetricDetector`/`AnomalyRecorder`, `IncidentCorrelationService`, `RemediationService`, `AwsCostService`, `SloService` (Flyway `V1`–`V34`) | Scheduled K8s pod failure watcher; production alert-rule threshold calibration; live cluster/Docker/AWS IAM validation |
-| **Observability Backend** | Spring Boot `observability-service` (`:8083`) — Metrics, Loki queries, Webhooks, Notifications, AI bridge (`ErrorNotificationAiService`, `PipelineAiAnalysisService`, `AiAssistantService`, `CopilotEvidenceSupport`, `LogIngestService` batch classification) | Route `GenericWebhookIngestController` severe logs, `BlackboxService` failures, and `SloService` breaches through `ErrorNotificationAiService`; scheduled Blackbox SLO probing |
+| **Observability Backend** | Spring Boot `observability-service` (`:8083`) — Metrics, Loki queries, Webhooks, Notifications, AI bridge (`ErrorNotificationAiService`, `PipelineAiAnalysisService`, `AiAssistantService`, `AgentToolExecutor`, `CopilotEvidenceSupport`, `LogIngestService` batch classification) | Route `GenericWebhookIngestController` severe logs, `BlackboxService` failures, and `SloService` breaches through `ErrorNotificationAiService`; scheduled Blackbox SLO probing |
 | **Log Streaming** | Spring Boot `log-watcher-service` (`:8084`) — Real-time K8s pod log SSE | Stream severe pod log patterns directly into notification + incident correlation |
-| **AI Microservice** | Python FastAPI `ai-service` (`:8086`) — `OpsPilot-NeuralTransformer-v2` (ONNX INT8, 15 classes) + `AIOpsSeq2SeqTransformer` (`/health`, `/model-info`, `/metrics`, `/drift-check`, `/diagnose`, `/analyze-pipeline`, `/analyze-error`, `/chat`, `/classify`, `/classify/batch`) | Rebuild `.venv` for current workspace path; scheduled drift checks & `retrain_job.py` alerts; RAG over resolved incidents & runbooks |
+| **AI Microservice** | Python FastAPI `ai-service` (`:8086`) — `OpsPilot-NeuralTransformer-v2` (ONNX INT8, 15 classes), `AIOpsSeq2SeqTransformer` and a hybrid planner with optional Ollama (`/agent`, `/health`, `/model-info`, `/metrics`, `/drift-check`, `/diagnose`, `/analyze-pipeline`, `/analyze-error`, `/chat`, `/classify`, `/classify/batch`) | Verify live Ollama tool calls and fallback in Compose, schedule drift checks and add retrieval over resolved incidents and runbooks |
 | **Data & Telemetry** | PostgreSQL 15, Prometheus, Grafana Loki, Grafana (`monitoring` profile), Blackbox Exporter, AWS Cost Explorer SigV4 client | Full `docker compose up --build` validation; live Prometheus label coverage (`project`, `environment`, `source`, HTTP metrics) |
 
 ---
@@ -89,11 +85,11 @@ To avoid fragmented error views across different screens, OpsPilot Phase 2 separ
 
 ### Progress Overview
 
-- [x] **Step 1 — Git, GitHub Actions Logs, Commit & Pull Request Logs + Cross-Tool AI Notifications** *(Completed 2026-12-09)*
+- [x] **Step 1 — GitHub Actions, commit and pull request logs, and the AI notification inbox** *(Baseline completed 2026-12-09, remaining sources in Workstream 2)*
 - [x] **Step 2 — Intelligent Incident Analysis & Unified Operational Insights** *(Modules 1 & 3, verified 2026-12-16)*
 - [x] **Step 3 — Deployment Intelligence & Pre-Deploy Risk Recommendations** *(Module 2 — implemented)*
 - [x] **Step 4 — Anomaly Detection & Predictive Monitoring** *(Module 4 — implemented)*
-- [x] **Step 5 — Grounded AI Operations Assistant with RBAC** *(Module 5 — implemented)*
+- [x] **Step 5 — Project-scoped Copilot and hybrid AI agent** *(Module 5 — agent added 2026-12-17)*
 - [x] **Step 6 — Intelligent Alert Correlation & Noise Reduction** *(Module 6 — implemented)*
 - [x] **Step 7 — Guided Remediation & Runbook Assistant (Human-Approved Rescue)** *(Module 7 — implemented)*
 - [x] **Step 8 — Infrastructure Capacity & Cost Optimization** *(Module 8 — implemented)*
@@ -101,20 +97,33 @@ To avoid fragmented error views across different screens, OpsPilot Phase 2 separ
 
 ---
 
-### Implementation checkpoint · 17 December 2026
+### Implementation checkpoint · 21 December 2026
 
-All Phase 2 modules (Steps 1–9) now have application implementations and regression test coverage. Remaining items reflect live production calibration or cluster/cloud credential validation in the target environment.
+The Phase 2 baseline (`6991ff6`, 17 December) covers Steps 1–9 and migrations V1–V34. **Workstream 2 is next.** Start by mapping each alert type to its source so users can find errors in the correct inbox tab even when the message omits the tool name.
+
+Since the baseline, Copilot gained a multi-step agent and optional Ollama support. The [landing page](frontend/src/pages/LandingPage.tsx) now pairs an interactive deployment walkthrough with sample logs and a timeline. The landing and sign-in pages share a theme preference. The canvas emblem and particles respond to pointer movement and scrolling, respect reduced motion and pause offscreen. These previews use [sample data](frontend/src/lib/landingDemo.ts).
 
 | Step | Available now | Remaining work |
 |---|---|---|
-| 2 | Open linked incidents in the inbox, page through project history, inspect automatic reports and request a fresh investigation. | Verified on disposable PostgreSQL and Prometheus with a scheduled memory alert. Older notices without incident IDs retain project navigation. |
+| 1 | The inbox groups related notifications by incident, filters by tool and supports on-demand AI analysis. | Complete source mapping, automatic delivery and direct remediation navigation (W2.1–W2.6). |
+| 2 | Open linked incidents in the inbox, page through project history, inspect automatic reports and request a fresh investigation. | Verify live log ingestion and notification delivery. Older notices without incident IDs retain project navigation. |
 | 3 | Live Operations and the project deployment dialog share an authorized risk endpoint (`GET /api/v1/projects/{projectId}/deployments/risk`). `DeploymentRiskService` emits itemized `factors`, historical failure rates, rollout strategies, and empirical `calibration` / `calibrationSummary` metrics (Laplace-smoothed tier rates & sample-size guidance). Users can save pre-deploy risk checks (`POST /api/v1/projects/{projectId}/deployments/risk/checks`) that link once to the next matching completed manual deployment and surface in `DeploymentRisk.tsx`. | Calibrate production heuristic weights against real cluster outcomes once >=10 linked checks per environment accumulate. |
 | 4 | Prometheus scans compare CPU, memory, network egress, HTTP 5xx rates and latency against distinct minute-aligned baseline observations. Active project anomaly incidents (`OPEN`, `INVESTIGATING`, `MITIGATED`) persist stable signal+condition state via Flyway [V30](backend/shared-lib/src/main/resources/db/migration/V30__incident_anomaly_signals.sql), emit enriched Metrics notifications, and expose learned baselines, `3σ` thresholds, linear slope saturation ETAs, and active signals via `GET /api/v1/projects/{projectId}/anomalies` (`AnomalyMonitoringController` + `PredictiveAnomalyPanel.tsx`). | Tune per-service baseline sigma multipliers against live production traffic traces. |
-| 5 | Enforces project RBAC on `/query` and `/chat` before telemetry or AI calls; handles scoped queries across deployments, incidents, logs, pipeline failure evidence, and project-labelled Prometheus CPU/memory and `kube_pod_status_phase` pod phases (plus DB pod records, secret redaction, deterministic fallbacks, and clickable deep links). | Validate project labels and pod phase coverage in the target cluster. |
+| 5 | Copilot checks project access, retrieves scoped evidence and offers a hybrid agent for workspace questions. The drawer can show tool results and actions awaiting approval. | Verify live Ollama and fallback behavior, project labels, pod phases and the full proposal flow from the drawer. |
 | 6 | Cross-tool alert correlation (`IncidentCorrelationService`, Flyway [V31](backend/shared-lib/src/main/resources/db/migration/V31__alert_correlation_intelligence.sql)) carries `environment` and `service` identifiers, groups cross-tool failure signals within configurable project windows without merging across environments, scores blast radius (`SERVICE` / `ENVIRONMENT` / `PROJECT_WIDE`) with configurable critical services and weights, persists `alert_recurrence_stats`, and exposes `GET /api/v1/projects/{projectId}/alert-correlation` and `PUT /api/v1/projects/{projectId}/alert-correlation/config` (`AlertCorrelationController` + `AlertCorrelationPanel.tsx` in Live Operations). | Validate alert metadata labels across live webhook producers. |
 | 7 | `RemediationService` (Flyway [V32](backend/shared-lib/src/main/resources/db/migration/V32__guided_remediation.sql)) matches incident symptoms and project integrations to runbooks with expected impact and required role, enforces explicit human approval and owner/DevOps/Admin authorization before executing Kubernetes pod restart or deployment scaling (`KubernetesConnector` / `ApiClient`), Docker container restart/start (`DockerConnector`), CI/CD workflow reruns (`CicdConnector`), or deployment rollbacks, and records before/after states in `remediation_executions` and `audit_logs` (`GuidedRemediation.tsx`). | Verify live execution against target cluster/Docker/GitHub credentials. |
 | 8 | `AwsCostService` and `CapacityCostController` (Flyway [V33](backend/shared-lib/src/main/resources/db/migration/V33__capacity_cost_optimization.sql)) ingest AWS Cost Explorer `GetCostAndUsage` snapshots via SigV4 (`POST /api/v1/projects/{projectId}/capacity-cost/sync-aws`) or billing imports (`/import`), pair 30-day/projected USD spend with 7-day utilization signals, and surface advisory right-sizing and savings estimates (`CapacityCostPanel.tsx`). | Connect live AWS IAM credentials with `ce:GetCostAndUsage` permission in target environment. |
-| 9 | `SloService` and `SloController` (Flyway [V34](backend/shared-lib/src/main/resources/db/migration/V34__slo_objectives_and_breaches.sql)) persist availability, latency, and max error-rate objectives (`slo_objectives`), evaluate Prometheus HTTP request metrics and Blackbox probe samples (`/api/v1/projects/{projectId}/slos`), and automatically attribute breaches to recent deployments, active incidents, and commits (`slo_breach_attributions`) in `SourceReliability.tsx` and `BlackboxMonitoring.tsx`. | Validate HTTP latency/status label coverage in live Prometheus scrapes. |
+| 9 | `SloService` and `SloController` (Flyway [V34](backend/shared-lib/src/main/resources/db/migration/V34__slo_objectives_and_breaches.sql)) persist availability, latency, and max error-rate objectives (`slo_objectives`), evaluate Prometheus HTTP request metrics and Blackbox probe samples (`/api/v1/projects/{projectId}/slos`), and automatically attribute breaches to recent deployments, active incidents, and commits (`slo_breach_attributions`) in `SourceReliability.tsx` and `BlackboxMonitoring.tsx`. | Connect breach notifications (W2.4), validate live HTTP labels and schedule probe evaluations (W4.2). |
+
+#### Targeted verification · 21 December 2026
+
+All 88 tests below passed against `dd7fde9`. The Java test uses a mock AI endpoint and the drawer test mocks the incident API. Live Ollama inference and provider execution remain open in Workstream 3. The full baseline results from 17 December are recorded under Step 2 and Workstream 1.
+
+| Scope | Command from the repository root | Passed |
+|---|---|---|
+| Copilot drawer, landing page, pointer movement and authentication UI | `(cd frontend && npm test -- AiCopilotDrawer LandingHero LandingSections AuthPage pointerFlow)` | 53 |
+| Copilot routing, access checks and agent responses | `(cd backend && ./mvnw -B --no-transfer-progress -pl observability-service -am -Dtest=AiAssistantServiceTest -Dsurefire.failIfNoSpecifiedTests=false test)` | 13 |
+| Neural inference, API, deterministic planner and action proposals with Ollama disabled | `(cd ai-service && OLLAMA_BASE_URL='' .venv/bin/pytest -q test_ai_service.py)` | 22 |
 
 #### Using the new features
 
@@ -123,7 +132,7 @@ All Phase 2 modules (Steps 1–9) now have application implementations and regre
 - Expand **Infrastructure cost & right-sizing** in **Live Operations** to sync AWS Cost Explorer billing snapshots, import billing line items, and review compute right-sizing recommendations.
 - Open **Projects → Deployments** to check risk before recording a release, and optionally click **Save pre-deploy check** to snapshot the risk level for the current version, environment and optional service. The form records outcomes and does not run a deployment.
 - In **Notification Center**, open **Metrics** or follow an incident link. Toggle **Grouped by incident** to see individual notices. In **Incident Management**, expand **Verify recovery** for read-only log-window verification or use **Guided remediation & runbook rescue** to inspect matched runbooks, enter target parameters, explicitly approve execution, and review the remediation audit log.
-- In Copilot, ask natural questions such as “How is CPU and memory for project #1?”, “Which pods are unhealthy in project #1?”, “Why did pipeline #7 fail?”, “Review incident #12”, or “Summarize project #3” for targets you can access. The server authorizes the target project first, retrieves strictly `project="<id>"` Prometheus CPU/memory and pod-phase evidence alongside project-only DB pod, pipeline, incident, deployment, and log records with secret redaction, falls back deterministically when `ai-service` is unavailable, and returns clickable deep links to the matching views.
+- In **Copilot**, ask “Which pods are unhealthy in project #1?” or “Why did pipeline #7 fail?” for resources you can access. With no project selected, try “Hi” to see the workspace available to your account. Step 5 explains how Copilot routes these requests.
 - In **Live Operations → Capacity and reliability**, select a registered Docker monitoring source or create persistent **Availability & Latency SLOs**. Breaches automatically link to recent deployments, incidents, and commits. In **Blackbox Probes**, select a project to save and evaluate persistent probe SLO targets with breach attribution.
 
 #### Calculation and data limits
@@ -138,12 +147,12 @@ Probe budget burn divides the fraction of missed probes by the permitted failure
 
 ---
 
-### Step 1 — GitHub Activity, CI/CD Logs & AI Error Notification Mapping *(Done)*
+### Step 1 — GitHub Activity, CI/CD Logs & AI Error Notification Mapping
 **What was built:**
 - **GitHub Activity & CI Intelligence** (`GithubActivity.tsx`, `PipelineDetail.tsx`): Unified tabs for `GitHub Actions Logs`, `Commit Logs`, and `Pull Request Logs`, KPI filter strip, GitHub sync, and commit/PR lifecycle trace drawers.
 - **Structured Pipeline Log Inspector**: Job/step breakdown, log section tabs, search, `Errors Only` toggle, and error highlighting.
 - **AI Error Mapping** (`POST /api/v1/ai/analyze-pipeline`, `POST /api/v1/ai/analyze-error`, `ErrorNotificationAiService.java`): Classifies CI/CD, Git, Docker, Kubernetes, Blackbox, dependency, lint/typecheck, auth, and runtime errors into **How the error occurred** and **How to rectify it**.
-- **Unified Notification Center** (`NotificationCenter.tsx`, `POST /api/v1/notifications/{id}/analyze`): Tool-filtered error inbox (`All`, `CI/CD`, `Kubernetes`, `Docker`, `Blackbox`, `Logs`, `Deployments`) with inline AI diagnosis and deep links.
+- **Unified Notification Center** (`NotificationCenter.tsx`, `POST /api/v1/notifications/{id}/analyze`): Tool-filtered error inbox (`All Alerts`, `CI/CD & Git`, `Kubernetes`, `Docker`, `Probes`, `Logs & Alerts`, `Metrics`, `Deployments`) with inline AI diagnosis and deep links.
 
 ---
 
@@ -225,11 +234,24 @@ The test uses a memory threshold of 900 bytes with synthetic readings of 200 and
 ---
 
 ### Step 5 — AI Operations Assistant *(Module 5)*
-**Goal:** Turn the AI Copilot into a **platform-grounded assistant** rather than a generic chat window.
 
-- Allow Developers and DevOps Engineers to ask natural-language questions about live deployments, incidents, logs, Kubernetes pods, and Prometheus metrics.
-- Ground every response in real platform APIs/data and include clickable deep links to affected projects, logs, pipelines, and deployments.
-- Enforce **RBAC filtering** so users only query projects and operational data they are authorized to view.
+The [Copilot drawer](frontend/src/components/AiCopilotDrawer.tsx) sends the prompt, selected project ID when available and up to six prior messages to `POST /api/v1/ai/query`. [AiAssistantService](backend/observability-service/src/main/java/com/opspilot/service/AiAssistantService.java) chooses the route.
+
+- **Scoped questions.** An explicit incident, pipeline, deployment or project ID selects a dedicated handler. A project selected in the drawer counts as an explicit ID. These handlers check access and retrieve evidence directly. Live telemetry questions without enough context can prompt for an ID.
+- **Workspace questions.** For requests that reach the agent, the backend sends an authorized workspace summary and tool definitions to `POST /api/v1/ai/agent` on `ai-service`. It allows up to four requests, including at most three tool calls. [AgentToolExecutor](backend/observability-service/src/main/java/com/opspilot/service/AgentToolExecutor.java) checks access and provides ten read-only tools covering projects, metrics, pods, redacted logs, SLOs, costs, incidents, pipelines and deployments.
+- **Action proposals.** The drawer displays returned `agentSteps` and `actionProposals`. **Approve & Execute** submits an investigation or remediation to the existing incident API. Remediation still requires Step 7 authorization and auditing.
+
+#### Optional Ollama runtime
+
+The [AI image](ai-service/Dockerfile) includes [agent.py](ai-service/agent.py). [Docker Compose](docker-compose.yml) connects to a separately running Ollama instance using the defaults in [.env.example](.env.example).
+
+| Setting | Compose default | Purpose |
+|---|---|---|
+| `OLLAMA_BASE_URL` | `http://host.docker.internal:11434` | Reach the host daemon from the container. Running Python directly defaults to `http://127.0.0.1:11434`. |
+| `OLLAMA_MODEL` | `qwen2.5:1.5b` | Preferred model. The agent may select another installed model if this one is missing. |
+| `OLLAMA_TIMEOUT_SECONDS` | `15` | Timeout for a model chat request. |
+
+Check `GET /api/v1/ai/health` for neural engine readiness (`ready`) and the separate `ollama_ready`, `ollama_model` and `agent_mode` fields. `GET /api/v1/ai/model-info` reports `agent_runtime`. If Ollama is unavailable, the Python agent uses its deterministic planner with the local classifier. If `ai-service` itself is unreachable, the Java service can still return a workspace summary.
 
 ---
 
@@ -270,28 +292,15 @@ The test uses a memory threshold of 900 bytes with synthetic readings of 200 and
 
 ---
 
-## 6. Execution-Ready Working Plan (Next Steps)
+## 6. Execution Plan
 
-All Phase 2 code modules (Steps 1–9) are implemented in the working tree. The remaining work is organized below as a dependency-ordered engineering execution plan with exact file targets, implementation specs, verification commands, and exit criteria.
-
-### Execution Order & Dependencies
-
-```text
-[W1: Toolchain + Clean Baseline Commit]
-        │
-        ├──▶ [W2: Unified Notification & AI Triage Gap Closure]
-        │           │
-        │           ▼
-        └──▶ [W3: Production Calibration & Live Stack Smoke Test]
-                    │
-                    ▼
-             [W4: Phase 2 Selenium E2E + Scheduled Probes/Drift]
-                    │
-                    ▼
-             [W5: Phase 3 RAG Copilot & Automated Retraining]
-```
-
----
+| Workstream | Status | Next milestone |
+|---|---|---|
+| W1 · Baseline | Complete | Steps 1–9 and migrations V1–V34 committed in `6991ff6`. |
+| W2 · Notification coverage | **Next** | Map alert types to inbox tabs, then connect missing sources and the remediation link. |
+| W3 · Live verification | Pending | Calibrate thresholds and verify the Compose stack, provider integrations and both Copilot runtimes. |
+| W4 · End-to-end tests and scheduled checks | Pending | Cover the integrated workflows in Selenium and schedule probe and drift checks. |
+| W5 · Phase 3 | Future | Add retrieval over past incidents, reviewed retraining and streaming log triage. |
 
 ### Workstream 1 — Toolchain Repair, Hygiene & Phase 2 Baseline Commit *(Completed 2026-12-17)*
 
@@ -306,9 +315,9 @@ All Phase 2 code modules (Steps 1–9) are implemented in the working tree. The 
 
 ---
 
-### Workstream 2 — Close Cross-Tool Unified Notification & AI Triage Gaps
+### Workstream 2 — Complete Notification Center coverage
 
-**Objective:** Fulfill the core architecture rule (*every tool error → normalized notification → `ErrorNotificationAiService` analysis + rescue → Notification Center*) with zero blind spots.
+`InAppNotificationChannel` explicitly tags `HIGH_CPU` and `HIGH_MEMORY` as `PROMETHEUS`. For other alert types, the shared service can infer a source from the message. Start with W2.1 so routing remains consistent when a producer changes its wording.
 
 | Task | Files & Exact Change | Verification & Done Criteria |
 |---|---|---|
@@ -327,11 +336,12 @@ All Phase 2 code modules (Steps 1–9) are implemented in the working tree. The 
 
 | Task | Exact Action / Target | Verification & Done Criteria |
 |---|---|---|
-| **W3.1** Fix V10 seeded alert thresholds | Add Flyway migration `V35__calibrate_default_alert_rules.sql` (without altering existing `V10` checksum) to raise global `HIGH_CPU` (`>= 85`) and `HIGH_MEMORY` (`>= 85`) thresholds from `1` so live clusters do not alert on idle workloads. *(Keep `phase2_investigations.py` overriding its test rule to `900` as before.)* | Fresh `V1`–`V35` migration succeeds; normal host CPU/memory does not trigger false alerts. |
+| **W3.1** Calibrate seeded alert thresholds | Add `V35__calibrate_default_alert_rules.sql` and preserve V10 and user overrides. [PromQlBuilder](backend/observability-service/src/main/java/com/opspilot/logstore/PromQlBuilder.java) reports CPU as a percentage of one core and memory in bytes. Evaluate `85` for CPU and choose a workload-appropriate byte threshold for memory. Keep the synthetic memory test at 900 bytes. | Check fresh and upgraded databases. Verify that samples below each threshold stay quiet and samples at or above it trigger the rule. |
 | **W3.2** Full-stack `docker compose` smoke test | Configure `.env` (`OPSPILOT_ENCRYPTION_KEY`, `JWT_SECRET`, `GRAFANA_ADMIN_PASSWORD`) and run `./start.sh --build --no-tunnel --no-runner`. Verify health of `postgres`, `core-service`, `observability-service`, `log-watcher-service`, `ai-service`, `frontend`, `prometheus`, `loki`, and `blackbox`. | Gateway responds `200` on `http://127.0.0.1:80` and `/api/v1/auth/health`; `/api/v1/ai/health` reports `ready: true`. |
-| **W3.3** Validate live Prometheus label coverage | Verify target cluster scrapes emit `project`, `environment`, `source`, `kube_pod_status_phase`, and HTTP request/latency metrics required by `ProjectMetrics`, `MetricDetector`, `CopilotEvidenceSupport`, and `SloService`. | `GET /api/v1/projects/{id}/anomalies`, `GET /api/v1/projects/{id}/slos`, and Copilot pod/CPU queries return `telemetryAvailable: true`. |
-| **W3.4** Validate live Remediation & AWS Cost Explorer | Execute one approved dry/non-destructive runbook per provider (`K8S_RESTART_POD` / `K8S_SCALE_DEPLOYMENT`, `DOCKER_RESTART_CONTAINER`, `PIPELINE_RERUN`) via `POST /api/v1/incidents/{id}/remediations/execute`, and run `POST /api/v1/projects/{id}/capacity-cost/sync-aws` using an IAM credential with `ce:GetCostAndUsage`. | `remediation_executions` & `audit_logs` record `SUCCEEDED` with `before_state`/`after_state`; `aws_cost_snapshots` populates real USD spend. |
+| **W3.3** Validate live Prometheus label coverage | Verify target cluster scrapes emit `project`, `environment`, `source`, `kube_pod_status_phase`, and HTTP request/latency metrics required by `ProjectMetrics`, `MetricDetector`, `CopilotEvidenceSupport`, and `SloService`. | `GET /api/v1/projects/{id}/anomalies`, `GET /api/v1/projects/{id}/slos`, and Copilot pod/CPU queries show the expected project data. Verify that missing series are reported as unavailable. |
+| **W3.4** Validate live Remediation & AWS Cost Explorer | Use isolated test resources for one approved runbook per provider (`K8S_RESTART_POD` / `K8S_SCALE_DEPLOYMENT`, `DOCKER_RESTART_CONTAINER`, `PIPELINE_RERUN`) via `POST /api/v1/incidents/{id}/remediations/execute`, and run `POST /api/v1/projects/{id}/capacity-cost/sync-aws` using an IAM credential with `ce:GetCostAndUsage`. | `remediation_executions` & `audit_logs` record `SUCCEEDED` with `before_state`/`after_state`; `aws_cost_snapshots` populates real USD spend. |
 | **W3.5** Calibrate Risk & Anomaly heuristics | Once `>= 10` linked `deployment_risk_checks` per environment exist, review `calibrationSummary` in `DeploymentRiskService` and tune factor weights; tune `MetricDetector` `3σ` / minimum-delta bounds against 7 days of real Prometheus traces. | Risk tiers match observed failure rates; false-positive anomaly notifications stay below target noise budget. |
+| **W3.6** Verify the Copilot agent in Compose | Ask a workspace question with no selected project. Check the active model and a tool response with Ollama reachable, then repeat with Ollama unavailable. Also test a scoped request and a denied project. | Verify the reported runtime, allowed evidence and fallback response. Confirm that a denied request reveals no project data and a proposed action waits for approval. |
 
 ---
 
@@ -341,7 +351,7 @@ All Phase 2 code modules (Steps 1–9) are implemented in the working tree. The 
 
 | Task | Exact Action / Target | Verification & Done Criteria |
 |---|---|---|
-| **W4.1** Expand Selenium E2E suite | Add Phase 2 specs under `tests/` (complementing `test_login.py`, `test_dashboard.py`, `test_monitoring.py`) covering: Notification Center tool tabs + AI Rescue refresh, Incident Investigation + Guided Remediation approval gate, Live Operations Timeline/Correlation/Capacity-Cost/SLOs, Pre-Deploy Risk check saving, and Copilot project-scoped queries. | `pytest tests/` passes end-to-end against `./start.sh` stack. |
+| **W4.1** Expand Selenium E2E suite | Add Phase 2 specs under `tests/` for inbox filters, AI Rescue refresh, incident investigation, remediation approval, Live Operations panels and saving pre-deploy risk checks. Cover scoped Copilot queries, workspace tool traces and action approval. | `pytest tests/` passes end-to-end against `./start.sh` stack. |
 | **W4.2** Scheduled Blackbox SLO probing | Add a `@Scheduled` job in `observability-service` (or `core-service` via internal/shared Blackbox probe) to periodically probe `slo_objectives` rows where `probe_url IS NOT NULL` and persist evaluations + breach attributions automatically. | Probe SLOs update without manual `Start Probing` clicks in `BlackboxMonitoring.tsx`. |
 | **W4.3** Scheduled AI drift monitoring | Add a scheduled check calling `ai-service` `/api/v1/ai/drift-check` on recent production logs; emit an admin `SYSTEM_ALERT` notification if `drift_status == "DRIFT_DETECTED"` and document the runbook for executing `ai-service/retrain_job.py`. | Drift alerts surface in Notification Center and `AdminDashboard.tsx` automatically. |
 
@@ -357,16 +367,16 @@ All Phase 2 code modules (Steps 1–9) are implemented in the working tree. The 
 
 ## 7. Reference: Phase 2 Academic Scope Mapping
 
-For academic reporting (`AJC25MCA-2035`), every roadmap step above maps 1:1 to the formal Phase 2 specification:
+For `AJC25MCA-2035`, Step 1 provides the shared notification inbox. Step 2 covers Modules 1 and 3, Step 3 covers Module 2 and Steps 4–9 follow the module numbering.
 
 | Abstract Module | Roadmap Step | Primary Services Involved |
 |---|---|---|
-| Module 1 – Intelligent Incident Analysis | Step 2 | `core-service`, `observability-service`, `ai-service` |
-| Module 2 – Deployment Intelligence & Recommendations | Step 3 | `core-service`, `observability-service`, `ai-service`, Prometheus |
-| Module 3 – Unified Operational Insights | Step 2 | `observability-service`, `log-watcher-service`, Loki, Prometheus |
-| Module 4 – Anomaly Detection & Predictive Monitoring | Step 4 | `ai-service`, `observability-service`, Prometheus |
-| Module 5 – AI Operations Assistant | Step 5 | `ai-service`, `observability-service`, `core-service` (RBAC) |
-| Module 6 – Intelligent Alert Correlation | Step 6 | `observability-service`, `ai-service`, Prometheus Alertmanager |
-| Module 7 – Guided Remediation & Runbook Assistant | Step 7 | `ai-service`, `core-service`, Kubernetes/Docker APIs |
-| Module 8 – Infrastructure Capacity & Cost Optimization | Step 8 | `ai-service`, `observability-service`, Prometheus, AWS Cost API |
-| Module 9 – Service Health & SLO Insights | Step 9 | `observability-service`, Prometheus, Grafana |
+| Module 1 – Intelligent Incident Analysis | Step 2 | `core-service` (`InvestigationService`), PostgreSQL, Prometheus |
+| Module 2 – Deployment Intelligence & Recommendations | Step 3 | `core-service` (`DeploymentRiskService`), PostgreSQL, Prometheus |
+| Module 3 – Unified Operational Insights | Step 2 | `core-service` (`ProjectTimelineController`), PostgreSQL |
+| Module 4 – Anomaly Detection & Predictive Monitoring | Step 4 | `core-service` (`MetricDetector`, `AnomalyRecorder`), Prometheus |
+| Module 5 – AI Operations Assistant | Step 5 | `observability-service` (`AiAssistantService`, `AgentToolExecutor`), `ai-service`, optional Ollama |
+| Module 6 – Intelligent Alert Correlation | Step 6 | `core-service` (`IncidentCorrelationService`), PostgreSQL |
+| Module 7 – Guided Remediation & Runbook Assistant | Step 7 | `core-service` (`RemediationService`), Kubernetes, Docker and CI/CD connectors |
+| Module 8 – Infrastructure Capacity & Cost Optimization | Step 8 | `core-service` (`AwsCostService`), Prometheus, AWS Cost Explorer |
+| Module 9 – Service Health & SLO Insights | Step 9 | `core-service` (`SloService`), Prometheus, Blackbox probe samples |

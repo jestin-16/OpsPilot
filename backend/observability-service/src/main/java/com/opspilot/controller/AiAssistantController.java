@@ -82,6 +82,18 @@ public class AiAssistantController {
         return ResponseEntity.ok(aiAssistantService.getModelMetrics());
     }
 
+    @GetMapping("/capabilities")
+    public ResponseEntity<Map<String, Object>> capabilities() {
+        return ResponseEntity.ok(aiAssistantService.getCapabilities());
+    }
+
+    @PostMapping("/assess-risk")
+    public ResponseEntity<Map<String, Object>> assessRisk(
+            @RequestBody(required = false) Map<String, Object> body,
+            @AuthenticationPrincipal User currentUser) {
+        return ResponseEntity.ok(aiAssistantService.assessRisk(body, currentUser));
+    }
+
     @PostMapping("/drift-check")
     @SuppressWarnings("unchecked")
     public ResponseEntity<Map<String, Object>> driftCheck(

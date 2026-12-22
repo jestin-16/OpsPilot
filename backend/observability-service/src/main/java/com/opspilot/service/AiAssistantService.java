@@ -915,7 +915,7 @@ public class AiAssistantService {
                 "service", "opspilot-ai-service",
                 "ready", false,
                 "engine_mode", "Offline",
-                "classes", 15,
+                "classes", 22,
                 "model", "OpsPilot-NeuralTransformer-v2 (Offline)"
         );
     }
@@ -938,10 +938,10 @@ public class AiAssistantService {
         }
 
         return Map.of(
-                "model_name", "OpsPilot-NeuralTransformer-v2 (Deep Dual-Pooling)",
-                "architecture", "Deep Transformer Encoder (8 Heads, 2 Layers, Dual-Pooling Fusion)",
-                "accuracy", "99.88% test accuracy (Offline)",
-                "classes", 15,
+                "model_name", "OpsPilot-NeuralTransformer-v2 (Pre-LN Dual-Pooling)",
+                "architecture", "Pre-LN Transformer Encoder (8 Heads, 2 Layers, Dual-Pooling Fusion, Temp-Calibrated)",
+                "accuracy", "Unavailable (AI service offline)",
+                "classes", 22,
                 "engine_mode", "Offline",
                 "device", "CPU (Dynamic INT8 Quantized)",
                 "privacy", "100% On-Premise Zero Data Exfiltration"
@@ -967,9 +967,73 @@ public class AiAssistantService {
                 "engine_mode", "Offline",
                 "ready", false,
                 "remediation_ready", false,
-                "classes", 15,
-                "test_accuracy", 0.0,
-                "macro_f1", 0.0
+                "classes", 22
+        );
+    }
+
+    public Map<String, Object> getCapabilities() {
+        if (aiServiceUrl != null && !aiServiceUrl.isBlank()) {
+            String url = aiServiceUrl.replaceAll("/+$", "") + "/api/v1/ai/capabilities";
+            try {
+                HttpRequest req = HttpRequest.newBuilder()
+                        .uri(URI.create(url))
+                        .timeout(Duration.ofSeconds(2))
+                        .GET()
+                        .build();
+                HttpResponse<String> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
+                if (resp.statusCode() == 200) {
+                    return objectMapper.readValue(resp.body(), Map.class);
+                }
+            } catch (Exception ignored) {}
+        }
+        return Map.of(
+                "ready", false,
+                "remediation_ready", false,
+                "engine_mode", "Offline",
+                "classes_count", 22,
+                "feature_map", Map.of()
+        );
+    }
+
+    public Map<String, Object> assessRisk(Map<String, Object> requestBody, User currentUser) {
+        if (currentUser == null) {
+            throw new ForbiddenException("Authentication is required");
+        }
+        Map<String, Object> safeBody = new HashMap<>(requestBody != null ? requestBody : Map.of());
+        if (safeBody.get("projectId") != null) {
+            try {
+                projectAccess.require(Long.parseLong(safeBody.get("projectId").toString()), currentUser);
+            } catch (NumberFormatException ignored) {}
+        }
+        if (aiServiceUrl != null && !aiServiceUrl.isBlank()) {
+            String url = aiServiceUrl.replaceAll("/+$", "") + "/api/v1/ai/assess-risk";
+            try {
+                if (safeBody.get("logs") instanceof List<?> rawLogs) {
+                    safeBody.put("logs", rawLogs.stream()
+                            .filter(Objects::nonNull)
+                            .map(item -> CopilotEvidenceSupport.redactSecrets(item.toString()))
+                            .limit(40)
+                            .toList());
+                }
+                HttpRequest req = HttpRequest.newBuilder()
+                        .uri(URI.create(url))
+                        .header("Content-Type", "application/json")
+                        .timeout(Duration.ofSeconds(3))
+                        .POST(HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(safeBody)))
+                        .build();
+                HttpResponse<String> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
+                if (resp.statusCode() == 200) {
+                    return objectMapper.readValue(resp.body(), Map.class);
+                }
+            } catch (Exception ignored) {}
+        }
+        return Map.of(
+                "riskScore", 0,
+                "riskLevel", "UNKNOWN",
+                "dominantCategory", "UNCLASSIFIED",
+                "topSignals", List.of(),
+                "recommendations", List.of("AI service is currently offline; review deployments, alerts, and SLOs directly."),
+                "engineModel", "Offline"
         );
     }
 

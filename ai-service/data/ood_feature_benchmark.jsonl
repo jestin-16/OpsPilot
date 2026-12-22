@@ -1,0 +1,47 @@
+{"category": "NORMAL_TELEMETRY", "message": "INFO HikariPool-1 - Start completed in 248ms (maxPoolSize=20)"}
+{"category": "NORMAL_TELEMETRY", "message": "INFO Configured OOM killer score adj to 0 for healthy worker"}
+{"category": "NORMAL_TELEMETRY", "message": "INFO HTTP timeout set to 30000ms for upstream client"}
+{"category": "NORMAL_TELEMETRY", "message": "INFO Health check passed: 0 errors, 0 failed probes, database UP"}
+{"category": "NORMAL_TELEMETRY", "message": "INFO Flyway successfully validated 34 migrations (execution time 00:00.120s)"}
+{"category": "NORMAL_TELEMETRY", "message": "INFO Container web-1 running smoothly, memory usage 42%, cpu 11%"}
+{"category": "NORMAL_TELEMETRY", "message": "GET /api/v1/projects/1/logs HTTP/1.1 200 OK 18ms"}
+{"category": "NORMAL_TELEMETRY", "message": "INFO Connected to Redis cluster successfully on retry 0"}
+{"category": "NORMAL_TELEMETRY", "message": "INFO AWS spend report: $180 on S3, well below $500 budget"}
+{"category": "NORMAL_TELEMETRY", "message": "INFO GitHub Actions CI passed: 142 tests green, 0 failed"}
+{"category": "NORMAL_TELEMETRY", "message": "INFO SLO target 99.9% met cleanly; observed 99.99%"}
+{"category": "NORMAL_TELEMETRY", "message": "INFO Blackbox probe https://app.local/readyz returned 200 in 35ms"}
+{"category": "KUBERNETES_OOM_KILLED", "message": "Pod billing-api-5f8d9 killed due to out of memory, exit code 137"}
+{"category": "KUBERNETES_OOM_KILLED", "message": "java.lang.OutOfMemoryError: Java heap space in worker"}
+{"category": "KUBERNETES_CRASHLOOP_BACKOFF", "message": "Readiness probe failed: HTTP probe failed with statuscode: 503"}
+{"category": "KUBERNETES_CRASHLOOP_BACKOFF", "message": "ImagePullBackOff: Failed to pull image ghcr.io/org/app:v2.4"}
+{"category": "KUBERNETES_CRASHLOOP_BACKOFF", "message": "Error creating bean with name dataSource defined in class path"}
+{"category": "SPRING_BOOT_HIKARICP", "message": "SQLTransientConnectionException: pool-main - Connection is not available after 30000ms"}
+{"category": "SPRING_BOOT_HIKARICP", "message": "could not obtain JDBC connection; database pool saturated"}
+{"category": "SPRING_BOOT_FLYWAY_MISMATCH", "message": "FlywayException: Validate failed: Detected failed migration to version 21"}
+{"category": "POSTGRESQL_DEADLOCK", "message": "pq: deadlock detected while updating orders row"}
+{"category": "NGINX_UPSTREAM_REFUSED", "message": "upstream prematurely closed connection while reading response header from upstream"}
+{"category": "BLACKBOX_PROBE_FAILURE", "message": "Blackbox HTTP probe returned 502 Bad Gateway for https://api.example.com/health"}
+{"category": "BLACKBOX_PROBE_FAILURE", "message": "probe_ssl_earliest_cert_expiry: SSL certificate expires soon on https://edge.local"}
+{"category": "NETWORK_CONNECTION_FAILURE", "message": "x509: certificate has expired or is not yet valid"}
+{"category": "NETWORK_CONNECTION_FAILURE", "message": "lookup db.prod.internal: no such host"}
+{"category": "NODEJS_UNHANDLED_REJECTION", "message": "TypeError: Cannot read properties of undefined (reading 'id') at async handleOrder"}
+{"category": "NODEJS_UNHANDLED_REJECTION", "message": "Unhandled promise rejection in Express middleware: ECONNRESET"}
+{"category": "DOCKER_RUNTIME_FAILURE", "message": "docker: Error response from daemon: driver failed programming external connectivity, port 8080 already allocated"}
+{"category": "DOCKER_RUNTIME_FAILURE", "message": "failed to solve: process '/bin/sh -c npm ci' did not complete successfully: exit code: 1"}
+{"category": "AUTHENTICATION_FAILURE", "message": "io.jsonwebtoken.ExpiredJwtException: JWT expired at 2026-12-21T00:00:00Z"}
+{"category": "AUTHENTICATION_FAILURE", "message": "FATAL: password authentication failed for user \"opspilot\""}
+{"category": "RESOURCE_EXHAUSTION", "message": "write /var/log/app.log: no space left on device"}
+{"category": "RESOURCE_EXHAUSTION", "message": "socket: too many open files"}
+{"category": "CONFIG_FILE_ERROR", "message": "Cannot bind property server.port: invalid integer 'abc'"}
+{"category": "CONFIG_FILE_ERROR", "message": "ENOENT: no such file or directory, open '/app/.env.production'"}
+{"category": "CI_BUILD_TEST_FAILURE", "message": "FAIL src/components/Dashboard.test.tsx > renders live health (expected 200 received 500)"}
+{"category": "CI_BUILD_TEST_FAILURE", "message": "ERROR in src/App.tsx(42,7): error TS2322: Type 'string' is not assignable to type 'number'"}
+{"category": "CI_BUILD_TEST_FAILURE", "message": "npm ERR! code ERESOLVE unable to resolve dependency tree for react@19"}
+{"category": "CI_PIPELINE_GOVERNANCE_FAILURE", "message": "remote: Permission to org/repo.git denied to github-actions[bot]."}
+{"category": "CI_PIPELINE_GOVERNANCE_FAILURE", "message": "CONFLICT (content): Merge conflict in backend/core-service/src/main/java/App.java"}
+{"category": "SLO_ERROR_BUDGET_BREACH", "message": "SLO availability breach: orders-api observed 98.12% vs 99.90% target (9.4x burn rate)"}
+{"category": "CAPACITY_COST_ANOMALY", "message": "AWS cost anomaly detected: Amazon EC2 daily spend jumped to $1450 vs $320 baseline"}
+{"category": "METRIC_ANOMALY_SPIKE", "message": "node CPU usage reached 98.4% exceeding threshold 90%"}
+{"category": "SERVICE_CRASH", "message": "segfault at 0 ip 00007f34 sp 00007ffd error 4 in libc.so.6"}
+{"category": "SERVICE_CRASH", "message": "panic: runtime error: invalid memory address or nil pointer dereference"}
+{"category": "WARNING_ANOMALY", "message": "WARN Retry attempt 3/5 for webhook delivery took 4200ms"}

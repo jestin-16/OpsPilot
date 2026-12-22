@@ -1,9 +1,8 @@
 """
 OpsPilot Sovereign Hybrid AI Agent
-Combines an optional local Ollama SLM (tool-calling reasoning) with
-OpsPilot-NeuralTransformer-v2 (ONNX INT8) + AIOpsSeq2SeqTransformer and a
-deterministic multi-step tool planner fallback so the agent stays 100% functional
-even when no generative SLM daemon is running.
+Combines an optional local Ollama SLM (tool-calling reasoning) with the calibrated
+22-class OpsPilot-NeuralTransformer-v2 (ONNX INT8) + AIOpsSeq2SeqTransformer and a
+deterministic multi-step tool planner fallback covering ALL OpsPilot platform features.
 """
 
 from __future__ import annotations
@@ -82,9 +81,17 @@ PIPELINE_ID_RE = re.compile(r"\bPipeline\s*#(\d+)\b", re.I)
 DEPLOYMENT_ID_RE = re.compile(r"\bDeployment\s*#(\d+)\b", re.I)
 RUNBOOK_LINE_RE = re.compile(r"Runbook\s+available:\s*runbookId=([^\s·]+)\s*·\s*actionType=([^\s·]+)\s*·\s*provider=([^\s·]+)\s*·\s*target=([^\s·]+)\s*·\s*title=(.+)$", re.I)
 
+OBS_SIGNAL_TOKENS = (
+    "error", "fatal", "exception", "crashloop", "oom", "out of memory",
+    "killed", "failed", "timeout", "deadlock", "5xx", "502", "503", "504",
+    "breach", "burn rate", "anomaly", "spike", "docker", "probe", "x509",
+    "tls", "ssl", "nxdomain", "cost", "budget", "enospc", "emfile", "conflict",
+    "unauthorized", "forbidden", "expired", "warn",
+)
+
 
 class OpsPilotAgent:
-    """Hybrid tool-calling AIOps agent backed by local Ollama SLM + ONNX INT8."""
+    """Hybrid tool-calling AIOps agent backed by optional local Ollama SLM + calibrated 22-class ONNX INT8."""
 
     def __init__(self, engine: OpsPilotAiEngine):
         self.engine = engine
@@ -94,7 +101,6 @@ class OpsPilotAgent:
         self._cached_ollama_status: Optional[Tuple[float, bool, Optional[str]]] = None
 
     def get_ollama_status(self, force_refresh: bool = False) -> Dict[str, Any]:
-        """Checks whether a local Ollama daemon and model are reachable (cached for 20s)."""
         now = time.monotonic()
         if not force_refresh and self._cached_ollama_status is not None:
             ts, available, active_model = self._cached_ollama_status
@@ -118,7 +124,6 @@ class OpsPilotAgent:
                             if self.configured_model in models:
                                 active_model = self.configured_model
                             else:
-                                # Match base name (e.g. qwen2.5:latest) or prefer qwen/llama/mistral
                                 base = self.configured_model.split(":")[0]
                                 matched = [m for m in models if m.startswith(base)]
                                 if matched:
@@ -234,7 +239,6 @@ class OpsPilotAgent:
                     inferenceTimeMs=elapsed,
                 )
 
-        # Fallback: check if SLM emitted JSON tool call in content
         if not tool_calls and req.step < req.maxSteps - 1 and content.startswith("{") and '"tool"' in content:
             try:
                 parsed = json.loads(content)
@@ -266,7 +270,7 @@ class OpsPilotAgent:
             type="final",
             reply=final_reply,
             rootCause="Sovereign AI Agent Analysis",
-            confidence=f"Local SLM ({model_name}) + Grounded Platform Tools",
+            confidence=f"Local SLM ({model_name}) + Calibrated {len(self.engine.classes)}-class ONNX",
             engineModel=f"{model_name} + {self.engine.engine_mode}",
             inferenceTimeMs=elapsed,
             proposals=proposals,
@@ -275,12 +279,15 @@ class OpsPilotAgent:
     def _build_system_prompt(self, req: AgentStepRequest) -> str:
         return (
             "You are the OpsPilot Sovereign AIOps Agent running locally on-premise.\n"
+            f"You are paired with a calibrated {len(self.engine.classes)}-class telemetry classifier covering: "
+            "Kubernetes pods/OOM/CrashLoop, Docker runtime & builds, Blackbox/TLS/DNS probes, "
+            "Prometheus metric anomalies, Spring Boot/HikariCP/Flyway, PostgreSQL deadlocks, Node.js, Nginx, "
+            "CI/CD build/test/governance failures, SLO/error budgets, AWS cost anomalies, and Auth/Security.\n"
             "Rules:\n"
             "1. Only state facts directly present in RBAC-scoped workspace context or tool observations. Never invent project IDs, pod names, CPU/memory numbers, or log lines.\n"
-            "2. If a user asks about projects, pods, logs, metrics, incidents, pipelines, deployments, SLOs, or AWS costs and you do not yet have the relevant tool observations, call the appropriate tool first.\n"
-            "3. Never claim you executed a restart, scale, status change, or pipeline rerun. Actionable changes are proposed to the user for explicit approval.\n"
-            "4. If the user sends a greeting (like 'hi' or 'help'), respond warmly, summarize their accessible workspace context if available, and suggest 2-3 specific questions they can ask.\n"
-            "5. Keep answers concise, structured with markdown bullets, and strictly factual."
+            "2. If a user asks about projects, pods, Docker, Blackbox probes, logs, metrics, incidents, pipelines, deployments, SLOs, or AWS costs without observations yet, call the appropriate tool first.\n"
+            "3. Never claim you executed a restart, scale, status change, or pipeline rerun. Actionable changes are proposed for explicit human approval.\n"
+            "4. Keep answers concise, structured with markdown bullets, and strictly factual."
         )
 
     def _run_hybrid_deterministic_step(self, req: AgentStepRequest, start: float) -> AgentStepResponse:
@@ -290,7 +297,6 @@ class OpsPilotAgent:
         called_names = {t for t, _ in called_tools}
         valid_tools = {t.name for t in req.availableTools}
 
-        # 1. Decide whether another tool call is needed before finalizing
         if req.step < req.maxSteps - 1 and valid_tools:
             next_call = self._plan_next_tool_call(req, p_lower, called_tools, called_names, valid_tools)
             if next_call is not None:
@@ -305,7 +311,6 @@ class OpsPilotAgent:
                     inferenceTimeMs=elapsed,
                 )
 
-        # 2. Synthesize grounded final answer from observations + neural classifier
         proposals = self._extract_action_proposals(req)
         reply, root_cause, remediation, confidence = self._synthesize_final_answer(req, proposals)
         elapsed = max(int((time.perf_counter() - start) * 1000), 1)
@@ -328,11 +333,9 @@ class OpsPilotAgent:
         called_names: set,
         valid_tools: set,
     ) -> Optional[Tuple[str, Dict[str, Any], str]]:
-        # Always discover accessible projects first if we don't have workspaceSummary or list_projects yet
         if "list_projects" in valid_tools and "list_projects" not in called_names and not req.workspaceSummary:
             return ("list_projects", {}, "Discovering projects accessible to the current user.")
 
-        # Greetings can summarize workspace directly once workspaceSummary or list_projects is available
         if GREETING_RE.match(p_lower):
             return None
 
@@ -361,12 +364,12 @@ class OpsPilotAgent:
 
         if target_project_id is not None:
             p_args = {"projectId": target_project_id}
-            wants_pods = any(k in p_lower for k in ("pod", "pods", "k8s", "kubernetes", "crashloop", "unhealthy", "restart"))
-            wants_metrics = any(k in p_lower for k in ("cpu", "memory", "ram", "metric", "prometheus", "utilization", "capacity"))
-            wants_logs = any(k in p_lower for k in ("log", "logs", "error", "exception", "stack", "trace", "timeout"))
-            wants_slos = any(k in p_lower for k in ("slo", "sli", "error budget", "burn", "availability", "latency", "breach"))
-            wants_costs = any(k in p_lower for k in ("cost", "billing", "aws", "spend", "savings", "right-sizing", "rightsizing"))
-            wants_overview = any(k in p_lower for k in ("overview", "summary", "summarize", "status", "health", "incident", "pipeline", "deploy", "failing", "wrong", "issue", "alert"))
+            wants_pods = any(k in p_lower for k in ("pod", "pods", "k8s", "kubernetes", "crashloop", "unhealthy", "restart", "imagepull", "evict"))
+            wants_metrics = any(k in p_lower for k in ("cpu", "memory", "ram", "metric", "prometheus", "utilization", "capacity", "anomaly", "spike", "latency", "saturation"))
+            wants_logs = any(k in p_lower for k in ("log", "logs", "error", "exception", "stack", "trace", "timeout", "docker", "probe", "blackbox", "tls", "ssl", "dns", "auth", "jwt"))
+            wants_slos = any(k in p_lower for k in ("slo", "sli", "error budget", "burn", "availability", "breach"))
+            wants_costs = any(k in p_lower for k in ("cost", "billing", "aws", "spend", "savings", "right-sizing", "rightsizing", "finops"))
+            wants_overview = any(k in p_lower for k in ("overview", "summary", "summarize", "status", "health", "incident", "pipeline", "deploy", "risk", "failing", "wrong", "issue", "alert"))
 
             if wants_pods and "get_project_pods" in valid_tools and not already_called("get_project_pods", p_args):
                 return ("get_project_pods", p_args, f"Checking live and recorded pods for Project #{target_project_id}.")
@@ -392,7 +395,6 @@ class OpsPilotAgent:
         found = self._resolve_target_id(req, PROJECT_ID_RE)
         if found is not None:
             return found
-        # If the user has only a single accessible project in workspaceSummary/list_projects, use it automatically
         project_ids: List[int] = []
         for source in [req.workspaceSummary, [obs.result for obs in req.toolObservations if obs.tool == "list_projects"]]:
             for line in source:
@@ -400,9 +402,7 @@ class OpsPilotAgent:
                     pid = int(m.group(1))
                     if pid not in project_ids:
                         project_ids.append(pid)
-        if len(project_ids) == 1:
-            return project_ids[0]
-        return None
+        return project_ids[0] if len(project_ids) == 1 else None
 
     @staticmethod
     def _resolve_target_id(req: AgentStepRequest, pattern: re.Pattern) -> Optional[int]:
@@ -420,7 +420,6 @@ class OpsPilotAgent:
         prompt = (req.prompt or "").strip()
         p_lower = prompt.lower()
 
-        # Case 1: Greeting / capabilities with grounded workspace snapshot
         if GREETING_RE.match(p_lower) and len(req.toolObservations) <= 1:
             workspace_lines = list(req.workspaceSummary)
             for obs in req.toolObservations:
@@ -431,7 +430,7 @@ class OpsPilotAgent:
 
             parts = [
                 "### OpsPilot Sovereign AI Agent",
-                "Ready to investigate your accessible projects, live telemetry, incidents, CI/CD pipelines, SLOs, and guided remediations.",
+                f"Online with `{self.engine.engine_mode}` ({len(self.engine.classes)}-class calibrated model) covering Kubernetes, Docker, Blackbox probes, Prometheus metrics, CI/CD pipelines, SLOs, AWS costs, incidents, and guided remediations.",
             ]
             if workspace_lines:
                 parts.append("**Accessible Workspace Snapshot**:\n" + "\n".join(f"- {ln}" for ln in workspace_lines[:8]))
@@ -442,7 +441,7 @@ class OpsPilotAgent:
                 "**Try asking**:\n"
                 f"- `Summarize {sample_target}`\n"
                 f"- `Which pods are unhealthy in {sample_target}?`\n"
-                f"- `How is CPU and memory for {sample_target}?`\n"
+                f"- `Check SLOs and AWS costs for {sample_target}`\n"
                 "- `Review open incidents and propose remediation`"
             )
             return (
@@ -452,27 +451,21 @@ class OpsPilotAgent:
                 f"Hybrid Agent ({self.engine.engine_mode})",
             )
 
-        # Case 2: We gathered RBAC-scoped tool observations -> synthesize them + neural check
         if req.toolObservations:
-            sections: List[str] = []
-            for obs in req.toolObservations:
-                if obs.result.strip():
-                    sections.append(obs.result.strip())
-
+            sections: List[str] = [obs.result.strip() for obs in req.toolObservations if obs.result.strip()]
             neural_note = self._run_neural_check_on_observations(req)
             if neural_note:
                 sections.append(neural_note)
-
             if proposals:
                 prop_lines = ["**Proposed Actions (Approval Required)**:"]
                 for prop in proposals:
                     prop_lines.append(f"- **{prop.title}** — {prop.description}")
                 sections.append("\n".join(prop_lines))
-
             summary = "\n\n".join(sections) if sections else "No operational records were returned for this query."
-            remediation = ""
-            if proposals:
-                remediation = "Review the proposed action card(s) below and click **Approve & Execute** to run them with audit logging."
+            remediation = (
+                "Review the proposed action card(s) below and click **Approve & Execute** to run them with audit logging."
+                if proposals else ""
+            )
             return (
                 summary,
                 "Grounded Agent Investigation",
@@ -480,8 +473,7 @@ class OpsPilotAgent:
                 f"Hybrid Agent ({self.engine.engine_mode} + RBAC Tools)",
             )
 
-        # Case 3: Pure SRE / stack-trace / CI log question without platform targets -> run neural diagnosis + engine chat
-        if any(k in p_lower for k in ("github action", "workflow", "ci/cd", "pipeline failed", "npm err", "exit code", "compilation", "test failed")):
+        if any(k in p_lower for k in ("github action", "workflow", "ci/cd", "pipeline failed", "npm err", "exit code", "compilation", "test failed", "merge conflict")):
             analysis = self.engine.analyze_pipeline(PipelineAnalysisRequest(logs=prompt))
             return (
                 f"### CI/CD Diagnosis\n\n**Error Category**: `{analysis.errorCategory}` · **Failing Step**: `{analysis.failedStep}`\n\n{analysis.howItOccurred}\n\n**How to Rectify**:\n{analysis.howToRectify}",
@@ -491,20 +483,23 @@ class OpsPilotAgent:
             )
 
         cat, conf = self.engine.classify_log_neural(prompt)
-        if cat != "NORMAL_TELEMETRY" and conf >= 0.55:
+        if cat not in ("NORMAL_TELEMETRY", "UNCLASSIFIED") and (conf >= 0.45 or conf == 0.0):
             info = CATEGORY_TAXONOMY.get(cat)
             if info:
-                steps = "\n".join(f"{i + 1}. {step}" for i, step in enumerate(info["remediation"]))
+                steps = "\n".join(
+                    f"{i + 1}. {step.format(service='target-service', version='active', deployment_id='live')}"
+                    for i, step in enumerate(info["remediation"])
+                )
+                conf_txt = self.engine._format_conf_pct(conf)
                 return (
-                    f"### Neural Fault Assessment (`{cat}` · `{conf * 100:.1f}%`)\n\n"
-                    f"**Root Cause**: {info['root_cause'].format(service='target-service', version='active')}\n\n"
+                    f"### Neural Fault Assessment (`{cat}` · `{conf_txt}`)\n\n"
+                    f"**Root Cause**: {info['root_cause'].format(service='target-service', version='active', deployment_id='live')}\n\n"
                     f"**Prescriptive Remediation**:\n{steps}",
                     info["title"],
                     steps,
-                    f"High ({conf * 100:.1f}% Neural)",
+                    f"Calibrated ({conf_txt})",
                 )
 
-        # General SRE fallback via engine without raw *"prompt"* boilerplate
         chat_reply = self.engine.chat_query(prompt, [])
         return (
             chat_reply,
@@ -514,28 +509,41 @@ class OpsPilotAgent:
         )
 
     def _run_neural_check_on_observations(self, req: AgentStepRequest) -> str:
-        error_lines: List[str] = []
+        signal_lines: List[str] = []
         for obs in req.toolObservations:
             for line in (obs.result or "").splitlines():
                 low = line.lower()
-                if any(tok in low for tok in ("error", "fatal", "exception", "crashloop", "oom", "out of memory", "killed", "failed", "timeout", "deadlock", "5xx")):
+                if any(tok in low for tok in OBS_SIGNAL_TOKENS):
                     cleaned = line.strip().lstrip("- ")
-                    if cleaned and cleaned not in error_lines:
-                        error_lines.append(cleaned)
-        if not error_lines:
+                    if cleaned and cleaned not in signal_lines:
+                        signal_lines.append(cleaned)
+        if not signal_lines:
             return ""
 
-        preds = self.engine.classify_logs_batch(error_lines[:10])
-        flagged = [(msg, cat, conf) for msg, (cat, conf) in zip(error_lines[:10], preds) if cat != "NORMAL_TELEMETRY" and conf >= 0.65]
+        preds = self.engine.classify_logs_batch(signal_lines[:15])
+        flagged = [
+            (msg, cat, conf)
+            for msg, (cat, conf) in zip(signal_lines[:15], preds)
+            if cat not in ("NORMAL_TELEMETRY", "UNCLASSIFIED") and (conf >= 0.55 or conf == 0.0)
+        ]
         if not flagged:
             return ""
-        top_msg, top_cat, top_conf = max(flagged, key=lambda x: x[2])
+
+        def score_key(item):
+            _, _, c = item
+            return (1, 1.0) if c == 0.0 else (0, c)
+
+        top_msg, top_cat, top_conf = max(flagged, key=score_key)
         info = CATEGORY_TAXONOMY.get(top_cat)
         title = info["title"] if info else top_cat
-        tip = info["remediation"][0].format(service="target-service", version="active", deployment_id="live") if info else "Inspect correlated logs and timeline."
+        tip = (
+            info["remediation"][0].format(service="target-service", version="active", deployment_id="live")
+            if info else "Inspect correlated logs and timeline."
+        )
+        conf_txt = self.engine._format_conf_pct(top_conf)
         return (
             f"**Neural Signal Assessment (`{self.engine.engine_mode}`)**: "
-            f"Detected `{top_cat}` ({title}) at `{top_conf * 100:.1f}%` confidence from `{top_msg[:120]}`.\n"
+            f"Detected `{top_cat}` ({title}) [{conf_txt}] from `{top_msg[:120]}`.\n"
             f"- **Recommended next check**: {tip}"
         )
 

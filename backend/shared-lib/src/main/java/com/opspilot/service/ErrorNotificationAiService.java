@@ -108,6 +108,12 @@ public class ErrorNotificationAiService {
                 || combined.contains("ssl") || combined.contains("dns") || combined.contains("http 5")) {
             return "BLACKBOX";
         }
+        if (combined.contains("slo") || combined.contains("error budget") || combined.contains("burn rate")) {
+            return "SLO";
+        }
+        if (combined.contains("aws cost") || combined.contains("billing") || combined.contains("right-sizing") || combined.contains("cost anomaly")) {
+            return "CAPACITY_COST";
+        }
         if (combined.contains("deploy")) {
             return "DEPLOYMENT";
         }
@@ -127,6 +133,9 @@ public class ErrorNotificationAiService {
         if (upper.contains("DOCKER")) return "DOCKER";
         if (upper.contains("BLACKBOX") || upper.contains("PROBE")) return "BLACKBOX";
         if (upper.contains("GITHUB") || upper.contains("CI") || upper.contains("JENKINS") || upper.contains("GITLAB")) return "GITHUB_ACTIONS";
+        if (upper.contains("SLO") || upper.contains("BUDGET")) return "SLO";
+        if (upper.contains("COST") || upper.contains("BILLING") || upper.contains("CAPACITY")) return "CAPACITY_COST";
+        if (upper.contains("ANOMALY")) return "ANOMALY";
         if (upper.contains("DEPLOY")) return "DEPLOYMENT";
         if (upper.contains("INCIDENT")) return "INCIDENT";
         if (upper.contains("PROMETHEUS")) return "PROMETHEUS";
@@ -143,6 +152,9 @@ public class ErrorNotificationAiService {
             case "GITHUB_ACTIONS" -> "CI/CD Failure";
             case "DEPLOYMENT" -> "Deployment Alert";
             case "INCIDENT" -> "Incident Alert";
+            case "SLO" -> "SLO / Error Budget Alert";
+            case "CAPACITY_COST" -> "Capacity & Cost Alert";
+            case "ANOMALY" -> "Metric Anomaly Alert";
             default -> "System Telemetry Alert";
         };
         if (message != null && !message.isBlank()) {

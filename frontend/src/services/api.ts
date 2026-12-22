@@ -1388,6 +1388,46 @@ export const api = {
     const res = await axiosInstance.post('/ai/drift-check', data || {});
     return res.data;
   },
+  getAiCapabilities: async (): Promise<{
+    ready: boolean;
+    remediation_ready: boolean;
+    engine_mode: string;
+    tokenizer_version?: number;
+    temperature?: number;
+    classes_count: number;
+    classes?: string[];
+    feature_map: Record<string, { feature: string; endpoints: string[]; models: string[]; classes: string | string[] }>;
+  }> => {
+    const res = await axiosInstance.get('/ai/capabilities');
+    return res.data;
+  },
+  assessDeploymentRisk: async (data: {
+    projectId?: number;
+    projectName?: string;
+    version?: string;
+    environment?: string;
+    logs?: string[];
+    openIncidents?: number;
+    activeAlerts?: number;
+    recentFailedPipelines?: number;
+    sloBurnRate?: number;
+    costDeltaPct?: number;
+    filesChanged?: number;
+  }): Promise<{
+    projectName: string;
+    version: string;
+    environment: string;
+    riskScore: number;
+    riskLevel: string;
+    dominantCategory: string;
+    topSignals: string[];
+    recommendations: string[];
+    engineModel: string;
+    inferenceLatencyMs?: number;
+  }> => {
+    const res = await axiosInstance.post('/ai/assess-risk', data);
+    return res.data;
+  },
 
   // Incidents
   getIncidents: async (projectId?: number): Promise<Incident[]> => {

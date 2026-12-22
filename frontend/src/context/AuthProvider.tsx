@@ -1,3 +1,4 @@
+import { STORAGE_KEY } from './ProjectContext';
 import React, { useEffect, useState } from 'react';
 import { api, type AuthResponse } from '../services/api';
 import { AuthContext, getStoredUser } from './AuthContext';
@@ -11,7 +12,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     localStorage.removeItem('opspilot_token');
     localStorage.removeItem('opspilot_user');
     localStorage.removeItem('opspilot_has_session');
-    localStorage.removeItem('opspilot_selected_project_id');
+    localStorage.removeItem(STORAGE_KEY);
 
     setToken(null);
     setUser(null);

@@ -32,6 +32,21 @@ class HealthSummaryTest {
     }
 
     @Test
+    void duplicateNamesHaveIndependentErrorRates() {
+        PodSummaryDto east = new PodSummaryDto("web", "east", "Running", 0, "1m", "1/1",
+                "10.0.0.1", "node", List.of("app"), Map.of(), Map.of(), null);
+        PodSummaryDto west = new PodSummaryDto("web", "west", "Running", 0, "1m", "1/1",
+                "10.0.0.2", "node", List.of("app"), Map.of(), Map.of(), null);
+        when(podWatcher.getAllPods()).thenReturn(List.of(east, west));
+        bufferManager.appendLog("east", "web", new ParsedLogLine(
+                "ts", Instant.now(), "east", "web", "app", "FATAL", "Crash", "raw"));
+        bufferManager.appendLog("west", "web", new ParsedLogLine(
+                "ts", Instant.now(), "west", "web", "app", "INFO", "Ready", "raw"));
+
+        assertEquals(Map.of("east/web", 100.0, "west/web", 0.0), healthService.getSummary(15).getErrorRatePerPod());
+    }
+
+    @Test
     @DisplayName("Should correctly calculate pod counts, restarts, CrashLoopBackOff, and error rates")
     void testHealthSummaryCalculation() {
         // Pod 1: Running, 0 restarts

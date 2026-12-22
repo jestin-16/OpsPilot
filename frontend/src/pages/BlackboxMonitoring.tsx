@@ -95,7 +95,7 @@ const Panel: React.FC<{
         <span className="text-xs font-bold text-slate-800 uppercase tracking-widest truncate">{title}</span>
         {subtitle && <span className="text-[11px] font-medium text-slate-500 truncate hidden sm:inline">— {subtitle}</span>}
       </div>
-      <div className="flex items-center gap-2 flex-shrink-0">{badge ?? <RealBadge />}</div>
+      <div className="flex items-center gap-2 flex-shrink-0">{badge}</div>
     </div>
     <div className="flex-1 p-5">{children}</div>
   </div>
@@ -125,7 +125,11 @@ const SecurityBar: React.FC<{ score: number; max: number }> = ({ score, max }) =
 };
 
 const StatusPill: React.FC<{ status: number; label: string; probing: boolean }> = ({ status, label, probing }) => {
-  if (!probing) return <span className="text-xs text-slate-500 border border-slate-200 rounded px-2 py-0.5 font-mono bg-white">NO DATA</span>;
+  if (!probing || label === 'IDLE') return (
+    <span className="text-xs text-op-muted border border-op-border rounded px-2 py-0.5 font-mono bg-op-surface">
+      {probing ? 'AWAITING RESULT' : label === 'IDLE' ? 'NO DATA' : 'STOPPED'}
+    </span>
+  );
   const cls = status === 0 ? 'bg-red-50 text-red-600 border-red-200'
     : status < 300 ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
     : status < 400 ? 'bg-blue-50 text-blue-600 border-blue-200'
@@ -148,16 +152,17 @@ export const BlackboxMonitoring: React.FC = () => {
   const [history, setHistory]             = useState<TimePoint[]>([]);
   const [current, setCurrent]             = useState<ProbeResult | null>(null);
   const [logs, setLogs]                   = useState<LogEntry[]>([]);
-  const [startTime]                       = useState(() => Date.now());
+  const [startTime, setStartTime]         = useState(() => Date.now());
   const [elapsedSec, setElapsedSec]       = useState(0);
   const [serviceStatus, setServiceStatus] = useState<'ready' | 'starting' | 'error'>('ready');
   const [serviceError, setServiceError]   = useState<{ title: string; detail: string } | null>(null);
   const logEndRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    if (!probing) return;
     const t = setInterval(() => setElapsedSec(Math.floor((Date.now() - startTime) / 1000)), 1000);
     return () => clearInterval(t);
-  }, [startTime]);
+  }, [startTime, probing]);
 
   const addLog = useCallback((text: string, type: LogEntry['type'] = 'info') => {
     const time = new Date().toLocaleTimeString('en-US', { hour12: false });
@@ -165,6 +170,7 @@ export const BlackboxMonitoring: React.FC = () => {
   }, []);
 
   const resetSession = useCallback(() => {
+    setStartTime(Date.now()); setElapsedSec(0);
     setHistory([]); setCurrent(null); setLogs([]); setServiceStatus('ready'); setServiceError(null);
   }, []);
 
@@ -285,6 +291,7 @@ export const BlackboxMonitoring: React.FC = () => {
   const last       = history[history.length - 1];
   const prev       = history[history.length - 2];
   const latTrend   = last && prev ? (last.latency > prev.latency ? 'up' : 'down') : null;
+  const liveBadge = probing && current && serviceStatus === 'ready' ? <RealBadge /> : null;
   const elapsed    = `${Math.floor(elapsedSec / 60)}m ${elapsedSec % 60}s`;
 
   useEffect(() => {
@@ -369,7 +376,7 @@ export const BlackboxMonitoring: React.FC = () => {
           <div className="flex flex-auto items-center gap-3 flex-wrap min-w-0">
             <div className="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 flex-auto w-72 min-w-0 max-w-full focus-within:border-op-accent focus-within:ring-2 focus-within:ring-op-accent/20 transition-all shadow-inner">
               <Globe className="w-4 h-4 text-slate-400 flex-shrink-0" />
-              <input type="text" value={url} onChange={e => setUrl(e.target.value)} disabled={probing}
+              <input type="text" value={url} onChange={e => { resetSession(); setUrl(e.target.value); }} disabled={probing}
                 placeholder="https://target.com"
                 className="bg-transparent text-sm text-slate-800 font-medium min-w-0 w-full focus:outline-none placeholder-slate-400 disabled:opacity-50" />
             </div>
@@ -447,9 +454,9 @@ export const BlackboxMonitoring: React.FC = () => {
           {/* Row 1 — Core Stats */}
           <div className="grid grid-cols-1 @min-[660px]:grid-cols-3 gap-4">
             {[
-              { label: 'Last Latency', val: last ? `${last.latency}ms` : '—', sub: latTrend ? (latTrend === 'up' ? 'Slowing down' : 'Getting faster') : 'Waiting...', color: 'text-op-accent', badge: <RealBadge /> },
-              { label: 'SSL Expiry', val: sslDays !== null ? `${sslDays} days` : '—', sub: sslDays === null ? 'Waiting for data' : sslDays < 30 ? 'Renew soon' : 'Valid', color: sslDays !== null && sslDays < 14 ? 'text-rose-600' : sslDays !== null && sslDays < 30 ? 'text-amber-600' : 'text-emerald-600', badge: <RealBadge /> },
-              { label: 'Protocol', val: current?.httpVersion ?? '—', sub: current?.ipProtocol ?? '', color: 'text-violet-600', badge: <RealBadge /> },
+              { label: 'Last Latency', val: last ? `${last.latency}ms` : '—', sub: latTrend ? (latTrend === 'up' ? 'Slowing down' : 'Getting faster') : 'Waiting...', color: 'text-op-accent', badge: liveBadge },
+              { label: 'SSL Expiry', val: sslDays !== null ? `${sslDays} days` : '—', sub: sslDays === null ? 'Waiting for data' : sslDays < 30 ? 'Renew soon' : 'Valid', color: sslDays !== null && sslDays < 14 ? 'text-rose-600' : sslDays !== null && sslDays < 30 ? 'text-amber-600' : 'text-emerald-600', badge: liveBadge },
+              { label: 'Protocol', val: current?.httpVersion ?? '—', sub: current?.ipProtocol ?? '', color: 'text-violet-600', badge: liveBadge },
             ].map(c => (
               <div key={c.label} className="glass-panel rounded-2xl p-5 flex flex-col gap-2 shadow-sm transition-transform hover:-translate-y-1 duration-300">
                 <div className="flex items-center justify-between">
@@ -542,12 +549,12 @@ export const BlackboxMonitoring: React.FC = () => {
             <Panel title="Geo & Infrastructure" subtitle="location and server data" icon={<MapPin className="w-4 h-4" />}>
               {current?.geo ? (
                 <div className="space-y-0.5">
-                  <KV k="Location" v={`${current.geo.city}, ${current.geo.countryCode}`} badge={<RealBadge />} />
-                  <KV k="ISP / Cloud" v={current.geo.isp} badge={<RealBadge />} />
-                  <KV k="ASN" v={current.geo.as} badge={<RealBadge />} />
-                  <KV k="Primary IP" v={current.geo.ip} badge={<RealBadge />} />
-                  <KV k="IPv6 Active" v={current.ipv6Supported ? '✅ Yes' : '❌ No'} badge={<RealBadge />} />
-                  <KV k="Edge CDN" v={current.headers?.cdn ?? 'None'} badge={<RealBadge />} />
+                  <KV k="Location" v={`${current.geo.city}, ${current.geo.countryCode}`} badge={liveBadge} />
+                  <KV k="ISP / Cloud" v={current.geo.isp} badge={liveBadge} />
+                  <KV k="ASN" v={current.geo.as} badge={liveBadge} />
+                  <KV k="Primary IP" v={current.geo.ip} badge={liveBadge} />
+                  <KV k="IPv6 Active" v={current.ipv6Supported ? '✅ Yes' : '❌ No'} badge={liveBadge} />
+                  <KV k="Edge CDN" v={current.headers?.cdn ?? 'None'} badge={liveBadge} />
                 </div>
               ) : <div className="text-op-muted text-sm py-4 text-center">Data populated on probe</div>}
             </Panel>
@@ -562,10 +569,10 @@ export const BlackboxMonitoring: React.FC = () => {
                     </div>
                     <SecurityBar score={current.headers?.securityScore ?? 0} max={7} />
                   </div>
-                  <KV k="TLS Cipher" v={current.tlsCipher} badge={<RealBadge />} />
-                  <KV k="Certificate" v={current.certIssuer?.split(',')[0]} badge={<RealBadge />} />
-                  <KV k="HSTS Enforced" v={current.headers?.security?.hsts ? '✅ Yes' : '❌ No'} badge={<RealBadge />} />
-                  <KV k="Content Security" v={current.headers?.security?.csp ? '✅ Yes' : '❌ No'} badge={<RealBadge />} />
+                  <KV k="TLS Cipher" v={current.tlsCipher} badge={liveBadge} />
+                  <KV k="Certificate" v={current.certIssuer?.split(',')[0]} badge={liveBadge} />
+                  <KV k="HSTS Enforced" v={current.headers?.security?.hsts ? '✅ Yes' : '❌ No'} badge={liveBadge} />
+                  <KV k="Content Security" v={current.headers?.security?.csp ? '✅ Yes' : '❌ No'} badge={liveBadge} />
                   <div className="border-t border-slate-100 my-2 pt-2"></div>
                 </div>
               ) : <div className="text-op-muted text-sm py-4 text-center">Data populated on probe</div>}
@@ -574,10 +581,10 @@ export const BlackboxMonitoring: React.FC = () => {
             <Panel title="Browser Rendering" subtitle="LCP, FID & Waterfall" icon={<Globe className="w-4 h-4" />}>
               {current?.browser && !current.browser.browserError ? (
                 <div className="space-y-0.5">
-                  <KV k="LCP (Largest Contentful Paint)" v={`${fmt(current.browser.lcp, 1)}ms`} badge={<RealBadge />} />
-                  <KV k="First Paint" v={`${fmt(current.browser.firstPaint, 1)}ms`} badge={<RealBadge />} />
-                  <KV k="Waterfall Requests" v={`${current.browser.waterfallCount} assets loaded`} badge={<RealBadge />} />
-                  <KV k="Console Errors" v={current.browser.consoleErrors.length > 0 ? `⚠️ ${current.browser.consoleErrors.length} Errors` : '✅ Clean'} badge={<RealBadge />} />
+                  <KV k="LCP (Largest Contentful Paint)" v={`${fmt(current.browser.lcp, 1)}ms`} badge={liveBadge} />
+                  <KV k="First Paint" v={`${fmt(current.browser.firstPaint, 1)}ms`} badge={liveBadge} />
+                  <KV k="Waterfall Requests" v={`${current.browser.waterfallCount} assets loaded`} badge={liveBadge} />
+                  <KV k="Console Errors" v={current.browser.consoleErrors.length > 0 ? `⚠️ ${current.browser.consoleErrors.length} Errors` : '✅ Clean'} badge={liveBadge} />
                   {current.browser.consoleErrors.length > 0 && (
                     <div className="mt-2 p-2 dashboard-console bg-slate-900 text-rose-400 font-mono text-[9px] rounded h-16 overflow-y-auto">
                       {current.browser.consoleErrors.map((err, i) => (

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
 import { MemoryRouter } from 'react-router-dom';
@@ -46,6 +46,19 @@ describe('LogManagement Page', () => {
         project: { id: 1, projectName: 'Billing API' },
       },
     ]);
+  });
+
+  it('discards late results from a previous project selection', async () => {
+    const user = userEvent.setup();
+    type Logs = Awaited<ReturnType<typeof api.getLogs>>;
+    let resolvePrevious!: (logs: Logs) => void;
+    vi.mocked(api.getLogs).mockReturnValueOnce(new Promise(resolve => { resolvePrevious = resolve; }));
+    render(<MemoryRouter><LogManagement /></MemoryRouter>);
+    await screen.findByRole('option', { name: 'Billing API' });
+    await user.selectOptions(screen.getByDisplayValue('All Projects'), '1');
+    expect(await screen.findByText('Health probe succeeded')).toBeInTheDocument();
+    await act(async () => { resolvePrevious([]); });
+    expect(screen.getByText('Health probe succeeded')).toBeInTheDocument();
   });
 
   it('classifies visible severe logs with AI batch API and dispatches Copilot triage', async () => {

@@ -1,8 +1,13 @@
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useState, useMemo } from 'react';
 import { errorMessage } from '../services/projectApi';
 import { SidebarLayout } from '../components/SidebarLayout';
 import { api } from '../services/api';
-import type { LogEntry, MetricsData, Project, CommitLog } from '../services/api';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useProject } from '../context/ProjectContext';
+import { useAuth } from '../context/AuthContext';
+import { useMonitoringMetrics } from '../hooks/useMonitoringMetrics';
+import { bucketLogs, logTime } from '../lib/logTime';
+import { matchesProvider, severityStatus } from '../lib/dashboardUtils';
 import { Terminal, CheckCircle, FolderGit2, Activity, Server, Edit3, Save, Lock, GitCommit } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, Tooltip as RTooltip, ResponsiveContainer, CartesianGrid, AreaChart, Area, LineChart, Line } from 'recharts';
 import { Responsive, WidthProvider } from 'react-grid-layout/legacy';
@@ -14,113 +19,59 @@ import 'react-resizable/css/styles.css';
 const ResponsiveGridLayout = WidthProvider(Responsive);
 
 export const LiveProjectDashboard: React.FC = () => {
-  const [projects, setProjects] = useState<Project[]>([]);
-  const [selectedProjectId, setSelectedProjectId] = useState<number | 'ALL'>('ALL');
-  const [logs, setLogs] = useState<LogEntry[]>([]);
-  const [commits, setCommits] = useState<CommitLog[]>([]);
-  const [metrics, setMetrics] = useState<MetricsData | null>(null);
+  const { user } = useAuth();
+  const { currentProjectId, projects, selectProject, projectsLoading, projectsError } = useProject();
+  const selectedProjectId = currentProjectId ?? 'ALL';
+  const queryClient = useQueryClient();
+  const { metrics, limited, history, source, error: metricsError } = useMonitoringMetrics('prometheus', 3000);
+  const logQuery = useQuery({
+    queryKey: ['monitoring-logs', user?.id, selectedProjectId],
+    queryFn: () => api.getLogs({ providerName: 'ALL', projectId: currentProjectId ?? undefined }),
+    enabled: !projectsLoading && !projectsError,
+    refetchInterval: 3000,
+    retry: false,
+  });
+  const commitQuery = useQuery({
+    queryKey: ['monitoring-commits', user?.id, selectedProjectId],
+    queryFn: () => api.getCommits(selectedProjectId),
+    enabled: !projectsLoading && !projectsError,
+    refetchInterval: 30000,
+    retry: false,
+  });
+  const { mutate: syncCommits, isPending: isSyncing } = useMutation({
+    mutationFn: (id: number | 'ALL') => api.syncCommits(id),
+    onSuccess: async (result, id) => {
+      await queryClient.invalidateQueries({ queryKey: ['monitoring-commits', user?.id, id] });
+      alert(result.warning || `Synced ${result.synced_count} commits.`);
+    },
+    onError: (err) => alert(errorMessage(err, 'Failed to sync commits')),
+  });
+  const unavailable = [projectsError && 'Projects', logQuery.isError && 'Logs',
+    commitQuery.isError && 'Commits', metricsError && 'Metrics'].filter(Boolean);
+  const commits = commitQuery.data ?? [];
   const [errorsOnly, setErrorsOnly] = useState(false);
   const [activeLogTab, setActiveLogTab] = useState<'UNIFIED' | 'AWS' | 'OCI' | 'LOKI' | 'CICD'>('UNIFIED');
   
   const [isEditMode, setIsEditMode] = useState(false);
-  const [isSyncing, setIsSyncing] = useState(false);
+  const [layoutError, setLayoutError] = useState(false);
 
   const [layouts, setLayouts] = useState<ResponsiveLayouts>(() => {
-    const saved = localStorage.getItem('opspilot_dashboard_layout_v2');
-    return monitoringLayouts(saved ? JSON.parse(saved) : undefined);
+    try {
+      const saved = localStorage.getItem('opspilot_dashboard_layout_v2');
+      return monitoringLayouts(saved ? JSON.parse(saved) : undefined);
+    } catch {
+      return monitoringLayouts(undefined);
+    }
   });
 
   const onLayoutChange = (_layout: Layout, allLayouts: ResponsiveLayouts) => {
     if (!isEditMode) return;
     setLayouts(allLayouts);
-    localStorage.setItem('opspilot_dashboard_layout_v2', JSON.stringify(allLayouts));
-  };
-
-  useEffect(() => {
-    const fetchProjects = async () => {
-      try {
-        const p = await api.getProjects();
-        setProjects(p);
-      } catch (err) {
-        console.error("Failed to fetch projects", err);
-      }
-    };
-    fetchProjects();
-  }, []);
-
-  useEffect(() => {
-    const fetchData = async () => {
-      try {
-        const projectId = selectedProjectId !== 'ALL' ? selectedProjectId : undefined;
-
-        const logData = await api.getLogs({ providerName: 'ALL', projectId });
-        setLogs(logData);
-        
-        const metricData = await api.getMetrics('prometheus');
-        setMetrics(metricData);
-
-        const commitData = await api.getCommits(selectedProjectId);
-        setCommits(commitData || []);
-      } catch (err) {
-        console.error("Failed to fetch live data", err);
-      }
-    };
-    
-    fetchData();
-    const t = setInterval(fetchData, 3000);
-    return () => clearInterval(t);
-  }, [selectedProjectId, projects]);
-
-  useEffect(() => {
-    let active = true;
-
-    const syncAndLoadCommits = async () => {
-      // 1. Immediately load existing commits from database so UI displays instantly
-      try {
-        const initialCommits = await api.getCommits(selectedProjectId);
-        if (active) setCommits(initialCommits || []);
-      } catch (err) {
-        console.error('Failed to load existing commits', err);
-      }
-
-      // 2. Perform background GitHub sync non-destructively
-      setIsSyncing(true);
-      try {
-        const res = await api.syncCommits(selectedProjectId);
-        if (res && res.synced_count > 0) {
-          const freshCommits = await api.getCommits(selectedProjectId);
-          if (active) setCommits(freshCommits || []);
-        }
-      } catch (err) {
-        console.warn('Background commit sync warning:', err);
-      } finally {
-        if (active) setIsSyncing(false);
-      }
-    };
-
-    void syncAndLoadCommits();
-    return () => {
-      active = false;
-    };
-  }, [selectedProjectId]);
-
-  const handleSyncCommits = async () => {
-    setIsSyncing(true);
     try {
-      const res = await api.syncCommits(selectedProjectId);
-      const commitData = await api.getCommits(selectedProjectId);
-      setCommits(commitData || []);
-      alert(`Successfully synced ${res?.synced_count ?? 0} historical commits!`);
-    } catch (err) {
-      alert("Failed to sync commits: " + errorMessage(err, "unknown error"));
-      try {
-        const commitData = await api.getCommits(selectedProjectId);
-        setCommits(commitData || []);
-      } catch (loadErr) {
-        console.error('Error reloading commits after sync failure', loadErr);
-      }
-    } finally {
-      setIsSyncing(false);
+      localStorage.setItem('opspilot_dashboard_layout_v2', JSON.stringify(allLayouts));
+      setLayoutError(false);
+    } catch {
+      setLayoutError(true);
     }
   };
 
@@ -130,48 +81,27 @@ export const LiveProjectDashboard: React.FC = () => {
     if (s === 'oci') return <span className="px-1.5 py-[1px] rounded bg-op-raised text-red-500 font-bold text-[10px] uppercase tracking-wider">OCI</span>;
     if (s === 'loki') return <span className="px-1.5 py-[1px] rounded bg-op-raised text-blue-500 font-bold text-[10px] uppercase tracking-wider">Loki</span>;
     if (s === 'elasticsearch') return <span className="px-1.5 py-[1px] rounded bg-op-raised text-emerald-500 font-bold text-[10px] uppercase tracking-wider">ELK</span>;
-    return <span className="px-1.5 py-[1px] rounded bg-op-raised text-op-muted font-bold text-[10px] uppercase tracking-wider">Local</span>;
+    return <span className="px-1.5 py-[1px] rounded bg-op-raised text-op-muted font-bold text-[10px] uppercase tracking-wider">{source || 'Local'}</span>;
   };
 
   const filteredLogs = useMemo(() => {
-    let result = logs;
-    if (errorsOnly) {
-      result = result.filter(l => l.logLevel === 'ERROR' || l.logLevel === 'WARN');
-    }
-    if (activeLogTab === 'AWS') {
-      result = result.filter(l => l.providerSource?.toLowerCase() === 'aws');
-    } else if (activeLogTab === 'OCI') {
-      result = result.filter(l => l.providerSource?.toLowerCase() === 'oci');
-    } else if (activeLogTab === 'LOKI') {
-      result = result.filter(l => l.providerSource?.toLowerCase() === 'loki');
-    } else if (activeLogTab === 'CICD') {
-      result = result.filter(l => l.providerSource?.toLowerCase() === 'github');
-    }
-    return result;
-  }, [logs, errorsOnly, activeLogTab]);
+    const provider = activeLogTab === 'CICD' ? 'GITHUB' : activeLogTab === 'OCI' ? 'ORACLE_CLOUD' : activeLogTab;
+    return (logQuery.data ?? []).filter(log =>
+      (!errorsOnly || severityStatus(log.logLevel) !== 'success') &&
+      (provider === 'UNIFIED' || matchesProvider(log.providerSource, provider))
+    );
+  }, [logQuery.data, errorsOnly, activeLogTab]);
 
-  const histogramData = useMemo(() => {
-    const buckets: Record<string, { time: string, error: number, warn: number, info: number }> = {};
-    [...logs].reverse().forEach(log => {
-        const date = new Date(log.timestamp);
-        const mins = date.getMinutes();
-        const bucketMin = mins - (mins % 5);
-        const timeKey = `${date.getHours().toString().padStart(2, '0')}:${bucketMin.toString().padStart(2, '0')}`;
-        
-        if (!buckets[timeKey]) buckets[timeKey] = { time: timeKey, error: 0, warn: 0, info: 0 };
-        
-        if (log.logLevel === 'ERROR') buckets[timeKey].error++;
-        else if (log.logLevel === 'WARN') buckets[timeKey].warn++;
-        else buckets[timeKey].info++;
-    });
-    return Object.values(buckets);
-  }, [logs]);
+  const histogramData = useMemo(() => bucketLogs(filteredLogs), [filteredLogs]);
+  const errorCount = filteredLogs.filter(l => severityStatus(l.logLevel) === 'error').length;
 
   return (
     <SidebarLayout>
       <div className="live-dashboard min-h-screen -m-2 p-6 font-sans overflow-x-hidden">
         <div className="max-w-[1600px] mx-auto space-y-4">
           
+          {layoutError && <p role="alert" className="text-sm text-amber-600">Layout changes could not be saved on this device.</p>}
+          {unavailable.length > 0 && <p role="alert" className="text-sm text-amber-600">Unavailable or out of date: {unavailable.join(', ')}</p>}
           {/* Top Bar */}
           <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-op-surface p-3 rounded-xl border border-op-border shadow-md relative z-10">
             <div>
@@ -179,6 +109,7 @@ export const LiveProjectDashboard: React.FC = () => {
                 <Activity className="w-4 h-4 text-emerald-700" />
                 Live Monitoring
               </h1>
+              <p className="mt-1 text-xs text-op-muted">System metrics · {metrics ? source : 'Awaiting data'}. Project selection applies to logs and commits.</p>
             </div>
             
             <div className="flex flex-wrap items-center gap-2 max-w-full">
@@ -195,7 +126,7 @@ export const LiveProjectDashboard: React.FC = () => {
                 <FolderGit2 className="w-3.5 h-3.5 text-op-muted" />
                 <select
                   value={selectedProjectId}
-                  onChange={(e) => setSelectedProjectId(e.target.value === 'ALL' ? 'ALL' : Number(e.target.value))}
+                  onChange={(e) => selectProject(e.target.value === 'ALL' ? null : Number(e.target.value))}
                   className="min-w-0 max-w-48 bg-transparent text-xs font-bold text-op-fg focus:outline-none cursor-pointer"
                 >
                   <option value="ALL">All Projects</option>
@@ -226,21 +157,15 @@ export const LiveProjectDashboard: React.FC = () => {
                isResizable={isEditMode}
                margin={[16, 16]}
              >
-                {/* KPI: Global Health */}
+                {/* KPI: System CPU */}
                 <div key="kpi-health" className={`bg-op-surface rounded-xl border border-op-border flex items-center justify-between p-4 relative ${isEditMode ? 'cursor-move ring-1 ring-emerald-500/50' : ''}`}>
                   <div className="flex flex-col">
                      <div className="flex items-center gap-2 text-xs text-op-muted mb-1 font-medium">
                         <CheckCircle className="w-4 h-4 text-emerald-500" />
-                        Global Health
+                        System CPU
                      </div>
-                     <div className="text-2xl font-bold text-op-fg">99.9<span className="text-sm text-op-subtle">%</span></div>
-                     <div className="text-[11px] text-op-subtle mt-0.5">Uptime</div>
-                  </div>
-                  <div className="w-12 h-12 relative flex items-center justify-center">
-                     <svg className="w-12 h-12 transform -rotate-90">
-                       <circle cx="24" cy="24" r="20" stroke="var(--color-op-border)" strokeWidth="4" fill="none" />
-                       <circle cx="24" cy="24" r="20" stroke="var(--color-op-sage)" strokeWidth="4" fill="none" strokeDasharray="125.6" strokeDashoffset="0" className="opacity-80" />
-                     </svg>
+                     <div className="text-2xl font-bold text-op-fg">{metrics ? `${Number(metrics.cpuUsagePercent.toFixed(1))}%` : '—'}</div>
+                     <div className="text-[11px] text-op-subtle mt-0.5">{limited ? 'Local JVM' : 'CPU utilization'}</div>
                   </div>
                   {!isEditMode && <Lock className="absolute top-2 right-2 w-3 h-3 text-op-subtle" />}
                 </div>
@@ -252,14 +177,8 @@ export const LiveProjectDashboard: React.FC = () => {
                         <Activity className="w-4 h-4 text-blue-500" />
                         Active Requests
                      </div>
-                     <div className="text-2xl font-bold text-op-fg">{metrics?.activeRequests || 0}</div>
-                     <div className="text-[11px] text-op-subtle mt-0.5">Live connections</div>
-                  </div>
-                  <div className="w-12 h-12 relative flex items-center justify-center">
-                     <svg className="w-12 h-12 transform -rotate-90">
-                       <circle cx="24" cy="24" r="20" stroke="var(--color-op-border)" strokeWidth="4" fill="none" />
-                       <circle cx="24" cy="24" r="20" stroke="var(--color-op-sage)" strokeWidth="4" fill="none" strokeDasharray="125.6" strokeDashoffset="40" className="opacity-80" />
-                     </svg>
+                     <div className="text-2xl font-bold text-op-fg">{limited ? '—' : metrics?.activeRequests ?? '—'}</div>
+                     <div className="text-[11px] text-op-subtle mt-0.5">{limited ? 'Requires Prometheus' : 'System-wide'}</div>
                   </div>
                   {!isEditMode && <Lock className="absolute top-2 right-2 w-3 h-3 text-op-subtle" />}
                 </div>
@@ -271,9 +190,9 @@ export const LiveProjectDashboard: React.FC = () => {
                         <Server className="w-4 h-4 text-rose-500" />
                         Recent Errors
                      </div>
-                     <div className="text-2xl font-bold text-op-fg">{logs.filter(l => l.logLevel === 'ERROR').length}</div>
+                     <div className="text-2xl font-bold text-op-fg">{logQuery.data ? errorCount : '—'}</div>
                      <div className="mt-2 w-full max-w-[120px] bg-op-raised rounded-full h-1 flex overflow-hidden">
-                       <div className="bg-rose-500 h-1 rounded-full opacity-80" style={{ width: `${Math.min(100, logs.filter(l => l.logLevel === 'ERROR').length * 5)}%` }}></div>
+                       <div className="bg-rose-500 h-1 rounded-full opacity-80" style={{ width: `${Math.min(100, errorCount * 100 / Math.max(1, filteredLogs.length))}%` }}></div>
                      </div>
                   </div>
                   {!isEditMode && <Lock className="absolute top-2 right-2 w-3 h-3 text-op-subtle" />}
@@ -282,11 +201,11 @@ export const LiveProjectDashboard: React.FC = () => {
                 {/* Chart: CPU Utilization */}
                 <div key="chart-cpu" className={`bg-op-surface rounded-xl border border-op-border flex flex-col p-4 relative ${isEditMode ? 'cursor-move ring-1 ring-emerald-500/50' : ''}`}>
                   <h2 className="text-xs font-medium text-op-muted mb-3 flex items-center gap-2">
-                    CPU Utilization
+                    CPU utilization (%)
                   </h2>
                   <div className="flex-1 min-h-0">
                     <ResponsiveContainer width="100%" height="100%">
-                      <AreaChart data={metrics?.history || []} margin={{ left: -25, right: 0, top: 5, bottom: 0 }}>
+                      <AreaChart data={history} margin={{ left: -25, right: 0, top: 5, bottom: 0 }}>
                         <defs>
                           <linearGradient id="colorCpu" x1="0" y1="0" x2="0" y2="1">
                             <stop offset="5%" stopColor="var(--color-op-sage)" stopOpacity={0.2}/>
@@ -306,11 +225,11 @@ export const LiveProjectDashboard: React.FC = () => {
                 {/* Chart: Memory Utilization */}
                 <div key="chart-memory" className={`bg-op-surface rounded-xl border border-op-border flex flex-col p-4 relative ${isEditMode ? 'cursor-move ring-1 ring-emerald-500/50' : ''}`}>
                   <h2 className="text-xs font-medium text-op-muted mb-3 flex items-center gap-2">
-                    Memory Utilization
+                    Memory used (MB)
                   </h2>
                   <div className="flex-1 min-h-0">
                     <ResponsiveContainer width="100%" height="100%">
-                      <AreaChart data={metrics?.history || []} margin={{ left: -25, right: 0, top: 5, bottom: 0 }}>
+                      <AreaChart data={history} margin={{ left: -25, right: 0, top: 5, bottom: 0 }}>
                         <defs>
                           <linearGradient id="colorMem" x1="0" y1="0" x2="0" y2="1">
                             <stop offset="5%" stopColor="var(--color-op-sage)" stopOpacity={0.2}/>
@@ -330,11 +249,11 @@ export const LiveProjectDashboard: React.FC = () => {
                 {/* Chart: Network Traffic */}
                 <div key="chart-network" className={`bg-op-surface rounded-xl border border-op-border flex flex-col p-4 relative ${isEditMode ? 'cursor-move ring-1 ring-emerald-500/50' : ''}`}>
                   <h2 className="text-xs font-medium text-op-muted mb-3 flex items-center gap-2">
-                    Network Traffic (Req/s)
+                    Active requests {limited && '· Requires Prometheus'}
                   </h2>
                   <div className="flex-1 min-h-0">
                     <ResponsiveContainer width="100%" height="100%">
-                      <LineChart data={metrics?.history || []} margin={{ left: -25, right: 0, top: 5, bottom: 0 }}>
+                      <LineChart data={limited ? [] : history} margin={{ left: -25, right: 0, top: 5, bottom: 0 }}>
                         <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--color-op-border)" />
                         <XAxis dataKey="time" stroke="var(--color-op-muted)" fontSize={11} tickLine={false} axisLine={false} />
                         <YAxis stroke="var(--color-op-muted)" fontSize={11} tickLine={false} axisLine={false} />
@@ -407,7 +326,7 @@ export const LiveProjectDashboard: React.FC = () => {
                         onClick={() => setActiveLogTab('LOKI')}
                         className={`px-3 py-1.5 text-[11px] font-medium rounded-t-lg transition-colors whitespace-nowrap ${activeLogTab === 'LOKI' ? 'bg-op-surface text-blue-700 border-t border-x border-op-border' : 'text-op-subtle hover:text-op-muted hover:bg-op-surface'}`}
                       >
-                        Metrics (Loki)
+                        Loki
                       </button>
                       <button 
                         onClick={() => setActiveLogTab('CICD')}
@@ -420,12 +339,12 @@ export const LiveProjectDashboard: React.FC = () => {
                   
                   <div className="flex-1 overflow-y-auto p-3 bg-op-canvas rounded-b-xl font-mono text-xs leading-relaxed scrollbar-thin scrollbar-thumb-op-border scrollbar-track-transparent">
                     {filteredLogs.length === 0 ? (
-                        <div className="text-slate-600">Waiting for incoming logs...</div>
+                        <div className="text-slate-600">{logQuery.isError ? 'Logs unavailable' : logQuery.isLoading ? 'Loading logs…' : 'No matching logs'}</div>
                     ) : (
-                        filteredLogs.map((log) => (
-                          <div key={log.logId} className="flex flex-col sm:flex-row sm:items-start gap-1 sm:gap-3 py-0.5 hover:bg-op-surface px-2 rounded transition-colors group">
+                        filteredLogs.map((log, index) => (
+                          <div key={log.logId ?? `${log.timestamp}-${index}`} className="flex flex-col sm:flex-row sm:items-start gap-1 sm:gap-3 py-0.5 hover:bg-op-surface px-2 rounded transition-colors group">
                             <span className="text-slate-600 w-16 shrink-0 select-none">
-                              {new Date(log.timestamp).toLocaleTimeString([], { hour12: false })}
+                              {new Date(logTime(log.timestamp)).toLocaleTimeString([], { hour12: false })}
                             </span>
                             
                             <div className="shrink-0 w-10 flex justify-start">
@@ -433,8 +352,8 @@ export const LiveProjectDashboard: React.FC = () => {
                             </div>
 
                             <span className={`w-10 shrink-0 font-bold ${
-                              log.logLevel === 'ERROR' ? 'text-rose-500' :
-                              log.logLevel === 'WARN' ? 'text-amber-500' : 'text-emerald-500'
+                              severityStatus(log.logLevel) === 'error' ? 'text-rose-500' :
+                              severityStatus(log.logLevel) === 'warning' ? 'text-amber-500' : 'text-emerald-500'
                             }`}>
                               {log.logLevel}
                             </span>
@@ -443,7 +362,7 @@ export const LiveProjectDashboard: React.FC = () => {
                               {log.sourceService}
                             </span>
                             
-                            <span className={`flex-1 break-all ${log.logLevel === 'ERROR' ? 'text-rose-700' : 'text-op-muted'}`}>
+                            <span className={`flex-1 break-all ${severityStatus(log.logLevel) === 'error' ? 'text-rose-700' : 'text-op-muted'}`}>
                               {log.message}
                             </span>
                           </div>
@@ -460,8 +379,8 @@ export const LiveProjectDashboard: React.FC = () => {
                       <h2 className="text-xs font-medium text-op-muted">GitHub Commits</h2>
                     </div>
                     <button
-                      onClick={handleSyncCommits}
-                      disabled={isSyncing}
+                      onClick={() => syncCommits(selectedProjectId)}
+                      disabled={isSyncing || projectsLoading || projectsError}
                       className="px-2.5 py-1 bg-op-accent/10 hover:bg-op-accent/20 text-op-accent border border-op-accent/20 rounded-lg text-[11px] font-bold uppercase tracking-wider transition-colors disabled:opacity-50 flex items-center gap-1.5"
                     >
                       {isSyncing ? (
@@ -477,7 +396,7 @@ export const LiveProjectDashboard: React.FC = () => {
                   
                   <div className="flex-1 overflow-y-auto p-4 bg-op-canvas rounded-b-xl scrollbar-thin scrollbar-thumb-op-border scrollbar-track-transparent">
                     {commits.length === 0 ? (
-                        <div className="text-slate-600 font-mono text-xs">No commits found for this project.</div>
+                        <div className="text-slate-600 font-mono text-xs">{commitQuery.isError ? 'Commits unavailable' : commitQuery.isLoading ? 'Loading commits…' : 'No commits found.'}</div>
                     ) : (
                         <div className="relative pl-6">
                           {/* Vertical Line */}

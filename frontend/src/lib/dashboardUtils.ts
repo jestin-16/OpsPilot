@@ -32,8 +32,8 @@ export const SEVERITY_LABELS: Record<string, string> = {
 };
 
 export const RESOLVED_STATUSES = new Set(['RESOLVED', 'CLOSED', 'FIXED']);
-const HEALTHY_STATUSES = new Set(['HEALTHY', 'RUNNING', 'ACTIVE']);
-const CRITICAL_STATUSES = new Set(['CRITICAL', 'FAILED', 'STOPPED']);
+const HEALTHY_STATUSES = new Set(['HEALTHY', 'RUNNING', 'ACTIVE', 'READY', 'UP', 'ONLINE']);
+const CRITICAL_STATUSES = new Set(['CRITICAL', 'FAILED', 'STOPPED', 'ERROR', 'DOWN', 'UNHEALTHY', 'OFFLINE']);
 const WARNING_STATUSES = new Set(['WARNING', 'DEGRADED']);
 
 export const formatEnumLabel = (value: string): string =>
@@ -46,10 +46,20 @@ export const formatEnumLabel = (value: string): string =>
 export const matchesSeverity = (value: string | null | undefined, filter: string): boolean => {
   if (filter === 'ALL') return true;
   const severity = (value ?? '').toUpperCase();
-  if (filter === 'CRITICAL') return ['CRITICAL', 'ERROR', 'FATAL'].includes(severity);
-  if (filter === 'WARNING') return ['WARNING', 'WARN'].includes(severity);
-  return ['INFO', 'SUCCESS', 'LOW'].includes(severity);
+  if (filter === 'CRITICAL') return ['CRITICAL', 'ERROR', 'FATAL', 'HIGH'].includes(severity);
+  if (filter === 'WARNING') return ['WARNING', 'WARN', 'MEDIUM'].includes(severity);
+  return filter === 'INFO' && ['INFO', 'SUCCESS', 'LOW', 'DEBUG', 'TRACE'].includes(severity);
 };
+
+export const severityStatus = (value?: string | null) =>
+  matchesSeverity(value, 'CRITICAL') ? 'error' : matchesSeverity(value, 'WARNING') ? 'warning' : 'success';
+
+export function matchesProvider(value: string | null | undefined, filter: string) {
+  const provider = value?.toUpperCase();
+  return filter === 'ALL' || provider === filter ||
+    (filter === 'ORACLE_CLOUD' && provider === 'OCI') ||
+    (filter === 'GITHUB' && provider === 'GITHUB_ACTIONS');
+}
 
 export const matchesSearch = (query: string, ...fields: (string | null | undefined)[]): boolean => {
   const normalized = query.trim().toLowerCase();
@@ -86,7 +96,7 @@ export function summarizeResources(
 
   const healthPercent = filteredResources.length
     ? Math.round((healthy / filteredResources.length) * 100)
-    : 100;
+    : 0;
 
   return { healthy, warning, critical, healthPercent, providerCounts };
 }
@@ -130,28 +140,24 @@ export interface PipelineSummary {
   outcomeSeries: number[];
 }
 
+export function pipelineOutcome(run: Pick<PipelineRun, 'status' | 'exitCode'>) {
+  const status = run.status.toLowerCase();
+  if (['success', 'succeeded', 'passed'].includes(status)) return 'success';
+  if (['failure', 'failed', 'error', 'timed_out'].includes(status)) return 'failed';
+  if (status === 'completed' && run.exitCode != null) return run.exitCode === 0 ? 'success' : 'failed';
+  return null;
+}
+
 export function summarizePipelines(scopedPipelines: PipelineRun[]): PipelineSummary {
-  let successCount = 0;
-  const recent = scopedPipelines.slice(0, 8).reverse();
-  const outcomeSeries = recent.map((run) => {
-    const status = (run.status || '').toLowerCase();
-    if (status === 'success' || status === 'completed') return 100;
-    if (status === 'running' || status === 'pending' || status === 'queued') return 60;
-    return 25;
-  });
-
-  for (const p of scopedPipelines) {
-    const status = (p.status || '').toLowerCase();
-    if (status === 'success' || status === 'completed') {
-      successCount++;
-    }
+  const outcomes: number[] = [];
+  for (const run of scopedPipelines) {
+    const outcome = pipelineOutcome(run);
+    if (outcome) outcomes.push(outcome === 'success' ? 100 : 25);
   }
-
-  const successRate = scopedPipelines.length > 0
-    ? Math.round((successCount / scopedPipelines.length) * 100)
-    : 0;
-
-  return { total: scopedPipelines.length, successCount, successRate, outcomeSeries };
+  const total = outcomes.length;
+  const successCount = outcomes.filter((value) => value === 100).length;
+  const successRate = total ? Math.round((successCount / total) * 100) : 0;
+  return { total, successCount, successRate, outcomeSeries: outcomes.slice(0, 8).reverse() };
 }
 
 export interface DashboardIssueItem {

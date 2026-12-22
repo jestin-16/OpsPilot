@@ -5,7 +5,7 @@ import { Card } from '../Card';
 import { Badge } from '../Badge';
 import { EmptyState } from '../EmptyState';
 import { openAiCopilot } from '../../lib/copilotEvents';
-import { formatEnumLabel, type DashboardIssueItem } from '../../lib/dashboardUtils';
+import { formatEnumLabel, matchesSeverity, type DashboardIssueItem } from '../../lib/dashboardUtils';
 import { FixWithAiButton } from './FixWithAiButton';
 
 interface DashboardIssuesPanelProps {
@@ -42,16 +42,16 @@ export const DashboardIssuesPanel: React.FC<DashboardIssuesPanelProps> = React.m
             const sevUpper = issue.severity.toUpperCase();
             const dotClass = issue.resolved
               ? 'bg-emerald-500'
-              : sevUpper === 'INFO'
+              : matchesSeverity(sevUpper, 'INFO')
                 ? 'bg-sky-500'
-                : sevUpper === 'WARNING' || sevUpper === 'WARN'
+                : matchesSeverity(sevUpper, 'WARNING')
                   ? 'bg-amber-500'
                   : 'bg-rose-500';
             const badgeVariant = issue.resolved
               ? 'success'
-              : ['CRITICAL', 'ERROR', 'FATAL'].includes(sevUpper)
+              : matchesSeverity(sevUpper, 'CRITICAL')
                 ? 'error'
-                : sevUpper === 'INFO'
+                : matchesSeverity(sevUpper, 'INFO')
                   ? 'info'
                   : 'warning';
             const incidentLink = issue.incidentId
@@ -114,8 +114,8 @@ export const DashboardIssuesPanel: React.FC<DashboardIssuesPanelProps> = React.m
       ) : (
         <EmptyState
           className="dashboard-empty-state"
-          title="All Systems Clear"
-          description="No operational incidents match your filters."
+          title="No matching issues"
+          description="No alerts or incidents in the available results."
           icon={<ShieldCheck />}
         />
       )}

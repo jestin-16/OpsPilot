@@ -5,6 +5,7 @@ import { MetricSparkline } from './MetricSparkline';
 import type { IncidentSummary, PipelineSummary, ResourceSummary } from '../../lib/dashboardUtils';
 
 interface DashboardKpiGridProps {
+  unavailable: string[];
   workloadCount: number;
   resourceSummary: ResourceSummary;
   incidentSummary: IncidentSummary;
@@ -12,6 +13,7 @@ interface DashboardKpiGridProps {
 }
 
 export const DashboardKpiGrid: React.FC<DashboardKpiGridProps> = React.memo(({
+  unavailable,
   workloadCount,
   resourceSummary,
   incidentSummary,
@@ -21,6 +23,8 @@ export const DashboardKpiGrid: React.FC<DashboardKpiGridProps> = React.memo(({
   const { openCount, resolvedCount, hasOpenIncident, highestBlastScore } = incidentSummary;
   const { total, successCount, successRate, outcomeSeries } = pipelineSummary;
 
+  const resourcesMissing = unavailable.includes('resources');
+  const incidentsMissing = unavailable.includes('incidents');
   const hasAlerts = critical > 0 || hasOpenIncident;
 
   return (
@@ -34,17 +38,13 @@ export const DashboardKpiGrid: React.FC<DashboardKpiGridProps> = React.memo(({
         </div>
         <div className="flex min-h-12 items-center justify-between gap-2">
           <div className="text-3xl font-semibold text-op-fg tracking-tight tabular-nums">
-            {workloadCount}
+            {resourcesMissing ? '—' : workloadCount}
           </div>
-          <span className="text-[11px] font-mono text-op-sage font-medium bg-op-sage-soft px-2.5 py-0.5 rounded-full border border-op-sage/20">
-            Live
-          </span>
         </div>
         <div className="mt-auto pt-3 space-y-2">
           <p className="text-xs text-op-muted">
-            Pods, containers &amp; services
+            {resourcesMissing ? 'Resource data unavailable' : 'Registered resources matching filters'}
           </p>
-          <MetricSparkline type="wave" color="var(--color-op-sage)" />
         </div>
       </Card>
 
@@ -57,18 +57,18 @@ export const DashboardKpiGrid: React.FC<DashboardKpiGridProps> = React.memo(({
         </div>
         <div className="flex min-h-12 items-center justify-between gap-3">
           <div className="text-3xl font-semibold text-emerald-600 dark:text-emerald-400 tracking-tight tabular-nums">
-            {healthy}
+            {resourcesMissing ? '—' : healthy}
           </div>
-          <MetricSparkline
+          {workloadCount > 0 && <MetricSparkline
             type="gauge"
             value={healthPercent}
             color="#10b981"
             className="shrink-0"
-          />
+          />}
         </div>
         <div className="mt-auto pt-3">
           <p className="text-xs text-op-muted">
-            {warning} {warning === 1 ? 'warning' : 'warnings'} · {critical} critical
+            {resourcesMissing ? 'Health unavailable' : `${warning} ${warning === 1 ? 'warning' : 'warnings'} · ${critical} critical`}
           </p>
         </div>
       </Card>
@@ -86,17 +86,17 @@ export const DashboardKpiGrid: React.FC<DashboardKpiGridProps> = React.memo(({
         </div>
         <div className="flex min-h-12 items-center justify-between gap-3">
           <div className="text-3xl font-semibold text-op-fg tracking-tight tabular-nums">
-            {openCount}
+            {incidentsMissing ? '—' : openCount}
           </div>
-          <MetricSparkline
+          {!incidentsMissing && <MetricSparkline
             type="radar"
             value={openCount}
             className="shrink-0"
-          />
+          />}
         </div>
         <div className="mt-auto pt-3">
           <p className="text-xs text-op-muted">
-            {highestBlastScore > 0
+            {incidentsMissing ? 'Incidents unavailable' : highestBlastScore > 0
               ? `Max blast score ${highestBlastScore} · ${resolvedCount} resolved`
               : `${resolvedCount} resolved recently`}
           </p>
@@ -111,8 +111,8 @@ export const DashboardKpiGrid: React.FC<DashboardKpiGridProps> = React.memo(({
           </div>
         </div>
         <div className="flex min-h-12 items-center justify-between gap-2">
-          <span className="text-3xl font-semibold text-op-fg tracking-tight tabular-nums">{successRate}%</span>
-          <span className="text-xs text-op-muted font-mono tabular-nums text-right">({successCount}/{total} runs)</span>
+          <span className="text-3xl font-semibold text-op-fg tracking-tight tabular-nums">{total ? `${successRate}%` : '—'}</span>
+          <span className="text-xs text-op-muted font-mono tabular-nums text-right">{total ? `${successCount}/${total} completed runs` : unavailable.includes('pipelines') ? 'Runs unavailable' : 'No recorded outcomes'}</span>
         </div>
         <div className="mt-auto pt-3 flex items-center gap-3">
           <div className="h-1.5 flex-1 min-w-[48px] bg-op-border/60 rounded-full overflow-hidden">
@@ -121,12 +121,12 @@ export const DashboardKpiGrid: React.FC<DashboardKpiGridProps> = React.memo(({
               style={{ width: `${successRate}%` }}
             />
           </div>
-          <MetricSparkline
+          {total > 0 && <MetricSparkline
             type="bars"
             value={successRate}
-            series={outcomeSeries.length > 0 ? outcomeSeries : undefined}
+            series={outcomeSeries}
             color="#526c57"
-          />
+          />}
         </div>
       </Card>
     </div>

@@ -124,6 +124,7 @@ describe('LiveOperations Page', () => {
     const toggle = screen.getByRole('button', { name: /pause stream/i });
     expect(toggle).toHaveAttribute('aria-pressed', 'false');
     await user.click(toggle);
+    expect(screen.getByText('PAUSED')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /resume live stream/i })).toHaveAttribute(
       'aria-pressed',
       'true'

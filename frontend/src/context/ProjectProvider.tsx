@@ -7,7 +7,7 @@ import { ProjectContext, readStoredId, STORAGE_KEY, type ProjectContextValue } f
 
 /** Must sit inside both the Router (reads the :id route param) and the AuthProvider. */
 export const ProjectProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { user, isAuthenticated } = useAuth();
+  const { user, isAuthenticated, isSessionLoading } = useAuth();
   const queryClient = useQueryClient();
   const routeMatch = useMatch('/projects/:id/*');
   const routeId = routeMatch && /^\d+$/.test(routeMatch.params.id ?? '') ? Number(routeMatch.params.id) : null;
@@ -33,7 +33,7 @@ export const ProjectProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
   // Sync stored project when authentication state changes or user switches
   useEffect(() => {
-    if (!isAuthenticated) {
+    if (!isSessionLoading && !isAuthenticated) {
       setStoredId(null);
       try {
         localStorage.removeItem(STORAGE_KEY);
@@ -41,23 +41,18 @@ export const ProjectProvider: React.FC<{ children: React.ReactNode }> = ({ child
         // ignore
       }
     }
-  }, [isAuthenticated]);
+  }, [isAuthenticated, isSessionLoading]);
 
   // Ensure storedId belongs to the current user's projects once loaded
   useEffect(() => {
-    if (!isLoading && isAuthenticated && projects.length > 0) {
-      if (storedId != null && !projects.some((p) => p.id === storedId) && routeId == null) {
-        selectProject(projects[0].id);
-      }
-    } else if (!isLoading && isAuthenticated && projects.length === 0 && storedId != null && routeId == null) {
-      selectProject(null);
-    }
-  }, [isLoading, isAuthenticated, projects, storedId, routeId, selectProject]);
+    if (isLoading || isError || !isAuthenticated || routeId != null || storedId == null) return;
+    if (!projects.some((p) => p.id === storedId)) selectProject(null);
+  }, [isLoading, isError, isAuthenticated, projects, storedId, routeId, selectProject]);
 
   // Opening a project URL makes it the current project.
   useEffect(() => {
-    if (routeId != null && routeId !== storedId) selectProject(routeId);
-  }, [routeId, storedId, selectProject]);
+    if (routeId != null && routeId !== storedId && projects.some((p) => p.id === routeId)) selectProject(routeId);
+  }, [routeId, storedId, selectProject, projects]);
 
   const currentProject = useMemo(() => {
     const id = routeId ?? storedId;

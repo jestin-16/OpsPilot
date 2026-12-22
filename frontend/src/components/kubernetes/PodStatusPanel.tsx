@@ -1,10 +1,8 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import {
-  api,
-  type WatcherPodSummary,
-  type ClusterHealthSummary,
-  type WatcherStatus
-} from '../../services/api';
+import React, { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { useAuth } from '../../context/AuthContext';
+import { usePodWatcher } from '../../hooks/usePodWatcher';
+import { api } from '../../services/api';
 import {
   Server,
   AlertTriangle,
@@ -16,55 +14,37 @@ import {
   HelpCircle,
   Layers
 } from 'lucide-react';
-import { errorMessage } from '../../services/projectApi';
 
 interface PodStatusPanelProps {
   onSelectPod?: (podName: string, namespace: string) => void;
   selectedPodName?: string;
+  selectedNamespace?: string;
 }
 
 export const PodStatusPanel: React.FC<PodStatusPanelProps> = ({
   onSelectPod,
-  selectedPodName
+  selectedPodName,
+  selectedNamespace
 }) => {
-  const [pods, setPods] = useState<WatcherPodSummary[]>([]);
-  const [healthSummary, setHealthSummary] = useState<ClusterHealthSummary | null>(null);
-  const [watcherStatus, setWatcherStatus] = useState<WatcherStatus | null>(null);
-  const [loading, setLoading] = useState<boolean>(true);
-  const [error, setError] = useState<string>('');
-  const [autoRefresh, setAutoRefresh] = useState<boolean>(true);
-  const refreshInterval = 5000;
-  const [lastRefreshed, setLastRefreshed] = useState<Date>(new Date());
-
-  const fetchData = useCallback(async () => {
-    try {
-      const [podsData, healthData, statusData] = await Promise.all([
-        api.getWatcherPods(),
-        api.getClusterHealthSummary(15),
-        api.getWatcherStatus(),
-      ]);
-      setPods(podsData);
-      setHealthSummary(healthData);
-      setWatcherStatus(statusData);
-      setError('');
-      setLastRefreshed(new Date());
-    } catch (err) {
-      console.error('Failed to load pod status:', err);
-      setError(errorMessage(err, 'Failed to communicate with log-watcher service'));
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    fetchData();
-  }, [fetchData]);
-
-  useEffect(() => {
-    if (!autoRefresh) return;
-    const interval = setInterval(fetchData, refreshInterval);
-    return () => clearInterval(interval);
-  }, [autoRefresh, refreshInterval, fetchData]);
+  const { user } = useAuth();
+  const [autoRefresh, setAutoRefresh] = useState(true);
+  const interval = autoRefresh ? 5000 : false;
+  const watcher = usePodWatcher(interval);
+  const health = useQuery({
+    queryKey: ['watcher-health', user?.id],
+    queryFn: () => api.getClusterHealthSummary(15),
+    refetchInterval: interval,
+    retry: false,
+    gcTime: 0,
+  });
+  const queries = [watcher.pods, watcher.status, health];
+  const pods = watcher.pods.data ?? [];
+  const watcherStatus = watcher.status.data;
+  const healthSummary = health.isError ? undefined : health.data;
+  const loading = queries.some(query => query.isFetching);
+  const lastRefreshed = Math.min(...queries.map(query => query.dataUpdatedAt));
+  const error = queries.some(query => query.isError) ? 'Some pod data is unavailable or out of date.' : '';
+  const fetchData = () => queries.forEach(query => { void query.refetch(); });
 
   const getStatusBadge = (status: string) => {
     const s = status.toLowerCase();
@@ -216,13 +196,13 @@ export const PodStatusPanel: React.FC<PodStatusPanelProps> = ({
             <div>
               <span className="font-semibold text-rose-700">Failure Signals Detected: </span>
               {healthSummary.crashLoopPods.map(p => (
-                <span key={p.podName} className="mr-3 font-mono">
-                  {p.podName} (CrashLoopBackOff, restarts: {p.restartCount})
+                <span key={`${p.namespace}/${p.podName}/${p.containerName}`} className="mr-3 font-mono">
+                  {p.namespace}/{p.podName} (CrashLoopBackOff, restarts: {p.restartCount})
                 </span>
               ))}
               {healthSummary.oomKilledPods.map(p => (
-                <span key={p.podName} className="mr-3 font-mono">
-                  {p.podName} (OOMKilled, exitCode: {p.exitCode})
+                <span key={`${p.namespace}/${p.podName}/${p.containerName}`} className="mr-3 font-mono">
+                  {p.namespace}/{p.podName} (OOMKilled, exitCode: {p.exitCode})
                 </span>
               ))}
             </div>
@@ -266,7 +246,7 @@ export const PodStatusPanel: React.FC<PodStatusPanelProps> = ({
             </button>
 
             <span className="text-[11px] text-op-subtle">
-              Updated: {lastRefreshed.toLocaleTimeString()}
+              Updated: {lastRefreshed ? new Date(lastRefreshed).toLocaleTimeString() : '—'}
             </span>
           </div>
         </div>
@@ -303,8 +283,8 @@ export const PodStatusPanel: React.FC<PodStatusPanelProps> = ({
               </thead>
               <tbody className="divide-y divide-op-border text-op-fg font-mono">
                 {pods.map((pod) => {
-                  const isSelected = pod.name === selectedPodName;
-                  const errRate = healthSummary?.errorRatePerPod?.[pod.name] ?? 0;
+                  const isSelected = pod.name === selectedPodName && pod.namespace === selectedNamespace;
+                  const errRate = healthSummary?.errorRatePerPod?.[`${pod.namespace}/${pod.name}`] ?? healthSummary?.errorRatePerPod?.[pod.name];
 
                   return (
                     <tr
@@ -331,8 +311,8 @@ export const PodStatusPanel: React.FC<PodStatusPanelProps> = ({
                       </td>
                       <td className="py-3 px-4 text-op-muted">{pod.age}</td>
                       <td className="py-3 px-4 font-mono">
-                        <span className={errRate > 10 ? 'text-rose-700 font-bold' : errRate > 0 ? 'text-amber-700' : 'text-op-subtle'}>
-                          {errRate.toFixed(1)}%
+                        <span className={(errRate ?? 0) > 10 ? 'text-rose-700 font-bold' : (errRate ?? 0) > 0 ? 'text-amber-700' : 'text-op-subtle'}>
+                          {errRate == null ? '—' : `${errRate.toFixed(1)}%`}
                         </span>
                       </td>
                       <td className="py-3 px-4 text-right">

@@ -1,4 +1,7 @@
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useState, useMemo } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { useAuth } from '../context/AuthContext';
+import { matchesSearch, pipelineOutcome } from '../lib/dashboardUtils';
 import { useProject } from '../context/ProjectContext';
 import { SidebarLayout } from '../components/SidebarLayout';
 import { api, type PipelineRun } from '../services/api';
@@ -11,9 +14,11 @@ import { RefreshCw, PlayCircle, Plus, GitCommit, GitBranch, GitPullRequest, Cloc
 import { Link, useNavigate } from 'react-router-dom';
 
 export const Pipelines: React.FC = () => {
-  const [runs, setRuns] = useState<PipelineRun[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
+  const { user } = useAuth();
+  const { data: runs, isLoading: loading, isRefetching: refreshing, isError, refetch } = useQuery({
+    queryKey: ['pipeline-runs', user?.id],
+    queryFn: api.getPipelineRuns,
+  });
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [addSourceOpen, setAddSourceOpen] = useState(false);
@@ -21,35 +26,13 @@ export const Pipelines: React.FC = () => {
   const navigate = useNavigate();
   const { currentProjectId } = useProject();
 
-  const fetchRuns = async (isRefresh = false) => {
-    if (isRefresh) setRefreshing(true);
-    else setLoading(true);
-    try {
-      const data = await api.getPipelineRuns();
-      setRuns(data);
-    } catch (err) {
-      console.error('Failed to fetch pipeline runs', err);
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  };
-
-  useEffect(() => {
-    fetchRuns();
-  }, []);
-
   const filteredRuns = useMemo(() => {
-    return runs.filter(run => {
+    return (runs ?? []).filter(run => {
       if (currentProjectId != null && run.project?.id !== currentProjectId) return false;
-      const matchesSearch = 
-        run.commitMessage.toLowerCase().includes(search.toLowerCase()) || 
-        run.commitSha.toLowerCase().includes(search.toLowerCase()) ||
-        run.author.toLowerCase().includes(search.toLowerCase()) ||
-        (run.project?.projectName || '').toLowerCase().includes(search.toLowerCase()) ||
-        (run.source?.name || '').toLowerCase().includes(search.toLowerCase());
-      const matchesStatus = statusFilter === 'ALL' || run.status.toUpperCase() === statusFilter.toUpperCase();
-      return matchesSearch && matchesStatus;
+      const status = (pipelineOutcome(run) ?? run.status).toUpperCase();
+      return (statusFilter === 'ALL' || status === statusFilter) &&
+        matchesSearch(search, run.commitMessage, run.commitSha, run.author, run.project?.projectName,
+          run.source?.name, run.branch, run.workflowName);
     });
   }, [runs, search, statusFilter, currentProjectId]);
 
@@ -84,14 +67,14 @@ export const Pipelines: React.FC = () => {
     { key: 'commit', header: 'Commit', render: (r) => (
       <div>
         <div className="flex items-center gap-1.5 font-mono text-xs text-op-accent hover:underline cursor-pointer mb-1">
-          <GitCommit className="w-3.5 h-3.5" /> {r.commitSha.substring(0, 7)}
+          <GitCommit className="w-3.5 h-3.5" /> {r.commitSha?.substring(0, 7) || '—'}
         </div>
         <div className="text-xs text-op-subtle truncate max-w-[200px]" title={r.commitMessage}>{r.commitMessage}</div>
       </div>
     )},
     { key: 'status', header: 'Status', render: (r) => {
-      const s = r.status.toLowerCase();
-      const v = s === 'success' || s === 'completed' ? 'success' : s === 'failed' ? 'error' : s === 'received' ? 'neutral' : 'warning';
+      const s = pipelineOutcome(r) ?? r.status.toLowerCase();
+      const v = s === 'success' ? 'success' : s === 'failed' ? 'error' : s === 'received' ? 'neutral' : 'warning';
       return (
         <div className="flex flex-col gap-1 items-start">
           <Badge variant={v}>{r.status}</Badge>
@@ -135,7 +118,7 @@ export const Pipelines: React.FC = () => {
                 <GitBranch className="w-4 h-4 mr-2" /> GitHub Activity
               </Button>
             </Link>
-            <Button variant="secondary" onClick={() => fetchRuns(true)} isLoading={refreshing}>
+            <Button variant="secondary" onClick={() => void refetch()} isLoading={refreshing}>
               <RefreshCw className={`w-4 h-4 mr-2 ${refreshing ? 'animate-spin' : ''}`} /> Refresh
             </Button>
             <Button variant="primary" onClick={() => setAddSourceOpen(true)}>
@@ -147,7 +130,7 @@ export const Pipelines: React.FC = () => {
         <PipelineSources
           isAddOpen={addSourceOpen}
           onAddClose={() => setAddSourceOpen(false)}
-          onChanged={() => fetchRuns(true)}
+          onChanged={() => void refetch()}
         />
 
         <Card className="flex flex-col sm:flex-row gap-4 items-center justify-between bg-op-raised/50 border-none shadow-none p-4">
@@ -178,6 +161,7 @@ export const Pipelines: React.FC = () => {
         </Card>
 
         <Card className="p-0 overflow-hidden">
+          {isError && <p role="alert" className="p-4 text-sm text-rose-600">Unable to refresh pipeline runs.</p>}
           {loading && !refreshing ? (
             <div className="py-12 text-center text-op-muted animate-pulse">Loading pipeline runs...</div>
           ) : (

@@ -53,6 +53,7 @@ export const ProjectSwitcher: React.FC = () => {
     setIsOpen(false);
     setSearch('');
 
+    if (['/dashboard', '/monitoring'].includes(location.pathname)) return;
     if (projectId === null) {
       navigate('/projects');
       return;

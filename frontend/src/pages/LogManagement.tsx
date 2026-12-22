@@ -1,5 +1,6 @@
 import { useNavigate } from 'react-router-dom';
 import React, { useCallback, useEffect, useState, useMemo } from 'react';
+import { useLatestRequest } from '../hooks/useLatestRequest';
 import { SidebarLayout } from '../components/SidebarLayout';
 import { api, type LogEntry, type Project } from '../services/api';
 import {
@@ -8,12 +9,14 @@ import {
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { errorMessage } from '../services/projectApi';
+import { logTime } from '../lib/logTime';
 import { openAiCopilot } from '../lib/copilotEvents';
 
 export const LogManagement: React.FC = () => {
   const navigate = useNavigate();
   const [logs, setLogs] = useState<LogEntry[]>([]);
   const [projects, setProjects] = useState<Project[]>([]);
+  const [projectsError, setProjectsError] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -28,8 +31,7 @@ export const LogManagement: React.FC = () => {
 
   // State
   const [watching, setWatching] = useState(true);
-  const [liveStream, setLiveStream] = useState(false);
-  const [streamLogs, setStreamLogs] = useState<LogEntry[]>([]);
+  const startRequest = useLatestRequest();
   const refreshSeconds = 5;
   const [selectedLog, setSelectedLog] = useState<LogEntry | null>(null);
   const [classifications, setClassifications] = useState<
@@ -42,47 +44,58 @@ export const LogManagement: React.FC = () => {
   const itemsPerPage = 50;
 
   const fetchData = useCallback(async () => {
-    setError('');
+    const isCurrent = startRequest();
     setLoading(true);
     try {
-      const [logsData, projsData] = await Promise.all([
-        api.getLogs({
+      const logsData = await api.getLogs({
           projectId: projectId !== 'ALL' ? Number(projectId) : undefined,
           sourceService: sourceService !== 'ALL' ? sourceService : undefined,
           logLevel: logLevel !== 'ALL' ? logLevel : undefined,
           query: appliedQuery.trim() !== '' ? appliedQuery.trim() : undefined,
           limit: 1000 // Get up to 1000 for client side pagination/time filtering
-        }),
-        api.getProjects().catch(() => [])
-      ]);
+        });
+      if (!isCurrent()) return;
+      setError('');
       setLogs(logsData);
-      setProjects(projsData);
     } catch (err) {
+      if (!isCurrent()) return;
+      setLogs([]);
       setError(errorMessage(err, 'Failed to search logs'));
     } finally {
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
-  }, [projectId, sourceService, logLevel, appliedQuery]);
+  }, [projectId, sourceService, logLevel, appliedQuery, startRequest]);
 
   useEffect(() => {
-    fetchData();
+    let active = true;
+    api.getProjects().then(data => { if (active) setProjects(data); })
+      .catch(() => { if (active) setProjectsError(true); });
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    setSelectedLog(null);
+    setLogs([]);
+    void fetchData();
   }, [fetchData]);
 
   useEffect(() => {
-    if (!watching) return;
+    setCurrentPage(1);
+  }, [projectId, sourceService, logLevel, searchQuery, timeRange]);
+
+  useEffect(() => {
+    if (!watching || loading) return;
     const timer = window.setInterval(() => {
       if (typeof document === 'undefined' || !document.hidden) {
         void fetchData();
       }
     }, refreshSeconds * 1000);
     return () => window.clearInterval(timer);
-  }, [watching, fetchData]);
+  }, [watching, loading, fetchData]);
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (liveStream) {
-      startStreams();
-    } else if (searchQuery === appliedQuery) {
+    if (searchQuery === appliedQuery) {
       fetchData();
     } else {
       setAppliedQuery(searchQuery); // refetches through the fetchData effect
@@ -91,27 +104,23 @@ export const LogManagement: React.FC = () => {
 
   const clearLogs = () => {
     setLogs([]);
-    setStreamLogs([]);
+    startRequest();
+    setLoading(false);
+    setSelectedLog(null);
   };
 
   // Live streaming moved to the project logs page, which follows every connected source with reconnect and replay.
   const startStreams = useCallback(() => {
     if (projectId === 'ALL') {
       setError('Select a project to start live streams');
-      setLiveStream(false);
       return;
     }
-    setLiveStream(false);
     navigate(`/projects/${projectId}/logs`);
   }, [projectId, navigate]);
 
-  useEffect(() => {
-    if (liveStream) startStreams();
-  }, [liveStream, startStreams]);
-
   // Client-side time range filter
   const filteredLogs = useMemo(() => {
-    let result = liveStream ? streamLogs : logs;
+    let result = logs;
 
     if (searchQuery.trim() !== '') {
       const q = searchQuery.toLowerCase();
@@ -126,7 +135,7 @@ export const LogManagement: React.FC = () => {
       result = result.filter(l => l.logLevel === logLevel);
     }
 
-    if (timeRange !== 'ALL' && !liveStream) {
+    if (timeRange !== 'ALL') {
       const now = new Date().getTime();
       let msToSubtract = 0;
       if (timeRange === '15m') msToSubtract = 15 * 60 * 1000;
@@ -136,13 +145,16 @@ export const LogManagement: React.FC = () => {
 
       const threshold = now - msToSubtract;
       result = result.filter(log => {
-        let ts = log.timestamp;
-        if (ts && !ts.endsWith('Z')) ts += 'Z';
-        return new Date(ts).getTime() >= threshold;
+        return logTime(log.timestamp) >= threshold;
       });
     }
     return result;
-  }, [logs, streamLogs, timeRange, liveStream, searchQuery, logLevel]);
+  }, [logs, timeRange, searchQuery, logLevel]);
+
+  const totalPages = Math.ceil(filteredLogs.length / itemsPerPage);
+  useEffect(() => {
+    setCurrentPage(page => Math.min(page, Math.max(1, totalPages)));
+  }, [totalPages]);
 
   const paginatedLogs = useMemo(() => {
     const start = (currentPage - 1) * itemsPerPage;
@@ -155,14 +167,9 @@ export const LogManagement: React.FC = () => {
     logs.forEach(log => {
       if (log.sourceService) allServices.add(log.sourceService);
     });
-    // Collect from live stream logs
-    streamLogs.forEach(log => {
-      if (log.sourceService) allServices.add(log.sourceService);
-    });
+    if (sourceService !== 'ALL') allServices.add(sourceService);
     return Array.from(allServices).sort();
-  }, [logs, streamLogs]);
-
-  const totalPages = Math.ceil(filteredLogs.length / itemsPerPage);
+  }, [logs, sourceService]);
 
   const handleClassifyVisibleErrors = useCallback(async () => {
     const targets = paginatedLogs
@@ -228,16 +235,15 @@ export const LogManagement: React.FC = () => {
               </div>
               <div className="grid w-full grid-cols-2 gap-2 @max-[600px]:[&>button:last-child]:col-span-2 @min-[600px]:flex @min-[600px]:w-auto @min-[600px]:flex-wrap [&>button]:justify-center [&>button]:px-2 [&>button]:text-xs [&>button]:min-h-9">
                 <button
-                  onClick={() => setLiveStream(s => !s)}
-                  className={`px-4 py-2 text-sm font-bold rounded-lg flex items-center gap-2 transition-colors ${liveStream ? 'bg-rose-500/10 text-rose-500 hover:bg-rose-500/20' : 'bg-op-raised text-op-fg hover:bg-op-border'}`}
+                  onClick={startStreams}
+                  className={`px-4 py-2 text-sm font-bold rounded-lg flex items-center gap-2 transition-colors bg-op-raised text-op-fg hover:bg-op-border`}
                 >
                   <Activity className="w-4 h-4" />
-                  {liveStream ? 'STOP LIVE' : 'LIVE ●'}
+                  LIVE ●
                 </button>
                 <button
                   onClick={() => setWatching(w => !w)}
-                  disabled={liveStream}
-                  className={`px-4 py-2 text-sm font-bold rounded-lg flex items-center gap-2 transition-colors ${watching && !liveStream ? 'bg-emerald-500/10 text-emerald-500 hover:bg-emerald-500/20' : 'bg-op-raised text-op-fg hover:bg-op-border'} ${liveStream ? 'opacity-50 cursor-not-allowed' : ''}`}
+                  className={`px-4 py-2 text-sm font-bold rounded-lg flex items-center gap-2 transition-colors ${watching ? 'bg-emerald-500/10 text-emerald-500 hover:bg-emerald-500/20' : 'bg-op-raised text-op-fg hover:bg-op-border'}`}
                 >
                   {watching ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
                   {watching ? 'Auto-Refresh' : 'Paused'}
@@ -259,8 +265,7 @@ export const LogManagement: React.FC = () => {
                 </button>
                 <button
                   onClick={fetchData}
-                  disabled={liveStream}
-                  className={`px-4 py-2 bg-op-raised hover:bg-op-border text-op-fg text-sm font-bold rounded-lg transition-colors flex items-center gap-2 ${liveStream ? 'opacity-50 cursor-not-allowed' : ''}`}
+                  className={`px-4 py-2 bg-op-raised hover:bg-op-border text-op-fg text-sm font-bold rounded-lg transition-colors flex items-center gap-2`}
                 >
                   <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} /> Refresh
                 </button>
@@ -274,7 +279,7 @@ export const LogManagement: React.FC = () => {
                 <input
                   type="text"
                   value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
+                  onChange={(e) => { setSearchQuery(e.target.value); if (!e.target.value.trim()) setAppliedQuery(''); }}
                   placeholder="Search logs"
                   className="w-full pl-9 pr-4 py-2 bg-op-raised border border-op-border rounded-lg text-sm text-op-fg focus:outline-none focus:border-op-accent focus:ring-1 focus:ring-op-accent"
                 />
@@ -282,10 +287,10 @@ export const LogManagement: React.FC = () => {
 
               <select
                 value={projectId}
-                onChange={(e) => setProjectId(e.target.value)}
+                onChange={(e) => { setProjectId(e.target.value); setSourceService('ALL'); }}
                 className="w-full px-3 py-2 bg-op-raised border border-op-border rounded-lg text-op-fg text-sm focus:outline-none focus:border-op-accent"
               >
-                <option value="ALL">All Projects</option>
+                <option value="ALL">{projectsError ? 'Project list unavailable' : 'All Projects'}</option>
                 {projects.map(p => (
                   <option key={p.id} value={p.id.toString()}>{p.projectName}</option>
                 ))}
@@ -365,7 +370,7 @@ export const LogManagement: React.FC = () => {
                       className={`cursor-pointer hover:bg-op-raised/50 transition-colors ${selectedLog?.logId === log.logId ? 'bg-op-sage-soft' : ''}`}
                     >
                       <td className="py-2 px-4 text-op-subtle text-xs">
-                        {new Date(log.timestamp + (!log.timestamp.endsWith('Z') ? 'Z' : '')).toLocaleString(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit', fractionalSecondDigits: 3 })}
+                        {new Date(logTime(log.timestamp)).toLocaleString(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit', fractionalSecondDigits: 3 })}
                       </td>
                       <td className="py-2 px-4">{getLevelBadge(log.logLevel)}</td>
                       <td className="py-2 px-4 text-op-muted truncate max-w-[160px]">{log.sourceService}</td>
@@ -431,7 +436,7 @@ export const LogManagement: React.FC = () => {
               <div className="p-5 space-y-6 flex-1">
                 <div className="flex items-center gap-3">
                   {getLevelBadge(selectedLog.logLevel)}
-                  <span className="text-sm text-op-muted font-mono">{new Date(selectedLog.timestamp + (!selectedLog.timestamp.endsWith('Z') ? 'Z' : '')).toLocaleString()}</span>
+                  <span className="text-sm text-op-muted font-mono">{new Date(logTime(selectedLog.timestamp)).toLocaleString()}</span>
                 </div>
 
                 <div className="space-y-4">

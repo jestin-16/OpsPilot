@@ -14,9 +14,13 @@ export const KubernetesLogsPage: React.FC = () => {
   const [selectedPod, setSelectedPod] = useState<string>('');
   const [selectedNamespace, setSelectedNamespace] = useState<string>('default');
 
-  const handleSelectPodFromStatus = (podName: string, namespace: string) => {
+  const selectPod = (podName: string, namespace: string) => {
     setSelectedPod(podName);
     setSelectedNamespace(namespace);
+  };
+
+  const handleSelectPodFromStatus = (podName: string, namespace: string) => {
+    selectPod(podName, namespace);
     setActiveTab('stream');
   };
 
@@ -91,6 +95,7 @@ export const KubernetesLogsPage: React.FC = () => {
             <PodStatusPanel
               onSelectPod={handleSelectPodFromStatus}
               selectedPodName={selectedPod}
+              selectedNamespace={selectedNamespace}
             />
           </div>
         )}
@@ -98,6 +103,7 @@ export const KubernetesLogsPage: React.FC = () => {
         {activeTab === 'stream' && (
           <div className="h-[750px] animate-in fade-in duration-200">
             <LogViewer
+              onSelectPod={selectPod}
               initialPod={selectedPod}
               initialNamespace={selectedNamespace}
             />
@@ -110,11 +116,13 @@ export const KubernetesLogsPage: React.FC = () => {
             <PodStatusPanel
               onSelectPod={handleSelectPodFromStatus}
               selectedPodName={selectedPod}
+              selectedNamespace={selectedNamespace}
             />
 
             {/* Lower: Live Stream Log Viewer */}
             <div className="h-[600px]">
               <LogViewer
+                onSelectPod={selectPod}
                 initialPod={selectedPod}
                 initialNamespace={selectedNamespace}
               />

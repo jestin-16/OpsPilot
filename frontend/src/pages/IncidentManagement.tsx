@@ -18,6 +18,11 @@ export const IncidentManagement: React.FC = () => {
   const [incidents, setIncidents] = useState<Incident[]>([]);
   const [projects, setProjects] = useState<Project[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const [updating, setUpdating] = useState(false);
+  const [statusError, setStatusError] = useState('');
+  const [revision, setRevision] = useState(0);
+  const loadData = useCallback(() => setRevision(value => value + 1), []);
   
   const { currentProjectId } = useProject();
   const [params, setParams] = useSearchParams();
@@ -25,6 +30,7 @@ export const IncidentManagement: React.FC = () => {
   const selectedIncident = incidents.find(row => row.id === Number(params.get('incident')) &&
     (projectId === -1 || row.project?.id === projectId));
   const selectIncident = (incident?: Incident) => {
+    setStatusError('');
     const next = new URLSearchParams(params);
     if (incident) next.set('incident', String(incident.id));
     else next.delete('incident');
@@ -38,29 +44,20 @@ export const IncidentManagement: React.FC = () => {
     title: '', description: '', severity: 'MEDIUM', projectId: -1, affectedService: ''
   });
 
-  const loadData = useCallback(async () => {
-    setLoading(true);
-    try {
-      const [incidentsData, projectsData] = await Promise.all([
-        api.getIncidents(projectId),
-        api.getProjects().catch(() => [])
-      ]);
-      setIncidents(incidentsData);
-      setProjects((prev) => (prev.length === 0 ? projectsData : prev));
-      // Default the new-incident form to the first project, once.
-      if (projectsData.length > 0) {
-        setNewIncident((prev) => (prev.projectId === -1 ? { ...prev, projectId: projectsData[0].id } : prev));
-      }
-    } catch (err) {
-      console.error('Failed to load incidents', err);
-    } finally {
-      setLoading(false);
-    }
-  }, [projectId]);
-
   useEffect(() => {
-    loadData();
-  }, [loadData]);
+    let active = true;
+    setLoading(true);
+    setLoadError('');
+    Promise.allSettled([api.getIncidents(projectId), api.getProjects()]).then(([rows, options]) => {
+      if (!active) return;
+      setIncidents(rows.status === 'fulfilled' ? rows.value : []);
+      setProjects(options.status === 'fulfilled' ? options.value : []);
+      if (rows.status === 'rejected') setLoadError(errorMessage(rows.reason, 'Failed to load incidents'));
+      else if (options.status === 'rejected') setLoadError('Project list unavailable. Refresh to try again.');
+      setLoading(false);
+    });
+    return () => { active = false; };
+  }, [projectId, revision]);
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -83,11 +80,16 @@ export const IncidentManagement: React.FC = () => {
   };
 
   const handleUpdateStatus = async (id: number, status: string) => {
+    if (updating) return;
+    setUpdating(true);
+    setStatusError('');
     try {
       await api.updateIncidentStatus(id, status);
       loadData();
     } catch (err) {
-      console.error(err);
+      setStatusError(errorMessage(err, 'Unable to update incident status'));
+    } finally {
+      setUpdating(false);
     }
   };
 
@@ -146,7 +148,11 @@ export const IncidentManagement: React.FC = () => {
                 </button>
 
                 <button
-                  onClick={() => setIsCreating(true)}
+                  onClick={() => {
+                    setCreateError('');
+                    setNewIncident(prev => ({ ...prev, projectId: projectId === -1 ? projects[0]?.id ?? -1 : projectId }));
+                    setIsCreating(true);
+                  }}
                   className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white text-sm font-bold rounded-lg transition-colors flex items-center gap-2"
                 >
                   <Plus className="w-4 h-4" /> Report Incident
@@ -156,6 +162,7 @@ export const IncidentManagement: React.FC = () => {
           </div>
 
           <div className="min-w-0 overflow-auto p-4 sm:p-6">
+            {loadError && <p role="alert" className="p-4 text-sm text-rose-600">{loadError}</p>}
             {loading ? (
               <div className="flex justify-center py-20 text-op-muted">Loading incidents...</div>
             ) : incidents.length === 0 ? (
@@ -339,13 +346,14 @@ export const IncidentManagement: React.FC = () => {
                 <div className="pt-4 border-t border-op-border">
                   <h4 className="text-xs font-bold uppercase tracking-wider text-op-muted mb-3">Update Status</h4>
                   <div className="grid grid-cols-2 gap-2">
-                    <button onClick={() => handleUpdateStatus(selectedIncident.id, 'INVESTIGATING')} className="px-3 py-2 bg-amber-500/20 text-amber-700 hover:bg-amber-500/30 border border-amber-500/30 rounded-lg text-sm font-bold transition-colors">
+                    {statusError && <p role="alert" className="col-span-2 text-sm text-rose-600">{statusError}</p>}
+                    <button disabled={updating} onClick={() => handleUpdateStatus(selectedIncident.id, 'INVESTIGATING')} className="px-3 py-2 bg-amber-500/20 text-amber-700 hover:bg-amber-500/30 border border-amber-500/30 rounded-lg text-sm font-bold transition-colors">
                       Investigating
                     </button>
-                    <button onClick={() => handleUpdateStatus(selectedIncident.id, 'MITIGATED')} className="px-3 py-2 bg-blue-500/20 text-blue-700 hover:bg-blue-500/30 border border-blue-500/30 rounded-lg text-sm font-bold transition-colors">
+                    <button disabled={updating} onClick={() => handleUpdateStatus(selectedIncident.id, 'MITIGATED')} className="px-3 py-2 bg-blue-500/20 text-blue-700 hover:bg-blue-500/30 border border-blue-500/30 rounded-lg text-sm font-bold transition-colors">
                       Mitigated
                     </button>
-                    <button onClick={() => handleUpdateStatus(selectedIncident.id, 'RESOLVED')} className="px-3 py-2 bg-emerald-500/20 text-emerald-700 hover:bg-emerald-500/30 border border-emerald-500/30 rounded-lg text-sm font-bold transition-colors col-span-2">
+                    <button disabled={updating} onClick={() => handleUpdateStatus(selectedIncident.id, 'RESOLVED')} className="px-3 py-2 bg-emerald-500/20 text-emerald-700 hover:bg-emerald-500/30 border border-emerald-500/30 rounded-lg text-sm font-bold transition-colors col-span-2">
                       Mark as Resolved
                     </button>
                   </div>

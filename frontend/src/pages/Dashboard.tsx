@@ -1,9 +1,10 @@
-import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react';
+import React, { useEffect, useState, useCallback, useMemo } from 'react';
+import { useLatestRequest } from '../hooks/useLatestRequest';
 import { SidebarLayout } from '../components/SidebarLayout';
+import { useProject } from '../context/ProjectContext';
 import { useAuth } from '../context/AuthContext';
 import {
   api,
-  type Project,
   type Deployment,
   type PipelineRun,
   type LogEntry,
@@ -40,6 +41,9 @@ import {
 import { FixWithAiButton } from '../components/dashboard/FixWithAiButton';
 import {
   buildIssueFeed,
+  matchesProvider,
+  RESOLVED_STATUSES,
+  severityStatus,
   matchesSearch,
   matchesSeverity,
   summarizeIncidents,
@@ -55,14 +59,17 @@ const AUTO_REFRESH_MS = 30_000;
 export const Dashboard: React.FC = () => {
   const { user } = useAuth();
   const navigate = useNavigate();
+  const { projects, projectsError, projectsLoading, currentProjectId, selectProject, refreshProjects } = useProject();
+
 
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [unavailable, setUnavailable] = useState<string[]>([]);
+  const [requestError, setRequestError] = useState<string | null>(null);
+  const error = [projectsError && 'Could not retrieve projects.', requestError].filter(Boolean).join(' ');
   const [lastSyncedAt, setLastSyncedAt] = useState<Date | null>(null);
   const [autoRefresh, setAutoRefresh] = useState(true);
 
-  const [projects, setProjects] = useState<Project[]>([]);
   const [deployments, setDeployments] = useState<Deployment[]>([]);
   const [pipelines, setPipelines] = useState<PipelineRun[]>([]);
   const [logs, setLogs] = useState<LogEntry[]>([]);
@@ -74,7 +81,7 @@ export const Dashboard: React.FC = () => {
   const [incidents, setIncidents] = useState<Incident[]>([]);
 
   // Filters & view state
-  const [filterProject, setFilterProject] = useState('ALL');
+  const filterProject = currentProjectId?.toString() ?? 'ALL';
   const [filterProvider, setFilterProvider] = useState('ALL');
   const [filterSeverity, setFilterSeverity] = useState('ALL');
   const [searchQuery, setSearchQuery] = useState('');
@@ -83,18 +90,13 @@ export const Dashboard: React.FC = () => {
   const [showAllActivity, setShowAllActivity] = useState(false);
   const [activityFilter, setActivityFilter] = useState<ActivityFilterTab>('ALL');
 
-  const isMountedRef = useRef(true);
-  useEffect(() => {
-    isMountedRef.current = true;
-    return () => {
-      isMountedRef.current = false;
-    };
-  }, []);
-
+  const startRequest = useLatestRequest();
   const fetchData = useCallback(async (isRefresh = false) => {
-    if (isRefresh) setRefreshing(true);
-    else setLoading(true);
-    setError(null);
+    const isCurrent = startRequest();
+    if (isRefresh) {
+      setRefreshing(true);
+      void refreshProjects();
+    } else setLoading(true);
     try {
       const failedRequests: string[] = [];
       const loadOrDefault = async <T,>(label: string, request: Promise<T>, fallback: T): Promise<T> => {
@@ -107,7 +109,6 @@ export const Dashboard: React.FC = () => {
       };
 
       const [
-        projectsData,
         deploymentsData,
         pipelinesData,
         logsData,
@@ -118,10 +119,9 @@ export const Dashboard: React.FC = () => {
         incidentsData,
         k8sData,
       ] = await Promise.all([
-        loadOrDefault('projects', api.getProjects(), [] as Project[]),
         loadOrDefault('deployments', api.getAllDeployments(), [] as Deployment[]),
         loadOrDefault('pipelines', api.getPipelineRuns(), [] as PipelineRun[]),
-        loadOrDefault('logs', api.getLogs({ limit: 50 }), [] as LogEntry[]),
+        loadOrDefault('logs', api.getLogs({ limit: 50, providerName: 'ALL' }), [] as LogEntry[]),
         loadOrDefault('integration health', api.getIntegrationHealth(), null),
         loadOrDefault('resources', api.getResources(), [] as PlatformResource[]),
         loadOrDefault('events', api.getEvents(), [] as InfrastructureEvent[]),
@@ -130,9 +130,8 @@ export const Dashboard: React.FC = () => {
         loadOrDefault('kubernetes overview', api.getKubernetesOverview(), null),
       ]);
 
-      if (!isMountedRef.current) return;
-
-      setProjects(projectsData);
+      if (!isCurrent()) return;
+      setUnavailable(failedRequests);
       setDeployments(deploymentsData);
       setPipelines(pipelinesData);
       setLogs(logsData);
@@ -142,25 +141,22 @@ export const Dashboard: React.FC = () => {
       setAlerts(alertsData);
       setIncidents(incidentsData);
       setK8sOverview(k8sData);
-      setLastSyncedAt(new Date());
+      if (!failedRequests.length) setLastSyncedAt(new Date());
 
-      const criticalFailures = failedRequests.filter((f) => f === 'projects' || f === 'deployments');
-      if (criticalFailures.length > 0) {
-        setError(
-          `Could not retrieve critical operational data: ${criticalFailures.join(', ')}. Use Refresh to try again.`
-        );
-      }
+      setRequestError(failedRequests.length
+        ? `Could not retrieve critical operational data: ${failedRequests.join(', ')}. Use Refresh to try again.`
+        : null);
     } catch (err) {
-      if (isMountedRef.current) {
-        setError(errorMessage(err, 'Failed to load dashboard data'));
+      if (isCurrent()) {
+        setRequestError(errorMessage(err, 'Failed to load dashboard data'));
       }
     } finally {
-      if (isMountedRef.current) {
+      if (isCurrent()) {
         setLoading(false);
         setRefreshing(false);
       }
     }
-  }, []);
+  }, [refreshProjects, startRequest]);
 
   useEffect(() => {
     void fetchData();
@@ -195,7 +191,7 @@ export const Dashboard: React.FC = () => {
   const filteredResources = useMemo(
     () =>
       projectScopedResources.filter((r) => {
-        if (filterProvider !== 'ALL' && r.provider !== filterProvider) return false;
+        if (!matchesProvider(r.provider, filterProvider)) return false;
         return matchesSearch(searchQuery, r.name, r.provider, r.resourceType, r.environment);
       }),
     [projectScopedResources, filterProvider, searchQuery]
@@ -271,7 +267,7 @@ export const Dashboard: React.FC = () => {
       events.filter(
         (e) =>
           (filterProject === 'ALL' || e.projectId?.toString() === filterProject) &&
-          (filterProvider === 'ALL' || e.provider === filterProvider) &&
+          matchesProvider(e.provider, filterProvider) &&
           matchesSearch(searchQuery, e.eventType, e.message, e.provider)
       ),
     [events, filterProject, filterProvider, searchQuery]
@@ -282,7 +278,7 @@ export const Dashboard: React.FC = () => {
       logs.filter(
         (l) =>
           (filterProject === 'ALL' || l.project?.id?.toString() === filterProject) &&
-          (filterProvider === 'ALL' || l.providerSource === filterProvider) &&
+          matchesProvider(l.providerSource, filterProvider) &&
           matchesSearch(searchQuery, l.message, l.sourceService, l.logLevel)
       ),
     [logs, filterProject, filterProvider, searchQuery]
@@ -332,22 +328,17 @@ export const Dashboard: React.FC = () => {
       allActivities.push({
         id: `evt-${e.id}`,
         title: `Event: ${e.eventType}`,
-        description: errorMessage(e, `Provider: ${e.provider}`),
+        description: e.message || e.eventType,
         timestamp: new Date(e.timestamp).toLocaleString(),
         rawDate: e.timestamp,
         icon: <Activity className="w-4 h-4" />,
-        status:
-          e.severity === 'CRITICAL' || e.severity === 'ERROR'
-            ? 'error'
-            : e.severity === 'WARNING'
-              ? 'warning'
-              : 'success',
+        status: severityStatus(e.severity),
         severity: e.severity ?? 'INFO',
       });
     });
 
     scopedIncidents.forEach((i) => {
-      const isOpen = ['OPEN', 'INVESTIGATING'].includes((i.status || '').toUpperCase());
+      const isOpen = !RESOLVED_STATUSES.has(i.status.toUpperCase());
       allActivities.push({
         id: `inc-${i.id}`,
         title: `Incident [${i.status}]: ${i.title}`,
@@ -373,15 +364,28 @@ export const Dashboard: React.FC = () => {
         timestamp: new Date(i.startedAt || i.createdAt).toLocaleString(),
         rawDate: i.startedAt || i.createdAt,
         icon: <AlertCircle className="w-4 h-4" />,
-        status: i.status === 'OPEN' ? 'error' : 'success',
+        status: isOpen ? 'error' : 'success',
         severity: i.severity,
       });
     });
 
-    scopedLogs.forEach((l) => {
+    scopedAlerts.forEach((alert) => {
+      allActivities.push({
+        id: `alert-${alert.id}`,
+        title: `Alert [${alert.status}]: ${alert.eventType}`,
+        description: alert.message || alert.service || alert.resource || 'Platform',
+        timestamp: new Date(alert.createdAt).toLocaleString(),
+        rawDate: alert.createdAt,
+        icon: <ShieldAlert className="w-4 h-4" />,
+        status: RESOLVED_STATUSES.has(alert.status.toUpperCase()) ? 'success' : severityStatus(alert.severity),
+        severity: alert.severity,
+      });
+    });
+
+    scopedLogs.forEach((l, index) => {
       const isError = ['ERROR', 'FATAL', 'CRITICAL'].includes((l.logLevel || '').toUpperCase());
       allActivities.push({
-        id: `log-${l.logId}`,
+        id: `log-${l.logId ?? index}-${l.timestamp}`,
         title: `${l.logLevel || 'INFO'}: ${l.sourceService}`,
         description: (
           <div>
@@ -403,16 +407,15 @@ export const Dashboard: React.FC = () => {
         timestamp: new Date(l.timestamp).toLocaleString(),
         rawDate: l.timestamp,
         icon: <Terminal className="w-4 h-4" />,
-        status: l.logLevel === 'ERROR' ? 'error' : l.logLevel === 'WARN' ? 'warning' : 'success',
+        status: severityStatus(l.logLevel),
         severity: l.logLevel,
       });
     });
 
     return allActivities
       .sort((a, b) => new Date(b.rawDate).getTime() - new Date(a.rawDate).getTime())
-      .filter((a) => matchesSeverity(a.severity, filterSeverity))
-      .slice(0, 50);
-  }, [scopedDeployments, scopedEvents, scopedIncidents, scopedLogs, filterSeverity]);
+      .filter((a) => matchesSeverity(a.severity, filterSeverity));
+  }, [scopedDeployments, scopedEvents, scopedIncidents, scopedAlerts, scopedLogs, filterSeverity]);
 
   const activityCounts = useMemo(() => {
     let depCount = 0;
@@ -421,7 +424,7 @@ export const Dashboard: React.FC = () => {
     for (const a of activityFeed) {
       const idStr = String(a.id);
       if (idStr.startsWith('dep-')) depCount++;
-      else if (idStr.startsWith('inc-') || idStr.startsWith('evt-')) incCount++;
+      else if (/^(inc|evt|alert)-/.test(idStr)) incCount++;
       else if (idStr.startsWith('log-')) logCount++;
     }
     return {
@@ -436,27 +439,36 @@ export const Dashboard: React.FC = () => {
     if (activityFilter === 'ALL') return activityFeed;
     if (activityFilter === 'DEPLOYMENTS') return activityFeed.filter((a) => String(a.id).startsWith('dep-'));
     if (activityFilter === 'INCIDENTS')
-      return activityFeed.filter((a) => String(a.id).startsWith('inc-') || String(a.id).startsWith('evt-'));
+      return activityFeed.filter((a) => /^(inc|evt|alert)-/.test(String(a.id)));
     return activityFeed.filter((a) => String(a.id).startsWith('log-'));
   }, [activityFeed, activityFilter]);
 
   const systemStatus = useMemo((): { active: boolean; reason: string } => {
-    if (resourceSummary.critical > 0) return { active: false, reason: 'Critical Issues Detected' };
+    // The platform heartbeat must not turn green when the user filters out a problem.
+    const summary = summarizeResources(resources, resources);
+    if (summary.critical || k8sOverview?.failedPods) return { active: false, reason: 'Critical Issues Detected' };
     if (health?.overallStatus === 'CRITICAL') return { active: false, reason: 'Integrations Critical' };
-    if (health?.overallStatus === 'DEGRADED') return { active: false, reason: 'Degraded Performance' };
-    if (health?.overallStatus === 'OPERATIONAL_WITH_WARNINGS' || resourceSummary.warning > 0) {
+    if (incidents.some(i => !RESOLVED_STATUSES.has(i.status.toUpperCase())) ||
+        alerts.some(a => !RESOLVED_STATUSES.has(a.status.toUpperCase()))) {
+      return { active: false, reason: 'Active alerts or incidents' };
+    }
+    if (error || !health || !k8sOverview) return { active: false, reason: 'Status unavailable' };
+    if (k8sOverview.status === 'Disconnected') return { active: false, reason: 'Cluster disconnected' };
+    if (health.overallStatus !== 'OPERATIONAL' || summary.warning || summary.healthy < resources.length) {
       return { active: false, reason: 'Operational with Warnings' };
     }
-    if (!health && resources.length === 0) return { active: false, reason: 'Status unavailable' };
+    if (!resources.length && k8sOverview.status === 'Disabled' && !health.integrations.some(i => i.status === 'CONNECTED')) {
+      return { active: false, reason: 'No active monitoring' };
+    }
     return { active: true, reason: 'All Systems Operational' };
-  }, [resourceSummary.critical, resourceSummary.warning, health, resources.length]);
+  }, [resources, health, k8sOverview, incidents, alerts, error]);
 
   const resetFilters = useCallback(() => {
-    setFilterProject('ALL');
+    selectProject(null);
     setFilterProvider('ALL');
     setFilterSeverity('ALL');
     setSearchQuery('');
-  }, []);
+  }, [selectProject]);
 
   const toggleDeployments = useCallback(() => setShowAllDeployments((v) => !v), []);
   const toggleIssues = useCallback(() => setShowAllIssues((v) => !v), []);
@@ -464,7 +476,7 @@ export const Dashboard: React.FC = () => {
   const toggleAutoRefresh = useCallback(() => setAutoRefresh((v) => !v), []);
   const liveOperationsPath = filterProject !== 'ALL' ? `/operations?project=${filterProject}` : '/operations';
 
-  if (loading && !refreshing && projects.length === 0) {
+  if (loading || projectsLoading) {
     return (
       <SidebarLayout>
         <DashboardSkeleton />
@@ -492,22 +504,22 @@ export const Dashboard: React.FC = () => {
 
               {/* Quick Telemetry & Phase 2 AIOps Chips */}
               <div className="mt-4 flex flex-wrap items-center gap-2">
-                {k8sOverview && (
+                {k8sOverview?.status === 'Healthy' && (
                   <Link to="/kubernetes" className="dashboard-telemetry">
                     <Cpu className="w-3.5 h-3.5 text-blue-500 shrink-0" />
                     <span>{k8sOverview.runningPods} running pods</span>
                     <ArrowUpRight className="w-3 h-3 opacity-70" />
                   </Link>
                 )}
-                <Link to="/docker" className="dashboard-telemetry">
+                {!unavailable.includes('resources') && <Link to="/docker" className="dashboard-telemetry">
                   <Box className="w-3.5 h-3.5 text-sky-500 shrink-0" />
-                  <span>{resourceSummary.providerCounts['DOCKER'] ?? 0} containers</span>
+                  <span>{resourceSummary.providerCounts['DOCKER'] ?? 0} Docker resources</span>
                   <ArrowUpRight className="w-3 h-3 opacity-70" />
-                </Link>
-                <div className="dashboard-telemetry">
+                </Link>}
+                {!unavailable.includes('deployments') && <div className="dashboard-telemetry">
                   <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
                   <span>{scopedDeployments.length} releases</span>
-                </div>
+                </div>}
                 <Link to={liveOperationsPath} className="dashboard-telemetry">
                   <Radio className="w-3.5 h-3.5 text-op-sage shrink-0" />
                   <span>SLO, Correlation &amp; Cost</span>
@@ -582,7 +594,7 @@ export const Dashboard: React.FC = () => {
           filterProvider={filterProvider}
           filterSeverity={filterSeverity}
           searchQuery={searchQuery}
-          onProjectChange={setFilterProject}
+          onProjectChange={(id) => selectProject(id === 'ALL' ? null : Number(id))}
           onProviderChange={setFilterProvider}
           onSeverityChange={setFilterSeverity}
           onSearchChange={setSearchQuery}
@@ -593,6 +605,7 @@ export const Dashboard: React.FC = () => {
 
         {/* 3. Key Metrics KPI Grid */}
         <DashboardKpiGrid
+          unavailable={unavailable}
           workloadCount={filteredResources.length}
           resourceSummary={resourceSummary}
           incidentSummary={incidentSummary}
@@ -601,11 +614,13 @@ export const Dashboard: React.FC = () => {
 
         {/* 4. Primary Operations: Releases & Correlated Issues */}
         <section className="dashboard-primary-grid" aria-label="Recent releases and incidents">
-          <DashboardReleasesPanel
+          {unavailable.includes('deployments') ? (
+            <p className="dashboard-panel p-6 text-sm text-op-muted">Release data unavailable</p>
+          ) : <DashboardReleasesPanel
             deployments={scopedDeployments}
             showAll={showAllDeployments}
             onToggleShowAll={toggleDeployments}
-          />
+          />}
           <DashboardIssuesPanel
             issues={issueFeed}
             showAll={showAllIssues}
@@ -614,12 +629,12 @@ export const Dashboard: React.FC = () => {
         </section>
 
         {/* 5. Infrastructure Topology Conduit (scoped by selected project) */}
-        <InfrastructureConduit
+        {!unavailable.includes('resources') && <InfrastructureConduit
           providerCounts={resourceSummary.providerCounts}
           selectedProvider={filterProvider}
           onSelectProvider={setFilterProvider}
           className="dashboard-topology"
-        />
+        />}
 
         {/* 6. Activity, Cluster & Integration Status */}
         <section className="dashboard-secondary-grid" aria-label="Activity and system health">

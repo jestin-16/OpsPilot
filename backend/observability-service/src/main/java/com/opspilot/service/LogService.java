@@ -30,7 +30,8 @@ public class LogService {
         List<LogEntity> mergedLogs = new java.util.ArrayList<>();
 
         boolean fetchLocal = (providerName == null || providerName.equalsIgnoreCase("local") || providerName.equalsIgnoreCase("all"));
-        boolean fetchExternal = isPrivileged(currentUser) && logProviders != null
+        // External providers return cluster-wide logs without a project association.
+        boolean fetchExternal = projectId == null && isPrivileged(currentUser) && logProviders != null
             && (providerName != null && !providerName.equalsIgnoreCase("local"));
 
         if (fetchLocal) {
@@ -51,11 +52,8 @@ public class LogService {
             }
         }
 
-        mergedLogs.sort((l1, l2) -> {
-            if (l1.getTimestamp() == null) return 1;
-            if (l2.getTimestamp() == null) return -1;
-            return l2.getTimestamp().compareTo(l1.getTimestamp());
-        });
+        mergedLogs.sort(java.util.Comparator.comparing(LogEntity::getTimestamp,
+                java.util.Comparator.nullsLast(java.util.Comparator.reverseOrder())));
 
         return mergedLogs.size() > limit ? new java.util.ArrayList<>(mergedLogs.subList(0, limit)) : mergedLogs;
     }

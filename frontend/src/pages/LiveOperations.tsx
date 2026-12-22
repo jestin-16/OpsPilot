@@ -1,3 +1,4 @@
+import { RESOLVED_STATUSES, summarizeResources } from '../lib/dashboardUtils';
 import { OperationalInsights } from '../components/OperationalInsights';
 import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import { Link } from 'react-router-dom';
@@ -94,10 +95,19 @@ export const LiveOperations: React.FC = () => {
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout>;
 
-    async function poll() {
-      if (!pollingPaused && (typeof document === 'undefined' || !document.hidden)) {
+    let fetching = false;
+    async function refresh() {
+      if (fetching || pollingPaused || document.hidden || controller.signal.aborted) return;
+      fetching = true;
+      try {
         await fetchAllData(controller.signal);
+      } finally {
+        fetching = false;
       }
+    }
+
+    async function poll() {
+      await refresh();
       if (!controller.signal.aborted && !pollingPaused) {
         timer = setTimeout(poll, 5000);
       }
@@ -105,7 +115,7 @@ export const LiveOperations: React.FC = () => {
 
     const handleVisibility = () => {
       if (!document.hidden && !pollingPaused && !controller.signal.aborted) {
-        void fetchAllData(controller.signal);
+        void refresh();
       }
     };
 
@@ -118,21 +128,13 @@ export const LiveOperations: React.FC = () => {
     };
   }, [fetchAllData, pollingPaused]);
 
-  const { healthyCount, warningCount, criticalCount } = useMemo(() => {
-    let healthy = 0;
-    let warning = 0;
-    let critical = 0;
-    for (const r of resources) {
-      if (r.status === 'HEALTHY' || r.status === 'RUNNING' || r.status === 'ACTIVE') healthy++;
-      else if (r.status === 'CRITICAL' || r.status === 'FAILED' || r.status === 'STOPPED') critical++;
-      else if (r.status === 'WARNING' || r.status === 'DEGRADED') warning++;
-    }
-    return { healthyCount: healthy, warningCount: warning, criticalCount: critical };
-  }, [resources]);
+  const { healthy: healthyCount, warning: warningCount, critical: criticalCount } = useMemo(
+    () => summarizeResources(resources, resources), [resources]
+  );
 
-  const activeAlerts = useMemo(() => alerts.filter((a) => a.status !== 'RESOLVED'), [alerts]);
+  const activeAlerts = useMemo(() => alerts.filter((a) => !RESOLVED_STATUSES.has(a.status.toUpperCase())), [alerts]);
   const activeIncidents = useMemo(
-    () => incidents.filter((i) => i.status !== 'RESOLVED' && i.status !== 'CLOSED'),
+    () => incidents.filter((i) => !RESOLVED_STATUSES.has(i.status.toUpperCase())),
     [incidents]
   );
 
@@ -176,8 +178,8 @@ export const LiveOperations: React.FC = () => {
             </button>
             <div className="flex items-center gap-2.5 bg-op-surface px-3.5 py-2 rounded-lg border border-op-border">
               <span className="text-xs font-semibold text-op-muted">Status:</span>
-              <Badge variant={connStatus === 'LIVE' ? 'success' : connStatus === 'RECONNECTING' ? 'warning' : 'error'}>
-                {connStatus}
+              <Badge variant={pollingPaused ? 'neutral' : connStatus === 'LIVE' ? 'success' : connStatus === 'RECONNECTING' ? 'warning' : 'error'}>
+                {pollingPaused ? 'PAUSED' : connStatus}
               </Badge>
             </div>
           </div>
@@ -185,7 +187,7 @@ export const LiveOperations: React.FC = () => {
 
         <OperationalInsights
           data={{ resources, logs, events, alerts, incidents, deployments }}
-          incomplete={connStatus !== 'LIVE'}
+          incomplete={pollingPaused || connStatus !== 'LIVE'}
         />
 
         <div className="grid grid-cols-1 @min-[930px]:grid-cols-12 gap-6">

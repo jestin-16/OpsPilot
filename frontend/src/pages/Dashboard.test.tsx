@@ -3,11 +3,22 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
 import { MemoryRouter } from 'react-router-dom';
-import { Dashboard } from './Dashboard';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { ProjectProvider } from '../context/ProjectProvider';
 import { api } from '../services/api';
+import { Dashboard as DashboardPage } from './Dashboard';
+
+function Dashboard() {
+  const [client] = React.useState(() => new QueryClient({ defaultOptions: { queries: { retry: false } } }));
+  return (
+    <QueryClientProvider client={client}>
+      <ProjectProvider><DashboardPage /></ProjectProvider>
+    </QueryClientProvider>
+  );
+}
 
 vi.mock('../context/AuthContext', () => ({
-  useAuth: () => ({ user: { id: 1, name: 'Ada Ops', email: 'ada@opspilot.dev', roles: ['DEVELOPER'] } }),
+  useAuth: () => ({ isAuthenticated: true, user: { id: 1, name: 'Ada Ops', email: 'ada@opspilot.dev', roles: ['DEVELOPER'] } }),
 }));
 
 vi.mock('../components/SidebarLayout', () => ({
@@ -34,6 +45,7 @@ vi.mock('../services/api', () => ({
 describe('Dashboard Page', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    localStorage.clear();
     vi.mocked(api.getProjects).mockResolvedValue([
       { id: 1, projectName: 'Billing API', environment: 'production' },
       { id: 2, projectName: 'Search Worker', environment: 'staging' },
@@ -179,6 +191,26 @@ describe('Dashboard Page', () => {
     // Reset restores both releases
     await user.click(screen.getByRole('button', { name: /reset filters/i }));
     expect(screen.getByRole('link', { name: 'v3.2.0' })).toBeInTheDocument();
+  });
+
+  it('keeps platform failures visible when the current project has no matching resources', async () => {
+    localStorage.setItem('opspilot_current_project', '2');
+    render(<MemoryRouter><Dashboard /></MemoryRouter>);
+    expect(await screen.findByText('Critical Issues Detected')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'v3.2.0' })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'v1.4.0' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: /reset filters/i }));
+    expect(screen.getByRole('link', { name: 'v3.2.0' })).toBeInTheDocument();
+  });
+
+  it('reports unavailable telemetry while still rendering successful results', async () => {
+    vi.mocked(api.getLogs).mockRejectedValueOnce(new Error('offline'));
+    vi.mocked(api.getResources).mockRejectedValueOnce(new Error('offline'));
+    render(<MemoryRouter><Dashboard /></MemoryRouter>);
+    expect(await screen.findByRole('alert')).toHaveTextContent('logs');
+    expect(screen.getByText('Resource data unavailable')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'v3.2.0' })).toBeInTheDocument();
+    expect(screen.queryByText('All Systems Operational')).not.toBeInTheDocument();
   });
 
   it('shows error banner when critical operational APIs fail', async () => {

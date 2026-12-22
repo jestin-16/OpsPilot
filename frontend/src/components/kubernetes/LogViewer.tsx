@@ -1,7 +1,7 @@
-import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { usePodWatcher } from '../../hooks/usePodWatcher';
 import {
   api,
-  type WatcherPodSummary,
   type ParsedWatcherLogLine
 } from '../../services/api';
 import {
@@ -19,25 +19,34 @@ import {
 
 interface LogViewerProps {
   initialPod?: string;
+  onSelectPod?: (pod: string, namespace: string) => void;
   initialNamespace?: string;
   initialContainer?: string;
 }
 
-type ConnectionState = 'connected' | 'reconnecting' | 'lost';
+type ConnectionState = 'idle' | 'connected' | 'reconnecting' | 'lost';
 
 const ROW_HEIGHT = 28;
 const OVERSCAN = 15;
 
 export const LogViewer: React.FC<LogViewerProps> = ({
   initialPod,
+  onSelectPod,
   initialNamespace = 'default',
   initialContainer = 'ALL'
 }) => {
   // Pod and Container selection
-  const [pods, setPods] = useState<WatcherPodSummary[]>([]);
-  const [watcherMessage, setWatcherMessage] = useState('');
-  const [selectedNamespace, setSelectedNamespace] = useState<string>(initialNamespace);
-  const [selectedPod, setSelectedPod] = useState<string>(initialPod || '');
+  const watcher = usePodWatcher(10000);
+  const pods = watcher.pods.data ?? [];
+  const status = watcher.status.data;
+  const watcherMessage = watcher.pods.isError || watcher.status.isError ? 'Could not refresh pod data.'
+    : status && !status.connected ? status.message || 'Pod watcher disconnected.' : '';
+  const [selection, setSelection] = useState({ name: initialPod, namespace: initialNamespace });
+  const activePodObj = pods.find(p => p.name === selection.name && p.namespace === selection.namespace)
+    ?? (!selection.name ? pods[0] : undefined);
+  const selectedPod = activePodObj?.name ?? '';
+  const selectedNamespace = activePodObj?.namespace ?? '';
+  const availableContainers = activePodObj?.containers ?? [];
   const [selectedContainer, setSelectedContainer] = useState<string>(initialContainer);
 
   // Log entries and streaming state
@@ -45,7 +54,7 @@ export const LogViewer: React.FC<LogViewerProps> = ({
   const [isFollowing, setIsFollowing] = useState<boolean>(true);
   const [isPaused, setIsPaused] = useState<boolean>(false);
   const [autoScroll, setAutoScroll] = useState<boolean>(true);
-  const [connectionState, setConnectionState] = useState<ConnectionState>('reconnecting');
+  const [connectionState, setConnectionState] = useState<ConnectionState>('idle');
   const [reconnectAttempts, setReconnectAttempts] = useState<number>(0);
 
   // Filters & Search
@@ -59,139 +68,78 @@ export const LogViewer: React.FC<LogViewerProps> = ({
   const [viewportHeight, setViewportHeight] = useState<number>(600);
   const userScrolledUpRef = useRef<boolean>(false);
 
-  // SSE EventSource reference
-  const eventSourceRef = useRef<EventSource | null>(null);
-  const reconnectTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  // 1. Fetch available pods for selector
-  const fetchPods = useCallback(async () => {
-    try {
-      const [data, watcherStatus] = await Promise.all([api.getWatcherPods(), api.getWatcherStatus()]);
-      setPods(data);
-      const isDis = watcherStatus.enabled === false || watcherStatus.message?.toLowerCase().includes('disabled');
-      setWatcherMessage(watcherStatus.connected || isDis ? '' : watcherStatus.message);
-      if (data.length > 0 && !selectedPod) {
-        setSelectedPod(data[0].name);
-        setSelectedNamespace(data[0].namespace);
-        setSelectedContainer(data[0].containers?.[0] || 'ALL');
-      }
-    } catch (err) {
-      console.error('Failed to load pods for LogViewer:', err);
-      setWatcherMessage('Could not reach the Pod Log service. Check that log-watcher-service is running.');
-    }
-  }, [selectedPod]);
+  const paused = useRef(false);
+  const [retry, setRetry] = useState(0);
+  const canStream = !!selectedPod && !!status?.connected;
 
   useEffect(() => {
-    fetchPods();
-    const interval = setInterval(fetchPods, 10000);
-    return () => clearInterval(interval);
-  }, [fetchPods]);
-
-  // Update selected container list when pod changes
-  const activePodObj = useMemo(() => {
-    return pods.find(p => p.name === selectedPod && p.namespace === selectedNamespace);
-  }, [pods, selectedPod, selectedNamespace]);
-
-  const availableContainers = useMemo(() => {
-    if (!activePodObj || !activePodObj.containers) return [];
-    return activePodObj.containers;
-  }, [activePodObj]);
-
-  // 2. Setup SSE Log Streaming with auto-reconnect & exponential backoff
-  const connectSSE = useCallback(() => {
-    if (!selectedPod || !selectedNamespace) return;
-
-    // Cleanup existing connection
-    if (eventSourceRef.current) {
-      eventSourceRef.current.close();
-      eventSourceRef.current = null;
+    if (!selection.name && selectedPod) {
+      setSelection({ name: selectedPod, namespace: selectedNamespace });
+      onSelectPod?.(selectedPod, selectedNamespace);
     }
-    if (reconnectTimeoutRef.current) {
-      clearTimeout(reconnectTimeoutRef.current);
-      reconnectTimeoutRef.current = null;
+  }, [selection.name, selectedPod, selectedNamespace, onSelectPod]);
+
+  useEffect(() => {
+    setLogs([]);
+    userScrolledUpRef.current = false;
+    setScrollTop(0);
+    if (viewportRef.current) viewportRef.current.scrollTop = 0;
+  }, [selectedNamespace, selectedPod, selectedContainer]);
+
+  useEffect(() => {
+    if (!isFollowing || !canStream) {
+      setConnectionState('idle');
+      return;
     }
-
-    setConnectionState('reconnecting');
-
-    const streamUrl = api.getWatcherStreamUrl(
-      selectedNamespace,
-      selectedPod,
-      selectedContainer !== 'ALL' ? selectedContainer : undefined,
-      100 // initial tail
-    );
-
-    const es = new EventSource(streamUrl);
-    eventSourceRef.current = es;
-
-    es.addEventListener('open', () => {
-      setConnectionState('connected');
-      setReconnectAttempts(0);
-    });
-
-    es.addEventListener('CONNECTED', () => {
-      setConnectionState('connected');
-      setReconnectAttempts(0);
-    });
-
-    es.addEventListener('LOG', (e: MessageEvent) => {
-      if (isPaused) return; // If paused, don't append to active logs
-
-      try {
-        const parsedLog: ParsedWatcherLogLine = JSON.parse(e.data);
-        setLogs(prev => {
-          // Bounded in UI memory: maximum 10,000 lines
-          if (prev.length >= 10000) {
-            return [...prev.slice(prev.length - 9000), parsedLog];
-          }
-          return [...prev, parsedLog];
-        });
-      } catch (err) {
-        console.error('Failed to parse incoming SSE log:', err);
-      }
-    });
-
-    es.onerror = () => {
-      es.close();
-      eventSourceRef.current = null;
+    let active = true;
+    let attempts = 0;
+    let stream: EventSource;
+    let timer: ReturnType<typeof setTimeout>;
+    const connect = () => {
+      if (!active) return;
       setConnectionState('reconnecting');
-
-      // Exponential backoff reconnect
-      setReconnectAttempts(prev => {
-        const nextAttempt = prev + 1;
-        if (nextAttempt > 10) {
-          setConnectionState('lost');
-          return nextAttempt;
+      setReconnectAttempts(attempts);
+      const url = api.getWatcherStreamUrl(selectedNamespace, selectedPod,
+        selectedContainer === 'ALL' ? undefined : selectedContainer, 100);
+      const es = new EventSource(url);
+      stream = es;
+      const connected = () => {
+        if (!active || stream !== es) return;
+        attempts = 0;
+        setConnectionState('connected');
+        setReconnectAttempts(0);
+      };
+      es.addEventListener('open', connected);
+      es.addEventListener('CONNECTED', connected);
+      es.addEventListener('LOG', (event: MessageEvent) => {
+        if (!active || stream !== es || paused.current) return;
+        try {
+          const line: ParsedWatcherLogLine = JSON.parse(event.data);
+          setLogs(previous => [...previous.slice(-9999), line]);
+        } catch (err) {
+          console.error('Failed to parse incoming SSE log:', err);
         }
-
-        const delay = Math.min(30000, 1000 * Math.pow(1.8, nextAttempt));
-        reconnectTimeoutRef.current = setTimeout(() => {
-          if (isFollowing) {
-            connectSSE();
-          }
-        }, delay);
-
-        return nextAttempt;
       });
+      es.onerror = () => {
+        if (!active || stream !== es) return;
+        es.close();
+        attempts++;
+        setReconnectAttempts(attempts);
+        if (attempts > 10) {
+          setConnectionState('lost');
+          return;
+        }
+        setConnectionState('reconnecting');
+        timer = setTimeout(connect, Math.min(30000, 1000 * Math.pow(1.8, attempts)));
+      };
     };
-  }, [selectedNamespace, selectedPod, selectedContainer, isFollowing, isPaused]);
-
-  useEffect(() => {
-    if (isFollowing && selectedPod) {
-      connectSSE();
-    } else if (!isFollowing && eventSourceRef.current) {
-      eventSourceRef.current.close();
-      eventSourceRef.current = null;
-    }
-
+    connect();
     return () => {
-      if (eventSourceRef.current) {
-        eventSourceRef.current.close();
-      }
-      if (reconnectTimeoutRef.current) {
-        clearTimeout(reconnectTimeoutRef.current);
-      }
+      active = false;
+      clearTimeout(timer);
+      stream?.close();
     };
-  }, [selectedPod, selectedNamespace, selectedContainer, isFollowing, connectSSE]);
+  }, [selectedNamespace, selectedPod, selectedContainer, isFollowing, canStream, retry]);
 
   // 3. Filter and search logs
   const filteredLogs = useMemo(() => {
@@ -311,21 +259,22 @@ export const LogViewer: React.FC<LogViewerProps> = ({
             <Terminal className="w-4 h-4 text-emerald-700 shrink-0" />
             <span className="font-semibold text-op-fg">Pod:</span>
             <select
-              value={selectedPod}
+              aria-label="Pod"
+              value={activePodObj ? `${selectedNamespace}/${selectedPod}` : ''}
               onChange={(e) => {
-                setSelectedPod(e.target.value);
-                const pod = pods.find(p => p.name === e.target.value);
+                const pod = pods.find(p => `${p.namespace}/${p.name}` === e.target.value);
                 if (pod) {
-                  setSelectedNamespace(pod.namespace);
-                  setSelectedContainer(pod.containers?.[0] || 'ALL');
+                  setSelection({ name: pod.name, namespace: pod.namespace });
+                  setSelectedContainer('ALL');
+                  onSelectPod?.(pod.name, pod.namespace);
                 }
-                setLogs([]);
               }}
               className="min-w-0 bg-transparent border-none text-emerald-700 focus:outline-none cursor-pointer max-w-[200px] truncate"
             >
+              {!activePodObj && <option value="" disabled>{selection.name ? 'Selected pod unavailable' : 'No pods'}</option>}
               {pods.map(p => (
-                <option key={`${p.namespace}/${p.name}`} value={p.name} className="bg-op-surface text-op-fg">
-                  {p.name} ({p.status})
+                <option key={`${p.namespace}/${p.name}`} value={`${p.namespace}/${p.name}`} className="bg-op-surface text-op-fg">
+                  {p.namespace}/{p.name} ({p.status})
                 </option>
               ))}
             </select>
@@ -347,10 +296,11 @@ export const LogViewer: React.FC<LogViewerProps> = ({
 
           {/* Connection State Badge */}
           <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-op-border text-[11px] font-sans">
+            {connectionState === 'idle' && <span>{isFollowing ? 'Waiting for pod' : 'Stopped'}</span>}
             {connectionState === 'connected' && (
               <span className="flex items-center gap-1.5 text-emerald-700 border-emerald-500/30 bg-emerald-500/10">
                 <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                Live Stream
+                {isPaused ? 'Paused' : 'Live Stream'}
               </span>
             )}
             {connectionState === 'reconnecting' && (
@@ -361,7 +311,7 @@ export const LogViewer: React.FC<LogViewerProps> = ({
             )}
             {connectionState === 'lost' && (
               <button
-                onClick={connectSSE}
+                onClick={() => setRetry(value => value + 1)}
                 className="flex items-center gap-1.5 text-rose-700 hover:text-rose-700 transition-colors"
                 title="Click to reconnect"
               >
@@ -394,7 +344,7 @@ export const LogViewer: React.FC<LogViewerProps> = ({
 
           {/* Follow / Pause Toggle */}
           <button
-            onClick={() => setIsPaused(p => !p)}
+            onClick={() => { paused.current = !isPaused; setIsPaused(!isPaused); }}
             className={`flex items-center gap-1 px-2.5 py-1 rounded border text-xs font-sans transition-colors ${
               isPaused
                 ? 'bg-amber-500/20 text-amber-700 border-amber-500/40 hover:bg-amber-500/30'

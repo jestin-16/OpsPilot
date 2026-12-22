@@ -1,61 +1,41 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useAuth } from '../context/AuthContext';
+import { pipelineOutcome } from '../lib/dashboardUtils';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { SidebarLayout } from '../components/SidebarLayout';
-import { api, type PipelineRun } from '../services/api';
+import { api } from '../services/api';
 import { Badge } from '../components/Badge';
 import { Button } from '../components/Button';
 import { Card } from '../components/Card';
 import { PipelineLogInspector } from '../components/git/PipelineLogInspector';
 import { 
   ArrowLeft, RefreshCw, Terminal, GitPullRequest, GitBranch, GitCommit,
-  CheckCircle2, XCircle, Clock, AlertCircle, PlayCircle, ExternalLink, RefreshCcw, Activity, Sparkles
+  Clock, AlertCircle, ExternalLink, Sparkles
 } from 'lucide-react';
 
 export const PipelineDetail: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const [run, setRun] = useState<PipelineRun | null>(null);
-  const [logs, setLogs] = useState<{ logs: string; exitCode: number } | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-  const [analyzing, setAnalyzing] = useState(false);
+  const { user } = useAuth();
+  const client = useQueryClient();
+  const key = ['pipeline-run', user?.id, Number(id)];
+  const detail = useQuery({ queryKey: key, queryFn: () => api.getPipelineRun(Number(id)) });
+  const output = useQuery({
+    queryKey: ['pipeline-output', user?.id, Number(id)],
+    queryFn: () => api.getPipelineRunLogs(Number(id)),
+  });
+  const { mutate: handleAnalyze, isPending: analyzing, isError: analysisFailed } = useMutation({
+    mutationFn: api.analyzePipelineRun,
+    onSuccess: (updated) => client.setQueryData(['pipeline-run', user?.id, updated.runId], updated),
+  });
+  const run = detail.data;
+  const logs = output.data;
+  const loading = detail.isLoading;
+  const refreshing = detail.isRefetching || output.isRefetching;
+  const refresh = () => { void detail.refetch(); void output.refetch(); };
 
-  const fetchDetail = useCallback(async (isRefresh = false) => {
-    if (!id) return;
-    if (isRefresh) setRefreshing(true);
-    else setLoading(true);
-    try {
-      const [runData, logsData] = await Promise.all([
-        api.getPipelineRun(Number(id)),
-        api.getPipelineRunLogs(Number(id))
-      ]);
-      setRun(runData);
-      setLogs(logsData);
-    } catch (err) {
-      console.error('Failed to fetch pipeline detail', err);
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, [id]);
-
-  const handleAnalyze = useCallback(async (runId: number) => {
-    setAnalyzing(true);
-    try {
-      const updated = await api.analyzePipelineRun(runId);
-      setRun(updated);
-    } catch (err) {
-      console.error('Failed to analyze pipeline run', err);
-    } finally {
-      setAnalyzing(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    fetchDetail();
-  }, [fetchDetail]);
-
-  if (loading && !refreshing) {
+  if (loading) {
     return (
       <SidebarLayout>
         <div className="flex h-full items-center justify-center">
@@ -68,24 +48,14 @@ export const PipelineDetail: React.FC = () => {
   if (!run) {
     return (
       <SidebarLayout>
-        <div className="p-8 text-center text-op-muted">Pipeline run not found.</div>
+        <div className="p-8 text-center text-op-muted">Unable to load this pipeline run. <button onClick={refresh} className="underline">Retry</button></div>
       </SidebarLayout>
     );
   }
 
-  const isSuccess = run.status.toLowerCase() === 'success' || run.status.toLowerCase() === 'completed';
-  const isFailed = run.status.toLowerCase() === 'failed';
-  
-  // Create logical stages for visual representation based on final status
-  const stages = [
-    { name: 'Source', icon: <GitPullRequest className="w-5 h-5" />, status: 'success' },
-    { name: 'Webhook', icon: <PlayCircle className="w-5 h-5" />, status: 'success' },
-    { name: 'Build', icon: <Terminal className="w-5 h-5" />, status: isFailed && (run.exitCode !== 0) ? 'error' : 'success' },
-    { name: 'Test', icon: <CheckCircle2 className="w-5 h-5" />, status: isFailed && (run.exitCode !== 0) ? 'error' : (isSuccess ? 'success' : 'pending') },
-    { name: 'Docker', icon: <Terminal className="w-5 h-5" />, status: isFailed ? 'pending' : (isSuccess ? 'success' : 'pending') },
-    { name: 'Deploy', icon: <PlayCircle className="w-5 h-5" />, status: isFailed ? 'pending' : (isSuccess ? 'success' : 'pending') },
-    { name: 'Health Check', icon: <Activity className="w-5 h-5" />, status: isFailed ? 'pending' : (isSuccess ? 'success' : 'pending') },
-  ];
+  const outcome = pipelineOutcome(run);
+  const isSuccess = outcome === 'success';
+  const isFailed = outcome === 'failed';
 
   return (
     <SidebarLayout>
@@ -119,14 +89,19 @@ export const PipelineDetail: React.FC = () => {
                 {run.aiRootCause ? 'Re-analyze Error' : 'Analyze Error with AI'}
               </Button>
             )}
-            <Button variant="secondary" onClick={() => fetchDetail(true)} isLoading={refreshing}>
+            <Button variant="secondary" onClick={refresh} isLoading={refreshing}>
               <RefreshCw className={`w-4 h-4 mr-2 ${refreshing ? 'animate-spin' : ''}`} /> Refresh
-            </Button>
-            <Button variant="primary" disabled title="Retry requires active runner integration">
-              <RefreshCcw className="w-4 h-4 mr-2" /> Retry Pipeline
             </Button>
           </div>
         </div>
+
+        {(detail.isError || output.isError || analysisFailed) && (
+          <div role="alert" className="text-sm text-rose-600">
+            {detail.isError && 'Run details are out of date. '}
+            {output.isError && 'Execution logs unavailable. '}
+            {analysisFailed && 'Could not analyze this run.'}
+          </div>
+        )}
 
         {/* Overview Cards */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
@@ -156,10 +131,10 @@ export const PipelineDetail: React.FC = () => {
             <span className="text-xs font-bold text-op-muted uppercase tracking-wider">Execution Summary</span>
             <div className="flex items-center gap-2 text-op-fg font-medium">
               <Clock className="w-4 h-4 text-op-accent" />
-              Duration: {run.durationMs ? `${(run.durationMs / 1000).toFixed(2)}s` : 'N/A'}
+              Duration: {run.durationMs != null ? `${(run.durationMs / 1000).toFixed(2)}s` : 'N/A'}
             </div>
             <div className="flex items-center gap-2 text-sm text-op-subtle mt-2">
-              <Terminal className="w-4 h-4" /> Exit Code: {logs?.exitCode ?? '-'}
+              <Terminal className="w-4 h-4" /> Exit Code: {logs?.exitCode ?? run.exitCode ?? '—'}
             </div>
             {isFailed && (
               <div className="absolute top-0 right-0 w-16 h-16 bg-rose-500/10 rounded-bl-full flex items-start justify-end p-3">
@@ -167,32 +142,6 @@ export const PipelineDetail: React.FC = () => {
               </div>
             )}
           </Card>
-        </div>
-
-        {/* Visual Pipeline Stages */}
-        <div className="bg-op-surface border border-op-border rounded-2xl p-8 shadow-sm">
-          <h3 className="text-sm font-bold text-op-muted uppercase tracking-wider mb-8">Pipeline Stages</h3>
-          <div className="relative flex justify-between items-center w-full">
-            <div className="absolute left-0 top-1/2 -translate-y-1/2 w-full h-1 bg-op-raised -z-10 rounded-full"></div>
-            
-            {stages.map((stage, i) => {
-              const bg = stage.status === 'success' ? 'bg-emerald-500' : stage.status === 'error' ? 'bg-rose-500' : 'bg-op-raised';
-              const text = stage.status === 'success' ? 'text-white' : stage.status === 'error' ? 'text-white' : 'text-op-muted';
-              const ring = stage.status === 'success' ? 'ring-emerald-100' : stage.status === 'error' ? 'ring-rose-100' : 'ring-op-surface';
-              
-              return (
-                <div key={i} className="flex flex-col items-center gap-3 bg-op-surface px-2">
-                  <div className={`w-12 h-12 rounded-full flex items-center justify-center ${bg} ${text} ring-8 ${ring} transition-all duration-300`}>
-                    {stage.status === 'error' ? <XCircle className="w-6 h-6" /> : stage.icon}
-                  </div>
-                  <div className="text-sm font-bold text-op-fg">{stage.name}</div>
-                  <div className="text-xs font-medium text-op-muted uppercase">
-                    {stage.status}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
         </div>
 
         {/* Links to Projects / Deployments / GitHub Activity */}
@@ -218,6 +167,7 @@ export const PipelineDetail: React.FC = () => {
 
         {/* AI Error Diagnosis, Jobs/Steps & Execution Logs */}
         <PipelineLogInspector
+          key={run.runId}
           run={run}
           logsText={logs?.logs}
           onAnalyze={handleAnalyze}

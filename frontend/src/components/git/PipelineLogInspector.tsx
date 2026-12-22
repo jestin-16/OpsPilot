@@ -12,6 +12,7 @@ import {
   Wrench,
   XCircle,
 } from 'lucide-react';
+import { pipelineOutcome } from '../../lib/dashboardUtils';
 import type { PipelineRun } from '../../services/api';
 import { openAiCopilot } from '../../lib/copilotEvents';
 
@@ -75,7 +76,7 @@ export const RichInlineText: React.FC<{ text: string; className?: string }> = ({
   );
 };
 
-export function parseJobsSummary(raw?: string): ParsedJob[] {
+function parseJobsSummary(raw?: string): ParsedJob[] {
   if (!raw) return [];
   try {
     const parsed = JSON.parse(raw);
@@ -85,7 +86,7 @@ export function parseJobsSummary(raw?: string): ParsedJob[] {
   }
 }
 
-export function parseLogSections(rawLogs?: string): LogSection[] {
+function parseLogSections(rawLogs?: string): LogSection[] {
   if (!rawLogs || !rawLogs.trim()) return [];
   const sections: LogSection[] = [];
   let currentTitle = 'Execution Output';
@@ -120,7 +121,7 @@ export function parseLogSections(rawLogs?: string): LogSection[] {
 interface PipelineLogInspectorProps {
   run: PipelineRun;
   logsText?: string;
-  onAnalyze?: (runId: number) => Promise<void>;
+  onAnalyze?: (runId: number) => void;
   analyzing?: boolean;
   compact?: boolean;
   embedded?: boolean;
@@ -165,7 +166,7 @@ export const PipelineLogInspector: React.FC<PipelineLogInspectorProps> = ({
     });
   }, [activeSection, errorsOnly, logSearch]);
 
-  const isFailed = run.status.toUpperCase() === 'FAILED';
+  const isFailed = pipelineOutcome(run) === 'failed';
   const hasAiDiagnosis = Boolean(run.aiRootCause || run.aiRemediation);
 
   const handleCopyLogs = () => {

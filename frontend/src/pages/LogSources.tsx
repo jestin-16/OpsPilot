@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { useLatestRequest } from '../hooks/useLatestRequest';
 import { useParams, Link } from 'react-router-dom';
 import { SidebarLayout } from '../components/SidebarLayout';
 import { api, type DockerSource, type Project } from '../services/api';
@@ -8,6 +9,7 @@ import {
 } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { useConfirm } from '../context/ConfirmContext';
+import { logTime } from '../lib/logTime';
 import { errorMessage } from '../services/projectApi';
 import { DockerSourceFormSchema, fieldErrors } from '../lib/formValidation';
 
@@ -17,10 +19,22 @@ const ENV_PRESETS = [
   { value: 'development', label: 'Development', activeClass: 'bg-blue-700 text-white shadow-blue-500/20' },
 ];
 
+function formatSourceTime(value: string | null | undefined, dateOnly = false) {
+  if (!value) return dateOnly ? '—' : 'Never';
+  const time = logTime(value);
+  if (!Number.isFinite(time)) return '—';
+  const date = new Date(time);
+  return dateOnly
+    ? date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
+    : date.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+}
+
 export const LogSources: React.FC = () => {
   const { projectId } = useParams<{ projectId: string }>();
   const [sources, setSources] = useState<DockerSource[]>([]);
   const [projects, setProjects] = useState<Project[]>([]);
+  const startRequest = useLatestRequest();
+  const [loadError, setLoadError] = useState('');
   const [loading, setLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isConfigModalOpen, setIsConfigModalOpen] = useState(false);
@@ -58,24 +72,26 @@ export const LogSources: React.FC = () => {
   }, [isModalOpen, isConfigModalOpen]);
 
   const fetchSources = useCallback(async () => {
+    const isCurrent = startRequest();
+    setLoading(true);
+    setSources([]);
     try {
-      const data = await api.getDockerSources();
-      if (projectId) {
-        setSources(data.filter(s => s.projectId === Number(projectId)));
-      } else {
-        setSources(data);
-        const projData = await api.getProjects();
-        setProjects(projData);
-      }
+      const [data, availableProjects] = await Promise.all([
+        api.getDockerSources(), projectId ? [] : api.getProjects(),
+      ]);
+      if (!isCurrent()) return;
+      setSources(projectId ? data.filter(s => s.projectId === Number(projectId)) : data);
+      setProjects(availableProjects);
+      setLoadError('');
     } catch (err) {
-      console.error('Failed to fetch log sources', err);
+      if (isCurrent()) setLoadError(errorMessage(err, 'Failed to load Docker sources'));
     } finally {
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
-  }, [projectId]);
+  }, [projectId, startRequest]);
 
   useEffect(() => {
-    fetchSources();
+    void fetchSources();
   }, [fetchSources]);
 
   const handleCopy = (text: string, key: string) => {
@@ -207,6 +223,10 @@ export const LogSources: React.FC = () => {
             </div>
             <p className="text-sm font-bold text-slate-500 mt-3">Discovering host sources...</p>
           </div>
+        ) : loadError ? (
+          <div role="alert" className="p-6 text-sm text-rose-600">
+            {loadError} <button className="underline" onClick={fetchSources}>Retry</button>
+          </div>
         ) : sources.length === 0 ? (
           <div className="text-center py-20 px-6 border-2 border-dashed border-slate-200/90 rounded-3xl bg-slate-50/50 max-w-2xl mx-auto">
             <div className="w-16 h-16 rounded-2xl bg-indigo-50 border border-indigo-100 text-indigo-600 flex items-center justify-center mx-auto mb-4 shadow-sm">
@@ -298,19 +318,19 @@ export const LogSources: React.FC = () => {
                     <div className="flex justify-between items-center">
                       <span className="text-slate-400 text-[11px] uppercase tracking-wider font-bold">Token Prefix</span>
                       <span className="font-mono bg-op-surface px-2 py-0.5 rounded border border-slate-200 text-slate-700 text-[11px]">
-                        {source.tokenPrefix}...
+                        {source.tokenPrefix ? `${source.tokenPrefix}…` : '—'}
                       </span>
                     </div>
                     <div className="flex justify-between items-center">
                       <span className="text-slate-400 text-[11px] uppercase tracking-wider font-bold">Created</span>
                       <span className="text-slate-700 text-[11px]">
-                        {new Date(source.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}
+                        {formatSourceTime(source.createdAt, true)}
                       </span>
                     </div>
                     <div className="flex justify-between items-center">
                       <span className="text-slate-400 text-[11px] uppercase tracking-wider font-bold">Last Ping</span>
                       <span className="text-slate-700 text-[11px]">
-                        {source.lastSeenAt ? new Date(source.lastSeenAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Never'}
+                        {formatSourceTime(source.lastSeenAt)}
                       </span>
                     </div>
                   </div>

@@ -1,13 +1,10 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { useAuth } from '../context/AuthContext';
 import { SidebarLayout } from '../components/SidebarLayout';
 import { api } from '../services/api';
 import type {
-  KubernetesClusterOverview,
-  KubernetesNode,
   KubernetesEnhancedPod,
-  KubernetesServiceItem,
-  KubernetesNamespace,
-  KubernetesPodDetails,
   KubernetesContainerSpec,
   KubernetesEvent
 } from '../services/api';
@@ -43,88 +40,41 @@ const formatDateTime = (iso?: string | null): string => {
 export const KubernetesDashboard: React.FC = () => {
   const [activeTab, setActiveTab] = useState<DashboardTab>('overview');
   
-  const [overview, setOverview] = useState<KubernetesClusterOverview | null>(null);
-  const [nodes, setNodes] = useState<KubernetesNode[]>([]);
-  const [pods, setPods] = useState<KubernetesEnhancedPod[]>([]);
-  const [services, setServices] = useState<KubernetesServiceItem[]>([]);
-  const [namespaces, setNamespaces] = useState<KubernetesNamespace[]>([]);
-  
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  
+  const { user } = useAuth();
   const [selectedPod, setSelectedPod] = useState<KubernetesEnhancedPod | null>(null);
-  const [podDetails, setPodDetails] = useState<KubernetesPodDetails | null>(null);
-  const [loadingDetails, setLoadingDetails] = useState(false);
-
-  const fetchOverview = async () => {
-    try {
-      const data = await api.getKubernetesOverview();
-      setOverview(data);
-    } catch (err) {
-      setError(errorMessage(err, 'Failed to load overview'));
-    }
+  const options = (tab: DashboardTab) => ({
+    queryKey: ['kubernetes', user?.id, tab],
+    enabled: activeTab === tab || tab === 'overview',
+    retry: false,
+  });
+  const queries = {
+    overview: useQuery({ ...options('overview'), queryFn: api.getKubernetesOverview }),
+    pods: useQuery({ ...options('pods'), queryFn: api.getEnhancedPods }),
+    services: useQuery({ ...options('services'), queryFn: api.getKubernetesServices }),
+    nodes: useQuery({ ...options('nodes'), queryFn: api.getKubernetesNodes }),
+    namespaces: useQuery({ ...options('namespaces'), queryFn: api.getKubernetesNamespaces }),
   };
-
-  const fetchNodes = async () => {
-    try {
-      setNodes(await api.getKubernetesNodes());
-    } catch (err) {
-      setError(errorMessage(err, 'Failed to load nodes'));
-    }
-  };
-
-  const fetchPods = async () => {
-    try {
-      setPods(await api.getEnhancedPods());
-    } catch (err) {
-      setError(errorMessage(err, 'Failed to load pods'));
-    }
-  };
-
-  const fetchServices = async () => {
-    try {
-      setServices(await api.getKubernetesServices());
-    } catch (err) {
-      setError(errorMessage(err, 'Failed to load services'));
-    }
-  };
-
-  const fetchNamespaces = async () => {
-    try {
-      setNamespaces(await api.getKubernetesNamespaces());
-    } catch (err) {
-      setError(errorMessage(err, 'Failed to load namespaces'));
-    }
-  };
-
-  const loadData = async (tab: string) => {
-    setLoading(true);
-    setError('');
-    
-    if (tab === 'overview') await fetchOverview();
-    else if (tab === 'nodes') await fetchNodes();
-    else if (tab === 'pods') await fetchPods();
-    else if (tab === 'services') await fetchServices();
-    else if (tab === 'namespaces') await fetchNamespaces();
-    
-    setLoading(false);
-  };
-
-  useEffect(() => {
-    loadData(activeTab);
-  }, [activeTab]);
-
-  const handlePodSelect = async (pod: KubernetesEnhancedPod) => {
-    setSelectedPod(pod);
-    setLoadingDetails(true);
-    try {
-      const details = await api.getKubernetesPodDetails(pod.namespace, pod.name);
-      setPodDetails(details);
-    } catch (err) {
-      console.error('Failed to load pod details', err);
-    } finally {
-      setLoadingDetails(false);
-    }
+  const overview = queries.overview.data;
+  const pods = queries.pods.data ?? [];
+  const services = queries.services.data ?? [];
+  const nodes = queries.nodes.data ?? [];
+  const namespaces = queries.namespaces.data ?? [];
+  const current = queries[activeTab];
+  const loading = current.isLoading;
+  const error = current.error ? errorMessage(current.error, `Failed to load ${activeTab}`) : '';
+  const details = useQuery({
+    queryKey: ['pod-details', user?.id, selectedPod?.namespace, selectedPod?.name],
+    queryFn: () => api.getKubernetesPodDetails(selectedPod!.namespace, selectedPod!.name),
+    enabled: !!selectedPod,
+    retry: false,
+    gcTime: 0,
+  });
+  const loadingDetails = details.isLoading;
+  const podDetails = details.isError ? null : details.data;
+  const refresh = () => {
+    void current.refetch();
+    if (activeTab !== 'overview') void queries.overview.refetch();
+    if (selectedPod) void details.refetch();
   };
 
   const getStatusColor = (status: string) => {
@@ -159,7 +109,7 @@ export const KubernetesDashboard: React.FC = () => {
                   <Terminal className="w-4 h-4" /> Open live pod logs
                 </Link>
                 <button
-                  onClick={() => loadData(activeTab)}
+                  onClick={refresh}
                   className="px-4 py-2 bg-op-raised hover:bg-op-border text-op-fg text-sm font-bold rounded-lg transition-colors flex items-center gap-2"
                 >
                   <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} /> Refresh
@@ -172,7 +122,7 @@ export const KubernetesDashboard: React.FC = () => {
               {TABS.map(tab => (
                 <button
                   key={tab.id}
-                  onClick={() => setActiveTab(tab.id)}
+                  onClick={() => { setSelectedPod(null); setActiveTab(tab.id); }}
                   className={`flex shrink-0 items-center gap-2 px-3 py-3 border-b-2 font-bold text-sm transition-colors ${
                     activeTab === tab.id 
                       ? 'border-op-accent text-op-accent' 
@@ -193,7 +143,7 @@ export const KubernetesDashboard: React.FC = () => {
               </div>
             )}
 
-            {loading ? (
+            {error ? null : loading ? (
               <div className="flex justify-center py-20 text-op-muted">Loading data...</div>
             ) : (
               <>
@@ -327,7 +277,7 @@ export const KubernetesDashboard: React.FC = () => {
                           </tr>
                         ) : (
                           pods.map((pod, i) => (
-                            <tr key={i} onClick={() => handlePodSelect(pod)} className={`cursor-pointer hover:bg-op-raised/50 ${selectedPod?.name === pod.name ? 'bg-op-raised' : ''}`}>
+                            <tr key={i} onClick={() => setSelectedPod(pod)} className={`cursor-pointer hover:bg-op-raised/50 ${selectedPod?.name === pod.name && selectedPod.namespace === pod.namespace ? 'bg-op-raised' : ''}`}>
                               <td className="py-3 px-5 font-bold">{pod.name}</td>
                               <td className="py-3 px-5 text-op-muted">{pod.namespace}</td>
                               <td className="py-3 px-5">

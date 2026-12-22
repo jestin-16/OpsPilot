@@ -8,7 +8,7 @@ public class ClusterHealthSummaryDto {
     private Map<String, Integer> podsByPhase; // Running: 5, Pending: 1, Failed: 0, Succeeded: 2
     private int totalRestarts;
     private double overallErrorRate; // Percentage e.g. 2.4%
-    private Map<String, Double> errorRatePerPod; // podName -> errorRate percentage over last N minutes
+    private Map<String, Double> errorRatePerPod; // Key is namespace/podName for duplicate names, otherwise podName
     private List<CrashLoopPodDto> crashLoopPods;
     private List<CrashLoopPodDto> oomKilledPods;
     private int windowMinutes;

@@ -1,7 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { SidebarLayout } from '../components/SidebarLayout';
-import { api } from '../services/api';
-import type { MetricsData } from '../services/api';
+import { useMonitoringMetrics } from '../hooks/useMonitoringMetrics';
 import { Activity, Server } from 'lucide-react';
 import {
   AreaChart, Area, XAxis, YAxis, Tooltip as RTooltip, ResponsiveContainer,
@@ -9,26 +8,8 @@ import {
 } from 'recharts';
 
 export const WhiteboxMonitoring: React.FC = () => {
-  const [metrics, setMetrics] = useState<MetricsData | null>(null);
   const [providerName, setProviderName] = useState('prometheus');
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    const fetchMetrics = async () => {
-      try {
-        const data = await api.getMetrics(providerName);
-        setMetrics(data);
-        setError(data.status === 'UNAVAILABLE' ? (data.error || 'Metrics unavailable') : null);
-      } catch (err) {
-        console.error("Failed to fetch metrics", err);
-        setError('Monitoring service unavailable');
-      }
-    };
-    
-    fetchMetrics();
-    const t = setInterval(fetchMetrics, 5000);
-    return () => clearInterval(t);
-  }, [providerName]);
+  const { metrics, history, limited, source, error } = useMonitoringMetrics(providerName, 5000);
 
   return (
     <SidebarLayout>
@@ -59,10 +40,11 @@ export const WhiteboxMonitoring: React.FC = () => {
           <div className="rounded-2xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-800">
             <div className="font-bold">Metrics unavailable</div>
             <div className="mt-1">{error}</div>
-            <div className="mt-2 text-xs text-amber-700">Source: {metrics?.source || 'Prometheus'}</div>
+            <div className="mt-2 text-xs text-amber-700">Source: {source}</div>
           </div>
         )}
 
+        {limited && <p className="text-sm text-op-muted">{source}</p>}
         {metrics && !error && (
           <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
             <div className="rounded-2xl border border-op-border bg-op-surface p-5 shadow-sm">
@@ -73,12 +55,14 @@ export const WhiteboxMonitoring: React.FC = () => {
             <div className="rounded-2xl border border-op-border bg-op-surface p-5 shadow-sm">
               <div className="mb-2 text-xs font-bold uppercase tracking-wider text-slate-500">Memory Used</div>
               <div className="text-3xl font-black text-cyan-600">{metrics.memoryUsedMb} MB</div>
-              <div className="mt-4 h-1.5 overflow-hidden rounded-full bg-slate-100"><div className="h-full w-2/5 rounded-full bg-cyan-500" /></div>
+              {metrics.memoryTotalMb > 0 && <div className="mt-4 h-1.5 overflow-hidden rounded-full bg-slate-100">
+                <div className="h-full rounded-full bg-cyan-500" style={{ width: `${Math.min(100, metrics.memoryUsedMb * 100 / metrics.memoryTotalMb)}%` }} />
+              </div>}
             </div>
             <div className="rounded-2xl border border-op-border bg-op-surface p-5 shadow-sm">
               <div className="mb-2 text-xs font-bold uppercase tracking-wider text-slate-500">Active Requests</div>
-              <div className="text-3xl font-black text-amber-700">{metrics.activeRequests}</div>
-              <div className="mt-4 text-[11px] font-semibold text-op-muted">Current request pressure</div>
+              <div className="text-3xl font-black text-amber-700">{limited ? '—' : metrics.activeRequests}</div>
+              <div className="mt-4 text-[11px] font-semibold text-op-muted">{limited ? 'Requires Prometheus' : 'Current request pressure'}</div>
             </div>
           </div>
         )}
@@ -88,7 +72,7 @@ export const WhiteboxMonitoring: React.FC = () => {
              <Activity className="h-4 w-4 text-op-accent" /> CPU History
            </h2>
            <ResponsiveContainer width="100%" height={300}>
-             <AreaChart data={metrics?.history || []}>
+             <AreaChart data={history}>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--color-op-border)" />
                 <XAxis dataKey="time" stroke="var(--color-op-muted)" fontSize={10} />
                 <YAxis stroke="var(--color-op-muted)" fontSize={10} />
@@ -96,7 +80,7 @@ export const WhiteboxMonitoring: React.FC = () => {
                 <Area type="monotone" dataKey="cpu" stroke="var(--color-op-sage)" fill="var(--color-op-sage)" fillOpacity={0.2} />
              </AreaChart>
            </ResponsiveContainer>
-            {metrics?.status === 'UNAVAILABLE' && <div className="mt-3 text-xs font-semibold text-slate-500">Metrics unavailable</div>}
+            {error && <div className="mt-3 text-xs font-semibold text-slate-500">Metrics unavailable</div>}
         </div>
       </div>
     </SidebarLayout>

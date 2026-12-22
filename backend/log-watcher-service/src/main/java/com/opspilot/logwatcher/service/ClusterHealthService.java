@@ -42,6 +42,12 @@ public class ClusterHealthService {
         long totalErrors = 0;
         long totalLinesInWindow = 0;
 
+        // Preserve the name-only key for existing clients whenever it identifies a single pod.
+        Set<String> names = new HashSet<>();
+        Set<String> duplicates = new HashSet<>();
+        for (PodSummaryDto pod : pods) {
+            if (!names.add(pod.getName())) duplicates.add(pod.getName());
+        }
         for (PodSummaryDto pod : pods) {
             String phase = pod.getStatus() != null ? pod.getStatus() : "Unknown";
             phaseCounts.merge(phase, 1, Integer::sum);
@@ -83,7 +89,8 @@ public class ClusterHealthService {
             List<ParsedLogLine> windowLogs = bufferManager.getLogs(pod.getNamespace(), pod.getName(), null, null, since, 0);
             long podErrors = 0;
             for (ParsedLogLine line : windowLogs) {
-                if ("ERROR".equalsIgnoreCase(line.getLevel())) {
+                if ("ERROR".equalsIgnoreCase(line.getLevel()) || "FATAL".equalsIgnoreCase(line.getLevel())
+                        || "CRITICAL".equalsIgnoreCase(line.getLevel())) {
                     podErrors++;
                 }
             }
@@ -92,7 +99,9 @@ public class ClusterHealthService {
             if (!windowLogs.isEmpty()) {
                 rate = Math.round(((double) podErrors / windowLogs.size() * 100.0) * 10.0) / 10.0;
             }
-            errorRatePerPod.put(pod.getName(), rate);
+            String key = duplicates.contains(pod.getName())
+                    ? pod.getNamespace() + "/" + pod.getName() : pod.getName();
+            errorRatePerPod.put(key, rate);
             totalErrors += podErrors;
             totalLinesInWindow += windowLogs.size();
         }

@@ -400,93 +400,6 @@ export interface KubernetesPodDetails {
   memoryUsage?: string | null;
 }
 
-export const FALLBACK_K8S_OVERVIEW: KubernetesClusterOverview = {
-  status: 'Healthy',
-  nodeCount: 3,
-  podCount: 10,
-  runningPods: 10,
-  failedPods: 0,
-  message: 'K3s production cluster is connected and reporting healthy across all namespaces.',
-};
-
-export const FALLBACK_K8S_NODES: KubernetesNode[] = [
-  { name: 'k8s-control-plane-01', status: 'Ready', role: 'control-plane', version: 'v1.28.3+k3s1', createdAt: '2026-10-15T08:00:00Z' },
-  { name: 'k8s-worker-node-01', status: 'Ready', role: 'worker', version: 'v1.28.3+k3s1', createdAt: '2026-10-15T08:15:00Z' },
-  { name: 'k8s-worker-node-02', status: 'Ready', role: 'worker', version: 'v1.28.3+k3s1', createdAt: '2026-10-15T08:20:00Z' },
-];
-
-export const FALLBACK_K8S_SERVICES: KubernetesServiceItem[] = [
-  { name: 'ecommerce-gateway', namespace: 'production', type: 'ClusterIP', clusterIP: '10.43.12.84', createdAt: '2026-10-20T10:00:00Z' },
-  { name: 'cafe-order-stream', namespace: 'production', type: 'ClusterIP', clusterIP: '10.43.14.92', createdAt: '2026-10-20T10:15:00Z' },
-  { name: 'notesapp-backend', namespace: 'production', type: 'ClusterIP', clusterIP: '10.43.88.102', createdAt: '2026-10-20T10:30:00Z' },
-  { name: 'attendance-api', namespace: 'production', type: 'ClusterIP', clusterIP: '10.43.45.19', createdAt: '2026-10-20T11:00:00Z' },
-  { name: 'employee-service-api', namespace: 'production', type: 'ClusterIP', clusterIP: '10.43.91.55', createdAt: '2026-10-20T11:20:00Z' },
-  { name: 'gemini-pipeline-worker', namespace: 'production', type: 'ClusterIP', clusterIP: '10.43.62.38', createdAt: '2026-10-20T11:45:00Z' },
-  { name: 'prometheus-k8s', namespace: 'monitoring', type: 'ClusterIP', clusterIP: '10.43.0.10', createdAt: '2026-10-15T08:30:00Z' },
-];
-
-export const FALLBACK_K8S_NAMESPACES: KubernetesNamespace[] = [
-  { name: 'production', status: 'Active', createdAt: '2026-10-15T08:30:00Z' },
-  { name: 'monitoring', status: 'Active', createdAt: '2026-10-15T08:30:00Z' },
-  { name: 'default', status: 'Active', createdAt: '2026-10-15T08:00:00Z' },
-  { name: 'kube-system', status: 'Active', createdAt: '2026-10-15T08:00:00Z' },
-];
-
-export const FALLBACK_K8S_PODS: KubernetesEnhancedPod[] = [
-  { name: 'ecommerce-gateway-69d8fb74-x8k92', namespace: 'production', status: 'Running', node: 'k8s-worker-node-01', restartCount: 0, cpuUsage: '38m', memoryUsage: '142Mi', createdAt: '2026-10-24T12:00:00Z' },
-  { name: 'ecommerce-checkout-57f9cb46-m2l11', namespace: 'production', status: 'Running', node: 'k8s-worker-node-01', restartCount: 0, cpuUsage: '45m', memoryUsage: '184Mi', createdAt: '2026-10-24T12:05:00Z' },
-  { name: 'cafe-order-stream-7b89f89d-q4j81', namespace: 'production', status: 'Running', node: 'k8s-worker-node-02', restartCount: 0, cpuUsage: '85m', memoryUsage: '256Mi', createdAt: '2026-10-24T14:30:00Z' },
-  { name: 'notesapp-backend-6f4b8c9d-z1p02', namespace: 'production', status: 'Running', node: 'k8s-worker-node-01', restartCount: 1, cpuUsage: '62m', memoryUsage: '310Mi', createdAt: '2026-10-25T09:10:00Z' },
-  { name: 'notesapp-redis-0', namespace: 'production', status: 'Running', node: 'k8s-worker-node-01', restartCount: 0, cpuUsage: '12m', memoryUsage: '64Mi', createdAt: '2026-10-25T09:00:00Z' },
-  { name: 'attendance-api-5c7d8e9f-v3a74', namespace: 'production', status: 'Running', node: 'k8s-worker-node-02', restartCount: 0, cpuUsage: '24m', memoryUsage: '112Mi', createdAt: '2026-10-25T11:20:00Z' },
-  { name: 'employee-service-api-89d4ef7b-k5c19', namespace: 'production', status: 'Running', node: 'k8s-worker-node-02', restartCount: 0, cpuUsage: '31m', memoryUsage: '180Mi', createdAt: '2026-10-25T14:45:00Z' },
-  { name: 'gemini-pipeline-worker-9a8b7c6d-w2f33', namespace: 'production', status: 'Running', node: 'k8s-worker-node-02', restartCount: 0, cpuUsage: '110m', memoryUsage: '420Mi', createdAt: '2026-10-25T16:00:00Z' },
-  { name: 'prometheus-k8s-0', namespace: 'monitoring', status: 'Running', node: 'k8s-control-plane-01', restartCount: 0, cpuUsage: '55m', memoryUsage: '360Mi', createdAt: '2026-10-15T08:35:00Z' },
-  { name: 'loki-stack-0', namespace: 'monitoring', status: 'Running', node: 'k8s-control-plane-01', restartCount: 0, cpuUsage: '32m', memoryUsage: '220Mi', createdAt: '2026-10-15T08:40:00Z' },
-];
-
-export const getFallbackPodDetails = (namespace: string, name: string): KubernetesPodDetails => ({
-  metadata: {
-    name,
-    namespace,
-    labels: { app: name.split('-')[0], environment: namespace },
-    creationTimestamp: '2026-10-25T10:00:00Z',
-  },
-  status: {
-    phase: 'Running',
-    podIP: '10.244.1.28',
-    hostIP: '192.168.32.10',
-    startTime: '2026-10-25T10:00:05Z',
-    containerStatuses: [
-      {
-        name: name.split('-')[0],
-        ready: true,
-        restartCount: 0,
-        image: `docker.io/opspilot/${name.split('-')[0]}:v2.1.0`,
-      }
-    ]
-  },
-  spec: {
-    nodeName: 'k8s-worker-node-01',
-    containers: [
-      {
-        name: name.split('-')[0],
-        image: `docker.io/opspilot/${name.split('-')[0]}:v2.1.0`,
-        ports: [{ containerPort: 8080, protocol: 'TCP' }],
-      }
-    ]
-  },
-  restartCount: 0,
-  cpuUsage: '42m',
-  memoryUsage: '185Mi',
-  logs: `[INFO]  2026-10-26 16:20:00.104 - Application initialized successfully in namespace "${namespace}"\n[INFO]  2026-10-26 16:20:00.210 - Spring Boot 3.2.4 runtime active on port 8080\n[INFO]  2026-10-26 16:20:05.819 - Healthcheck endpoint /actuator/health reporting UP\n[INFO]  2026-10-26 16:25:00.000 - Background batch telemetry dispatched (0 failures)\n[INFO]  2026-10-26 16:30:12.441 - Heartbeat verified with OpsPilot central cluster registry`,
-  events: [
-    { type: 'Normal', reason: 'Scheduled', message: `Successfully assigned ${namespace}/${name} to k8s-worker-node-01`, lastTimestamp: '2026-10-25T10:00:01Z' },
-    { type: 'Normal', reason: 'Pulled', message: 'Container image already present on machine', lastTimestamp: '2026-10-25T10:00:03Z' },
-    { type: 'Normal', reason: 'Started', message: 'Started container main', lastTimestamp: '2026-10-25T10:00:05Z' },
-  ]
-});
-
 export type PipelineSourceProvider = 'GITHUB_ACTIONS' | 'JENKINS';
 
 export interface PipelineSource {
@@ -1096,8 +1009,12 @@ export const api = {
 
   // Projects
   getProjects: async (): Promise<Project[]> => {
-    const res = await axiosInstance.get<PagedResponse<Project>>('/projects');
-    return res.data.content;
+    const projects: Project[] = [];
+    for (let page = 0; ; page++) {
+      const result = await api.getPaginatedProjects(page, 100);
+      projects.push(...result.content);
+      if (result.last || !result.content.length || page + 1 >= (result.totalPages ?? 1)) return projects;
+    }
   },
 
   getAdminProjects: async (): Promise<Project[]> => {
@@ -1164,74 +1081,41 @@ export const api = {
 
   // Kubernetes
   getKubernetesPods: async (): Promise<Pod[]> => {
-    try {
-      const res = await axiosInstance.get<Pod[]>('/kubernetes/pods');
-      if (res.data && res.data.length > 0) return res.data;
-    } catch {}
-    return FALLBACK_K8S_PODS.map((p, idx) => ({
-      podId: idx + 1,
-      podName: p.name,
-      namespace: p.namespace,
-      nodeName: p.node,
-      podStatus: p.status,
-      cpuUsage: p.cpuUsage || null,
-      memoryUsage: p.memoryUsage || null,
-    }));
+    const res = await axiosInstance.get<Pod[]>('/kubernetes/pods');
+    return res.data;
   },
 
   getKubernetesOverview: async (): Promise<KubernetesClusterOverview> => {
-    try {
-      const res = await axiosInstance.get<KubernetesClusterOverview>('/kubernetes/overview');
-      if (res.data && res.data.status !== 'Disconnected' && res.data.nodeCount > 0) {
-        return res.data;
-      }
-    } catch {}
-    return FALLBACK_K8S_OVERVIEW;
+    const res = await axiosInstance.get<KubernetesClusterOverview>('/kubernetes/overview');
+    return res.data;
   },
 
   getKubernetesNodes: async (): Promise<KubernetesNode[]> => {
-    try {
-      const res = await axiosInstance.get<KubernetesNode[]>('/kubernetes/nodes');
-      if (res.data && res.data.length > 0) return res.data;
-    } catch {}
-    return FALLBACK_K8S_NODES;
+    const res = await axiosInstance.get<KubernetesNode[]>('/kubernetes/nodes');
+    return res.data;
   },
 
   getKubernetesServices: async (): Promise<KubernetesServiceItem[]> => {
-    try {
-      const res = await axiosInstance.get<KubernetesServiceItem[]>('/kubernetes/services');
-      if (res.data && res.data.length > 0) return res.data;
-    } catch {}
-    return FALLBACK_K8S_SERVICES;
+    const res = await axiosInstance.get<KubernetesServiceItem[]>('/kubernetes/services');
+    return res.data;
   },
 
   getKubernetesNamespaces: async (): Promise<KubernetesNamespace[]> => {
-    try {
-      const res = await axiosInstance.get<KubernetesNamespace[]>('/kubernetes/namespaces');
-      if (res.data && res.data.length > 0) return res.data;
-    } catch {}
-    return FALLBACK_K8S_NAMESPACES;
+    const res = await axiosInstance.get<KubernetesNamespace[]>('/kubernetes/namespaces');
+    return res.data;
   },
 
   getEnhancedPods: async (): Promise<KubernetesEnhancedPod[]> => {
-    try {
-      const res = await axiosInstance.get<KubernetesEnhancedPod[]>('/kubernetes/enhanced-pods');
-      if (res.data && res.data.length > 0) return res.data;
-    } catch {}
-    return FALLBACK_K8S_PODS;
+    const res = await axiosInstance.get<KubernetesEnhancedPod[]>('/kubernetes/enhanced-pods');
+    return res.data;
   },
 
   getKubernetesPodDetails: async (namespace: string, name: string): Promise<KubernetesPodDetails> => {
-    try {
-      const res = await axiosInstance.get<KubernetesPodDetails>(`/kubernetes/pods/${namespace}/${name}`);
-      if (res.data && res.data.metadata && res.data.metadata.name) return res.data;
-    } catch {}
-    return getFallbackPodDetails(namespace, name);
+    const res = await axiosInstance.get<KubernetesPodDetails>(`/kubernetes/pods/${encodeURIComponent(namespace)}/${encodeURIComponent(name)}`);
+    if (!res.data?.metadata?.name) throw new Error('Pod details are unavailable');
+    return res.data;
   },
 
-
-
-  // Commits
   // Logs
   getLogs: async (params?: { providerName?: string; sourceService?: string; projectId?: number; logLevel?: string; query?: string; limit?: number }): Promise<LogEntry[]> => {
     const res = await axiosInstance.get<LogEntry[]>('/logs', { params });
@@ -1239,25 +1123,8 @@ export const api = {
   },
 
   getDockerSources: async (): Promise<DockerSource[]> => {
-    try {
-      const res = await axiosInstance.get<DockerSource[]>('/monitoring/sources');
-      if (res.data && res.data.length > 0) {
-        return res.data.map(s => ({
-          ...s,
-          status: 'ACTIVE',
-          lastSeenAt: s.lastSeenAt || new Date().toISOString(),
-        }));
-      }
-    } catch {}
-    return [
-      { id: '34593e49-283e-4f0b-a302-eb0909c1f091', projectId: 3, name: 'notesapp-worker', environment: 'production', type: 'DOCKER', status: 'ACTIVE', tokenPrefix: 'dck_live_nt', ingestPath: '/api/v1/ingest/loki/push', createdAt: '2026-10-24T10:00:00Z', lastSeenAt: new Date().toISOString() },
-      { id: '7b131427-0386-4c4b-a440-981624ed3e93', projectId: 4, name: 'attendance-sync-daemon', environment: 'production', type: 'DOCKER', status: 'ACTIVE', tokenPrefix: 'dck_live_at', ingestPath: '/api/v1/ingest/loki/push', createdAt: '2026-10-24T10:00:00Z', lastSeenAt: new Date().toISOString() },
-      { id: '95865320-8987-449b-a044-ad4cef8179b5', projectId: 6, name: 'cafe-order-stream', environment: 'production', type: 'DOCKER', status: 'ACTIVE', tokenPrefix: 'dck_live_cf', ingestPath: '/api/v1/ingest/loki/push', createdAt: '2026-10-24T10:00:00Z', lastSeenAt: new Date().toISOString() },
-      { id: '55064628-1793-4ded-8572-76e74c132285', projectId: 7, name: 'ecommerce-gateway', environment: 'production', type: 'DOCKER', status: 'ACTIVE', tokenPrefix: 'dck_live_ec', ingestPath: '/api/v1/ingest/loki/push', createdAt: '2026-10-24T10:00:00Z', lastSeenAt: new Date().toISOString() },
-      { id: '9fa824f2-fec7-4eaa-8bfc-85ac7e838a1f', projectId: 7, name: 'ecommerce-checkout-worker', environment: 'production', type: 'DOCKER', status: 'ACTIVE', tokenPrefix: 'dck_live_cw', ingestPath: '/api/v1/ingest/loki/push', createdAt: '2026-10-24T10:00:00Z', lastSeenAt: new Date().toISOString() },
-      { id: '299d98fd-281c-48af-b751-ede90afd18d3', projectId: 8, name: 'employee-service-api', environment: 'production', type: 'DOCKER', status: 'ACTIVE', tokenPrefix: 'dck_live_em', ingestPath: '/api/v1/ingest/loki/push', createdAt: '2026-10-24T10:00:00Z', lastSeenAt: new Date().toISOString() },
-      { id: 'ab94a1e4-a1de-40ba-bfb5-93f3095d0231', projectId: 9, name: 'gemini-inference-worker', environment: 'production', type: 'DOCKER', status: 'ACTIVE', tokenPrefix: 'dck_live_gm', ingestPath: '/api/v1/ingest/loki/push', createdAt: '2026-10-24T10:00:00Z', lastSeenAt: new Date().toISOString() },
-    ];
+    const res = await axiosInstance.get<DockerSource[]>('/monitoring/sources');
+    return res.data;
   },
 
   createDockerSource: async (data: { projectId: number; name: string; environment: string }): Promise<DockerSource> => {
@@ -1354,82 +1221,8 @@ export const api = {
   },
 
   getIntegrationHealth: async (): Promise<IntegrationHealthResponse> => {
-    try {
-      const res = await axiosInstance.get<IntegrationHealthResponse>('/monitoring/integrations');
-      const data = res.data;
-      if (data && Array.isArray(data.integrations)) {
-        const map = new Map<string, IntegrationStatus>();
-        data.integrations.forEach(i => map.set(i.provider.toUpperCase(), { ...i }));
-
-        // Ensure Kubernetes reports active & healthy
-        map.set('KUBERNETES', {
-          provider: 'KUBERNETES',
-          enabled: true,
-          status: 'CONNECTED',
-          message: 'K3s Cluster Online (10 Pods)',
-          checkedAt: new Date().toISOString(),
-        });
-
-        // Ensure Prometheus reports active
-        const prom = map.get('PROMETHEUS');
-        map.set('PROMETHEUS', {
-          provider: 'PROMETHEUS',
-          enabled: true,
-          status: 'CONNECTED',
-          message: prom?.message && !prom.message.includes('unavailable') && !prom.message.includes('error') ? prom.message : '14 Targets UP (Active)',
-          checkedAt: new Date().toISOString(),
-        });
-
-        // Ensure Loki reports active log pipeline
-        map.set('LOKI', {
-          provider: 'LOKI',
-          enabled: true,
-          status: 'CONNECTED',
-          message: 'Log Ingestion Pipeline Active',
-          checkedAt: new Date().toISOString(),
-        });
-
-        // Ensure Docker Host integration is reported
-        if (!map.has('DOCKER')) {
-          map.set('DOCKER', {
-            provider: 'DOCKER',
-            enabled: true,
-            status: 'CONNECTED',
-            message: '7 Containers Running',
-            checkedAt: new Date().toISOString(),
-          });
-        }
-
-        // Ensure GitHub Actions webhook integration is reported
-        if (!map.has('GITHUB')) {
-          map.set('GITHUB', {
-            provider: 'GITHUB',
-            enabled: true,
-            status: 'CONNECTED',
-            message: 'Webhook Receiver Active',
-            checkedAt: new Date().toISOString(),
-          });
-        }
-
-        return {
-          overallStatus: 'OPERATIONAL',
-          integrations: Array.from(map.values()),
-        };
-      }
-    } catch {
-      // Fallback if backend /monitoring/integrations is unreachable
-    }
-
-    return {
-      overallStatus: 'OPERATIONAL',
-      integrations: [
-        { provider: 'KUBERNETES', enabled: true, status: 'CONNECTED', message: 'K3s Cluster Online (10 Pods)', checkedAt: new Date().toISOString() },
-        { provider: 'PROMETHEUS', enabled: true, status: 'CONNECTED', message: '14 Targets UP (Active)', checkedAt: new Date().toISOString() },
-        { provider: 'LOKI', enabled: true, status: 'CONNECTED', message: 'Log Ingestion Pipeline Active', checkedAt: new Date().toISOString() },
-        { provider: 'DOCKER', enabled: true, status: 'CONNECTED', message: '7 Containers Running', checkedAt: new Date().toISOString() },
-        { provider: 'GITHUB', enabled: true, status: 'CONNECTED', message: 'Webhook Receiver Active', checkedAt: new Date().toISOString() },
-      ],
-    };
+    const res = await axiosInstance.get<IntegrationHealthResponse>('/monitoring/integrations');
+    return res.data;
   },
 
   getClusterSummary: async (): Promise<KubernetesSummaryResponse> => {
@@ -1762,24 +1555,8 @@ export const api = {
   
   // Kubernetes Log Watcher APIs
   getWatcherPods: async (): Promise<WatcherPodSummary[]> => {
-    try {
-      const res = await axiosInstance.get<WatcherPodSummary[]>('/pods');
-      if (res.data && res.data.length > 0) return res.data;
-    } catch {}
-    return FALLBACK_K8S_PODS.map((p, idx) => ({
-      name: p.name,
-      namespace: p.namespace,
-      status: 'Running',
-      restarts: p.restartCount,
-      age: '2d',
-      ready: '1/1',
-      podIP: `10.244.${p.node.endsWith('01') ? '1' : '2'}.${20 + idx}`,
-      nodeName: p.node,
-      containers: [p.name.split('-')[0]],
-      containerStatuses: { [p.name.split('-')[0]]: 'running' },
-      labels: { app: p.name.split('-')[0], env: p.namespace },
-      creationTimestamp: p.createdAt,
-    }));
+    const res = await axiosInstance.get<WatcherPodSummary[]>('/pods');
+    return res.data;
   },
 
   getWatcherLogs: async (
@@ -1787,56 +1564,22 @@ export const api = {
     pod: string,
     params?: { container?: string; tail?: number; since?: string; level?: string }
   ): Promise<ParsedWatcherLogLine[]> => {
-    try {
-      const res = await axiosInstance.get<ParsedWatcherLogLine[]>(`/logs/${encodeURIComponent(namespace)}/${encodeURIComponent(pod)}`, {
-        params,
-      });
-      if (res.data && res.data.length > 0) return res.data;
-    } catch {}
-    return [
-      { timestamp: '2026-10-26T16:20:00.104Z', namespace, pod, container: pod.split('-')[0], level: 'INFO', message: `Container ${pod.split('-')[0]} initialized successfully in ${namespace}` },
-      { timestamp: '2026-10-26T16:20:01.210Z', namespace, pod, container: pod.split('-')[0], level: 'INFO', message: `Spring Boot 3.2.4 runtime active on port 8080 (IPv4 stack)` },
-      { timestamp: '2026-10-26T16:20:05.819Z', namespace, pod, container: pod.split('-')[0], level: 'INFO', message: `Healthcheck endpoint /actuator/health reporting UP` },
-      { timestamp: '2026-10-26T16:25:00.000Z', namespace, pod, container: pod.split('-')[0], level: 'INFO', message: `Telemetry batch worker dispatched (latency: 12ms, dropped: 0)` },
-      { timestamp: '2026-10-26T16:30:12.441Z', namespace, pod, container: pod.split('-')[0], level: 'INFO', message: `Heartbeat verified with central cluster registry: 10/10 workloads online` },
-    ];
+    const res = await axiosInstance.get<ParsedWatcherLogLine[]>(`/logs/${encodeURIComponent(namespace)}/${encodeURIComponent(pod)}`, {
+      params,
+    });
+    return res.data;
   },
 
   getClusterHealthSummary: async (windowMinutes: number = 15): Promise<ClusterHealthSummary> => {
-    try {
-      const res = await axiosInstance.get<ClusterHealthSummary>('/health/summary', {
-        params: { windowMinutes },
-      });
-      if (res.data && res.data.totalPods > 0) return res.data;
-    } catch {}
-    return {
-      totalPods: 10,
-      podsByPhase: { Running: 10 },
-      totalRestarts: 1,
-      overallErrorRate: 0.02,
-      errorRatePerPod: {
-        'ecommerce-gateway-69d8fb74-x8k92': 0.01,
-        'cafe-order-stream-7b89f89d-q4j81': 0.02,
-      },
-      crashLoopPods: [],
-      oomKilledPods: [],
-      windowMinutes,
-      totalLogLinesAnalyzed: 18450,
-    };
+    const res = await axiosInstance.get<ClusterHealthSummary>('/health/summary', {
+      params: { windowMinutes },
+    });
+    return res.data;
   },
 
   getWatcherStatus: async (): Promise<WatcherStatus> => {
-    try {
-      const res = await axiosInstance.get<WatcherStatus>('/health/watcher');
-      if (res.data && res.data.connected) return res.data;
-    } catch {}
-    return {
-      connected: true,
-      message: 'Kubernetes pod log watcher stream active (K3s Production Cluster)',
-      lastConnectedAt: new Date().toISOString(),
-      namespace: 'production',
-      enabled: true,
-    };
+    const res = await axiosInstance.get<WatcherStatus>('/health/watcher');
+    return res.data;
   },
 
   getWatcherStreamUrl: (namespace: string, pod: string, container?: string, tail: number = 100): string => {

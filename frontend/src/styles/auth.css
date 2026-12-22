@@ -172,7 +172,7 @@ html:has(.auth-root[data-theme='dark']),
   inset: 0;
   content: '';
   background:
-    linear-gradient(105deg, rgb(3 8 11 / 88%), rgb(3 8 11 / 52%)),
+    linear-gradient(105deg, rgb(3 8 11 / 92%), rgb(3 8 11 / 78%) 56%, rgb(3 8 11 / 46%)),
     linear-gradient(0deg, rgb(3 8 11 / 58%), transparent 70%),
     url('/opspilot-signal-rack.jpg') center / cover no-repeat;
 }
@@ -216,7 +216,7 @@ html:has(.auth-root[data-theme='dark']),
   color: #e0e2e1;
   font-size: .9375rem;
   line-height: 1.75;
-  text-wrap: pretty;
+  text-wrap: balance;
 }
 
 .auth-workflow-strip,
@@ -224,7 +224,7 @@ html:has(.auth-root[data-theme='dark']),
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: .75rem;
+  font-size: .8125rem;
 }
 
 .auth-workflow-strip { margin-top: 28px; gap: 12px; }
@@ -241,7 +241,6 @@ html:has(.auth-root[data-theme='dark']),
 .auth-demo-label {
   margin-bottom: 12px;
   color: #d2d5d3;
-  font-size: .625rem;
 }
 
 .auth-demo-pill {
@@ -460,6 +459,9 @@ html:has(.auth-root[data-theme='dark']),
 }
 
 .auth-google-login { display: flex; justify-content: center; }
+/* Match Google's iframe canvas so the padding around its themed pill stays transparent. */
+.auth-google-login iframe { color-scheme: light; }
+
 .auth-google-login > div:empty,
 .auth-divider:has(+ .auth-google-login > div:empty) { display: none; }
 

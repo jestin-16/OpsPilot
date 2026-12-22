@@ -42,7 +42,7 @@ export const LiveTelemetryTicker: React.FC<LiveTelemetryTickerProps> = ({
   return (
     <div className="flex flex-wrap items-center gap-2">
       {/* Live HUD Pill */}
-      <div className="inline-flex items-center gap-2 rounded-full border border-op-border bg-op-surface/95 px-3 py-1.5 backdrop-blur-md">
+      <div className="dashboard-telemetry-status inline-flex items-center gap-2 rounded-full border border-op-border bg-op-surface/95 px-3 py-1.5 backdrop-blur-md">
         <span className="relative flex h-2 w-2 shrink-0">
           <span
             className={`absolute inline-flex h-full w-full rounded-full opacity-60 animate-ping ${
@@ -56,7 +56,7 @@ export const LiveTelemetryTicker: React.FC<LiveTelemetryTickerProps> = ({
           />
         </span>
 
-        <span className="text-xs font-medium text-op-fg whitespace-nowrap">
+        <span className="text-xs font-medium text-op-fg">
           {systemStatusText}
         </span>
 

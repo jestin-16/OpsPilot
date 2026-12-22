@@ -479,14 +479,14 @@ export const Dashboard: React.FC = () => {
         <div className="dashboard-intro">
           <DashboardAtmosphere />
 
-          <div className="relative z-10 flex flex-col lg:flex-row justify-between items-start lg:items-center gap-6">
-            <div className="min-w-0 max-w-2xl">
+          <div className="relative z-10 dashboard-intro-content">
+            <div className="min-w-0 max-w-3xl">
               <div className="dashboard-eyebrow">SYSTEM CONTROL PLANE · OPSPILOT PLATFORM</div>
 
               <h1 className="text-3xl sm:text-4xl font-black tracking-tight text-op-fg">
                 Dashboard overview
               </h1>
-              <p className="mt-2 text-sm text-op-muted leading-relaxed">
+              <p className="mt-2 text-sm text-op-muted leading-relaxed text-pretty wrap-anywhere">
                 Welcome back, <span className="font-semibold text-op-fg">{user?.name || 'Engineer'}</span>. Real-time telemetry conduits, sovereign health, and AIOps posture at a glance.
               </p>
 
@@ -523,7 +523,7 @@ export const Dashboard: React.FC = () => {
               </div>
             </div>
 
-            <div className="flex flex-col items-start gap-3.5 shrink-0 lg:items-end">
+            <div className="dashboard-intro-controls">
               <LiveTelemetryTicker
                 systemStatusText={systemStatus.reason}
                 isOperational={systemStatus.active}

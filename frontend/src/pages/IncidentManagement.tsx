@@ -112,11 +112,11 @@ export const IncidentManagement: React.FC = () => {
 
   return (
     <SidebarLayout>
-      <div className="flex h-[calc(100vh-theme(spacing.16))] w-full bg-op-surface relative">
-        <div className={`flex flex-col flex-1 overflow-hidden transition-all duration-300 ${selectedIncident ? 'pr-[400px]' : ''}`}>
+      <div className="flex w-full rounded-2xl border border-op-border bg-op-surface relative">
+        <div className={`flex flex-col min-w-0 flex-1 rounded-2xl overflow-hidden transition-all duration-300 ${selectedIncident ? '@min-[1120px]:pr-[400px]' : ''}`}>
           
-          <div className="p-8 border-b border-op-border">
-            <div className="flex justify-between items-center">
+          <div className="p-4 sm:p-6 border-b border-op-border">
+            <div className="flex flex-wrap gap-4 justify-between items-center">
               <div>
                 <h1 className="text-2xl font-bold tracking-tight text-op-fg flex items-center gap-3">
                   <AlertTriangle className="w-6 h-6 text-rose-500" /> Incident Management
@@ -126,7 +126,7 @@ export const IncidentManagement: React.FC = () => {
                 </p>
               </div>
               
-              <div className="flex items-center gap-4">
+              <div className="flex max-w-full flex-wrap items-center gap-2">
                 <select 
                   value={projectId} 
                   onChange={(e) => setParams({project: e.target.value})}
@@ -155,7 +155,7 @@ export const IncidentManagement: React.FC = () => {
             </div>
           </div>
 
-          <div className="flex-1 overflow-auto p-8">
+          <div className="min-w-0 overflow-auto p-4 sm:p-6">
             {loading ? (
               <div className="flex justify-center py-20 text-op-muted">Loading incidents...</div>
             ) : incidents.length === 0 ? (
@@ -238,7 +238,7 @@ export const IncidentManagement: React.FC = () => {
         </div>
 
         {/* Detail Sidebar */}
-        <div className={`fixed right-0 top-16 bottom-0 w-full max-w-[400px] bg-op-surface border-l border-op-border shadow-2xl transition-transform duration-300 transform ${selectedIncident ? 'translate-x-0' : 'translate-x-full'} overflow-y-auto z-20 flex flex-col text-op-fg`}>
+        <div className={`fixed right-0 top-0 bottom-0 w-full max-w-[400px] bg-op-surface border-l border-op-border shadow-2xl transition-transform duration-300 transform ${selectedIncident ? 'translate-x-0' : 'translate-x-full'} overflow-y-auto z-40 flex flex-col text-op-fg`}>
           {selectedIncident && (
             <>
               <div className="flex items-center justify-between p-5 border-b border-op-border sticky top-0 bg-op-surface z-10">
@@ -360,8 +360,8 @@ export const IncidentManagement: React.FC = () => {
       {/* Create Modal */}
       {isCreating && createPortal(
         <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 sm:p-6" role="dialog" aria-modal="true" aria-labelledby="report-incident-title">
-          <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-md" onClick={() => setIsCreating(false)} aria-hidden="true" />
-          <div className="relative z-10 bg-op-surface border border-op-border rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden animate-fade-in-up">
+          <div className="fixed inset-0 bg-black/60 backdrop-blur-md" onClick={() => setIsCreating(false)} aria-hidden="true" />
+          <div className="relative z-10 bg-op-surface border border-op-border rounded-2xl shadow-2xl w-full max-w-lg max-h-[90dvh] overflow-y-auto animate-fade-in-up">
             <div className="flex justify-between items-center p-6 border-b border-op-border bg-op-raised/50">
               <h2 id="report-incident-title" className="text-xl font-bold text-op-fg">Report Incident</h2>
               <button

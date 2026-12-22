@@ -237,7 +237,7 @@ export const SidebarLayout: React.FC<{ children: React.ReactNode }> = ({ childre
     .sort((a, b) => b.path.length - a.path.length)[0]?.name ?? 'Workspace';
 
   return (
-    <div className="dashboard-shell flex h-dvh overflow-hidden bg-op-canvas text-op-fg font-sans" data-theme={theme} data-sidebar-collapsed={sidebarCollapsed}>
+    <div className={`dashboard-shell flex h-dvh overflow-hidden bg-op-canvas text-op-fg font-sans ${theme}`} data-theme={theme} data-sidebar-collapsed={sidebarCollapsed}>
       <a href="#dashboard-content" className="dashboard-skip-link">Skip to content</a>
       {mobileNavOpen && (
         <button 
@@ -390,8 +390,8 @@ export const SidebarLayout: React.FC<{ children: React.ReactNode }> = ({ childre
               </button>
               <div className="hidden h-4 w-px bg-op-border sm:block" aria-hidden="true" />
               <ProjectSwitcher />
-              <ChevronRight className="hidden h-3 w-3 text-op-subtle sm:block" />
-              <span className="truncate text-xs font-medium">{activePage}</span>
+              <ChevronRight className="dashboard-crumb hidden h-3 w-3 text-op-subtle sm:block" />
+              <span className="dashboard-crumb truncate text-xs font-medium">{activePage}</span>
             </div>
             <div className="flex shrink-0 items-center gap-2 sm:gap-3">
               <button
@@ -404,8 +404,8 @@ export const SidebarLayout: React.FC<{ children: React.ReactNode }> = ({ childre
                 <span className="relative flex items-center justify-center">
                   <Sparkles className="h-3.5 w-3.5 text-op-accent-fg" />
                 </span>
-                <span className="hidden sm:inline">AIOps Copilot</span>
-                <span className="hidden md:inline-flex text-[10px] font-mono px-1.5 py-0.5 rounded-full border border-op-accent-fg/20 bg-op-accent-fg/10 text-op-accent-fg leading-none">
+                <span className="dashboard-copilot-label hidden sm:inline">AIOps Copilot</span>
+                <span className="dashboard-model-label hidden md:inline-flex text-[10px] font-mono px-1.5 py-0.5 rounded-full border border-op-accent-fg/20 bg-op-accent-fg/10 text-op-accent-fg leading-none">
                   1ms SLM
                 </span>
               </button>

@@ -147,18 +147,18 @@ export const PodStatusPanel: React.FC<PodStatusPanelProps> = ({
 
       {/* Cluster Health Metrics Bar */}
       {healthSummary && (
-        <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-3">
+        <div className="grid grid-cols-2 @min-[570px]:grid-cols-3 @min-[950px]:grid-cols-6 gap-3">
           <div className="bg-op-surface border border-op-border rounded-xl p-3 flex flex-col justify-between shadow-sm">
-            <span className="text-[11px] text-op-muted uppercase tracking-wider font-semibold">Total Pods</span>
-            <div className="flex items-baseline gap-2 mt-1">
+            <span className="text-[11px] text-op-muted uppercase tracking-wide font-semibold wrap-anywhere">Total Pods</span>
+            <div className="flex flex-wrap items-baseline gap-x-2 mt-1">
               <span className="text-2xl font-bold text-op-fg font-mono">{healthSummary.totalPods}</span>
               <span className="text-xs text-op-subtle font-sans">monitored</span>
             </div>
           </div>
 
           <div className="bg-op-surface border border-op-border rounded-xl p-3 flex flex-col justify-between shadow-sm">
-            <span className="text-[11px] text-op-muted uppercase tracking-wider font-semibold">Running</span>
-            <div className="flex items-baseline gap-2 mt-1">
+            <span className="text-[11px] text-op-muted uppercase tracking-wide font-semibold wrap-anywhere">Running</span>
+            <div className="flex flex-wrap items-baseline gap-x-2 mt-1">
               <span className="text-2xl font-bold text-emerald-700 font-mono">
                 {healthSummary.podsByPhase?.Running || 0}
               </span>
@@ -167,8 +167,8 @@ export const PodStatusPanel: React.FC<PodStatusPanelProps> = ({
           </div>
 
           <div className="bg-op-surface border border-op-border rounded-xl p-3 flex flex-col justify-between shadow-sm">
-            <span className="text-[11px] text-op-muted uppercase tracking-wider font-semibold">CrashLoopBackOff</span>
-            <div className="flex items-baseline gap-2 mt-1">
+            <span className="text-[11px] text-op-muted uppercase tracking-wide font-semibold wrap-anywhere">CrashLoopBackOff</span>
+            <div className="flex flex-wrap items-baseline gap-x-2 mt-1">
               <span className={`text-2xl font-bold font-mono ${healthSummary.crashLoopPods?.length > 0 ? 'text-rose-700 animate-pulse' : 'text-op-muted'}`}>
                 {healthSummary.crashLoopPods?.length || 0}
               </span>
@@ -177,8 +177,8 @@ export const PodStatusPanel: React.FC<PodStatusPanelProps> = ({
           </div>
 
           <div className="bg-op-surface border border-op-border rounded-xl p-3 flex flex-col justify-between shadow-sm">
-            <span className="text-[11px] text-op-muted uppercase tracking-wider font-semibold">OOMKilled</span>
-            <div className="flex items-baseline gap-2 mt-1">
+            <span className="text-[11px] text-op-muted uppercase tracking-wide font-semibold wrap-anywhere">OOMKilled</span>
+            <div className="flex flex-wrap items-baseline gap-x-2 mt-1">
               <span className={`text-2xl font-bold font-mono ${healthSummary.oomKilledPods?.length > 0 ? 'text-purple-700' : 'text-op-muted'}`}>
                 {healthSummary.oomKilledPods?.length || 0}
               </span>
@@ -187,8 +187,8 @@ export const PodStatusPanel: React.FC<PodStatusPanelProps> = ({
           </div>
 
           <div className="bg-op-surface border border-op-border rounded-xl p-3 flex flex-col justify-between shadow-sm">
-            <span className="text-[11px] text-op-muted uppercase tracking-wider font-semibold">Total Restarts</span>
-            <div className="flex items-baseline gap-2 mt-1">
+            <span className="text-[11px] text-op-muted uppercase tracking-wide font-semibold wrap-anywhere">Total Restarts</span>
+            <div className="flex flex-wrap items-baseline gap-x-2 mt-1">
               <span className={`text-2xl font-bold font-mono ${healthSummary.totalRestarts > 0 ? 'text-amber-700' : 'text-op-muted'}`}>
                 {healthSummary.totalRestarts}
               </span>
@@ -197,8 +197,8 @@ export const PodStatusPanel: React.FC<PodStatusPanelProps> = ({
           </div>
 
           <div className="bg-op-surface border border-op-border rounded-xl p-3 flex flex-col justify-between shadow-sm">
-            <span className="text-[11px] text-op-muted uppercase tracking-wider font-semibold">Error Rate (15m)</span>
-            <div className="flex items-baseline gap-2 mt-1">
+            <span className="text-[11px] text-op-muted uppercase tracking-wide font-semibold wrap-anywhere">Error Rate (15m)</span>
+            <div className="flex flex-wrap items-baseline gap-x-2 mt-1">
               <span className={`text-2xl font-bold font-mono ${healthSummary.overallErrorRate > 5 ? 'text-rose-700' : 'text-cyan-700'}`}>
                 {healthSummary.overallErrorRate}%
               </span>
@@ -234,7 +234,7 @@ export const PodStatusPanel: React.FC<PodStatusPanelProps> = ({
       {/* Pod Status Table */}
       <div className="bg-op-surface border border-op-border rounded-xl shadow-xl overflow-hidden">
         {/* Table Controls Header */}
-        <div className="flex items-center justify-between px-4 py-3 border-b border-op-border bg-op-raised/50">
+        <div className="flex flex-wrap gap-3 items-center justify-between px-4 py-3 border-b border-op-border bg-op-raised/50">
           <div className="flex items-center gap-2.5">
             <Layers className="w-4 h-4 text-cyan-700" />
             <h3 className="text-sm font-semibold text-op-fg">Monitored Pods & Health State</h3>
@@ -243,7 +243,7 @@ export const PodStatusPanel: React.FC<PodStatusPanelProps> = ({
             </span>
           </div>
 
-          <div className="flex items-center gap-3 text-xs">
+          <div className="flex flex-wrap items-center gap-3 text-xs">
             {/* Auto-Refresh Toggle */}
             <label className="flex items-center gap-2 cursor-pointer text-op-muted select-none">
               <input

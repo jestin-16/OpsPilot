@@ -210,14 +210,14 @@ export const LogManagement: React.FC = () => {
 
   return (
     <SidebarLayout>
-      <div className="flex h-[calc(100vh-theme(spacing.16))] w-full bg-op-surface animate-fade-in">
+      <div className="flex w-full rounded-2xl border border-op-border bg-op-surface animate-fade-in">
 
         {/* Main Content Area */}
-        <div className={`flex flex-col flex-1 overflow-hidden transition-all duration-300 ${selectedLog ? 'pr-[400px]' : ''}`}>
+        <div className={`flex flex-col min-w-0 flex-1 rounded-2xl overflow-hidden transition-all duration-300 ${selectedLog ? '@min-[1120px]:pr-[400px]' : ''}`}>
 
           {/* Header & Controls */}
-          <div className="flex-none p-6 border-b border-op-border bg-op-surface">
-            <div className="flex justify-between items-center mb-6">
+          <div className="flex-none p-4 sm:p-6 border-b border-op-border">
+            <div className="flex flex-wrap gap-4 justify-between items-center mb-6">
               <div>
                 <h1 className="text-2xl font-bold tracking-tight text-op-fg flex items-center gap-3">
                   <Terminal className="w-6 h-6 text-op-accent" /> Logs Explorer
@@ -226,7 +226,7 @@ export const LogManagement: React.FC = () => {
                   Real-time aggregated logs across all your projects and services.
                 </p>
               </div>
-              <div className="flex items-center gap-3">
+              <div className="grid w-full grid-cols-2 gap-2 @max-[600px]:[&>button:last-child]:col-span-2 @min-[600px]:flex @min-[600px]:w-auto @min-[600px]:flex-wrap [&>button]:justify-center [&>button]:px-2 [&>button]:text-xs [&>button]:min-h-9">
                 <button
                   onClick={() => setLiveStream(s => !s)}
                   className={`px-4 py-2 text-sm font-bold rounded-lg flex items-center gap-2 transition-colors ${liveStream ? 'bg-rose-500/10 text-rose-500 hover:bg-rose-500/20' : 'bg-op-raised text-op-fg hover:bg-op-border'}`}
@@ -268,14 +268,14 @@ export const LogManagement: React.FC = () => {
             </div>
 
             {/* Filter Bar */}
-            <form onSubmit={handleSearchSubmit} className="grid grid-cols-1 md:grid-cols-5 gap-3">
-              <div className="relative md:col-span-2">
+            <form onSubmit={handleSearchSubmit} className="grid grid-cols-1 @min-[540px]:grid-cols-2 @min-[950px]:grid-cols-[2fr_1fr_1fr_1.6fr] gap-3">
+              <div className="relative @min-[540px]:col-span-2 @min-[950px]:col-span-1">
                 <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-op-muted" />
                 <input
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search logs (e.g. error, Exception...)"
+                  placeholder="Search logs"
                   className="w-full pl-9 pr-4 py-2 bg-op-raised border border-op-border rounded-lg text-sm text-op-fg focus:outline-none focus:border-op-accent focus:ring-1 focus:ring-op-accent"
                 />
               </div>
@@ -302,7 +302,7 @@ export const LogManagement: React.FC = () => {
                 ))}
               </select>
 
-              <div className="flex gap-2">
+              <div className="grid grid-cols-2 gap-2 @min-[540px]:col-span-2 @min-[950px]:col-span-1">
                 <select
                   value={logLevel}
                   onChange={(e) => setLogLevel(e.target.value)}
@@ -338,11 +338,11 @@ export const LogManagement: React.FC = () => {
           )}
 
           {/* Log Table */}
-          <div className="flex-1 overflow-auto bg-op-surface">
+          <div className="max-h-[65dvh] overflow-auto bg-op-surface">
             {loading && logs.length === 0 ? (
               <div className="flex justify-center py-20 text-op-muted">Loading logs...</div>
             ) : filteredLogs.length === 0 ? (
-              <div className="flex flex-col items-center justify-center py-32 text-op-muted">
+              <div className="flex flex-col items-center justify-center p-10 text-center text-op-muted">
                 <Terminal className="w-12 h-12 mb-4 opacity-20" />
                 <p>No logs found matching your criteria.</p>
               </div>
@@ -392,7 +392,7 @@ export const LogManagement: React.FC = () => {
 
           {/* Pagination */}
           {totalPages > 1 && (
-            <div className="flex-none p-3 border-t border-op-border bg-op-surface flex items-center justify-between">
+            <div className="flex-none p-3 border-t border-op-border bg-op-surface flex flex-wrap gap-3 items-center justify-between">
               <span className="text-sm text-op-muted">Showing {(currentPage - 1) * itemsPerPage + 1} to {Math.min(currentPage * itemsPerPage, filteredLogs.length)} of {filteredLogs.length} logs</span>
               <div className="flex gap-1">
                 <button
@@ -416,7 +416,7 @@ export const LogManagement: React.FC = () => {
         </div>
 
         {/* Detail Sidebar */}
-        <div className={`fixed right-0 top-16 bottom-0 w-full max-w-[400px] bg-op-surface border-l border-op-border shadow-2xl transition-transform duration-300 transform ${selectedLog ? 'translate-x-0' : 'translate-x-full'} overflow-y-auto z-20 flex flex-col`}>
+        <div className={`fixed right-0 top-0 bottom-0 w-full max-w-[400px] bg-op-surface border-l border-op-border shadow-2xl transition-transform duration-300 transform ${selectedLog ? 'translate-x-0' : 'translate-x-full'} overflow-y-auto z-40 flex flex-col`}>
           {selectedLog && (
             <>
               <div className="flex items-center justify-between p-5 border-b border-op-border bg-op-surface sticky top-0 z-10">

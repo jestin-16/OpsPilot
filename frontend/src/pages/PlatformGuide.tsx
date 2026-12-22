@@ -17,9 +17,9 @@ import {
 export const PlatformGuide: React.FC = () => {
   return (
     <SidebarLayout>
-      <div className="p-8 max-w-7xl mx-auto space-y-8 bg-op-canvas">
+      <div className="p-8 max-w-7xl mx-auto space-y-8 bg-op-canvas wrap-anywhere">
         {/* Header */}
-        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b border-op-border pb-6">
+        <div className="flex flex-wrap justify-between items-center gap-4 border-b border-op-border pb-6">
           <div>
             <div className="flex items-center gap-3">
               <BookOpen className="w-6 h-6 text-op-sage" />
@@ -46,7 +46,7 @@ export const PlatformGuide: React.FC = () => {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+          <div className="grid grid-cols-1 @min-[840px]:grid-cols-3 gap-6">
             <div className="bg-op-canvas p-4 rounded-xl border border-op-border space-y-2">
               <div className="flex items-center gap-2 text-xs font-bold text-op-sage uppercase tracking-wider">
                 <FolderGit2 className="w-4 h-4" />
@@ -58,7 +58,7 @@ export const PlatformGuide: React.FC = () => {
             </div>
 
             <div className="bg-op-canvas p-4 rounded-xl border border-op-border space-y-2">
-              <div className="flex items-center gap-2 text-xs font-bold text-[#0284C7] uppercase tracking-wider">
+              <div className="flex items-center gap-2 text-xs font-bold text-sky-700 uppercase tracking-wider">
                 <Activity className="w-4 h-4" />
                 <span>Phase 3 & 4: Observability & CI/CD</span>
               </div>
@@ -68,7 +68,7 @@ export const PlatformGuide: React.FC = () => {
             </div>
 
             <div className="bg-op-canvas p-4 rounded-xl border border-op-border space-y-2">
-              <div className="flex items-center gap-2 text-xs font-bold text-[#7C3AED] uppercase tracking-wider">
+              <div className="flex items-center gap-2 text-xs font-bold text-violet-700 uppercase tracking-wider">
                 <Bot className="w-4 h-4" />
                 <span>Phase 5: AI Diagnostic Engine</span>
               </div>
@@ -92,7 +92,7 @@ export const PlatformGuide: React.FC = () => {
           </div>
 
           <div className="space-y-4">
-            <div className="flex items-start gap-4 p-4 rounded-lg bg-op-canvas border border-op-border">
+            <div className="flex items-start gap-3 p-3 sm:p-4 rounded-lg bg-op-canvas border border-op-border">
               <span className="w-6 h-6 rounded-full bg-op-sage text-op-surface text-xs font-bold flex items-center justify-center shrink-0 mt-0.5">
                 1
               </span>
@@ -104,7 +104,7 @@ export const PlatformGuide: React.FC = () => {
               </div>
             </div>
 
-            <div className="flex items-start gap-4 p-4 rounded-lg bg-op-canvas border border-op-border">
+            <div className="flex items-start gap-3 p-3 sm:p-4 rounded-lg bg-op-canvas border border-op-border">
               <span className="w-6 h-6 rounded-full bg-op-sage text-op-surface text-xs font-bold flex items-center justify-center shrink-0 mt-0.5">
                 2
               </span>
@@ -116,7 +116,7 @@ export const PlatformGuide: React.FC = () => {
               </div>
             </div>
 
-            <div className="flex items-start gap-4 p-4 rounded-lg bg-op-canvas border border-op-border">
+            <div className="flex items-start gap-3 p-3 sm:p-4 rounded-lg bg-op-canvas border border-op-border">
               <span className="w-6 h-6 rounded-full bg-op-sage text-op-surface text-xs font-bold flex items-center justify-center shrink-0 mt-0.5">
                 3
               </span>
@@ -124,13 +124,13 @@ export const PlatformGuide: React.FC = () => {
                 <h3 className="text-xs font-bold text-op-fg">Fill in project metadata</h3>
                 <div className="mt-2 space-y-1.5 text-xs text-op-fg font-mono bg-op-surface p-3 rounded border border-op-border-strong">
                   <div>• <strong>Project Name</strong>: e.g. <span className="text-op-sage">Order Gateway</span> or <span className="text-op-sage">Payment Engine</span></div>
-                  <div>• <strong>Repository URL</strong>: e.g. <span className="text-[#0284C7]">https://github.com/opspilot/order-gateway</span></div>
+                  <div>• <strong>Repository URL</strong>: e.g. <span className="text-sky-700">https://github.com/opspilot/order-gateway</span></div>
                   <div>• <strong>Description</strong>: Short summary of application functionality</div>
                 </div>
               </div>
             </div>
 
-            <div className="flex items-start gap-4 p-4 rounded-lg bg-op-canvas border border-op-border">
+            <div className="flex items-start gap-3 p-3 sm:p-4 rounded-lg bg-op-canvas border border-op-border">
               <span className="w-6 h-6 rounded-full bg-op-sage text-op-surface text-xs font-bold flex items-center justify-center shrink-0 mt-0.5">
                 4
               </span>
@@ -156,7 +156,7 @@ export const PlatformGuide: React.FC = () => {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div className="grid grid-cols-1 @min-[670px]:grid-cols-2 gap-6">
             <div className="p-4 rounded-xl border border-op-border bg-op-canvas space-y-3">
               <div className="flex items-center gap-2 font-bold text-xs text-op-fg">
                 <FileCode className="w-4 h-4 text-op-sage" />
@@ -169,12 +169,12 @@ export const PlatformGuide: React.FC = () => {
 
             <div className="p-4 rounded-xl border border-op-border bg-op-canvas space-y-3">
               <div className="flex items-center gap-2 font-bold text-xs text-op-fg">
-                <Terminal className="w-4 h-4 text-[#0284C7]" />
+                <Terminal className="w-4 h-4 text-sky-700" />
                 <span>2. Dockerfile</span>
               </div>
               <p className="text-xs text-op-muted leading-relaxed">
                 Container build specification. OpsPilot automatically tags and tracks built images following the naming convention:<br />
-                <code className="text-[11px] font-mono text-[#0284C7] bg-op-surface px-2 py-0.5 rounded border border-op-border block mt-1">
+                <code className="text-[11px] font-mono text-sky-700 bg-op-surface px-2 py-0.5 rounded border border-op-border block mt-1">
                   opspilot/&lt;project-name-slug&gt;:&lt;version&gt;
                 </code>
               </p>
@@ -194,12 +194,12 @@ export const PlatformGuide: React.FC = () => {
 
             <div className="p-4 rounded-xl border border-op-border bg-op-canvas space-y-3">
               <div className="flex items-center gap-2 font-bold text-xs text-op-fg">
-                <GitBranch className="w-4 h-4 text-[#7C3AED]" />
+                <GitBranch className="w-4 h-4 text-violet-700" />
                 <span>4. GitHub Actions Webhook</span>
               </div>
               <p className="text-xs text-op-muted leading-relaxed">
                 Webhook URL in GitHub Repo Settings → Webhooks:<br />
-                <code className="text-[11px] font-mono text-[#7C3AED] bg-op-surface px-2 py-0.5 rounded border border-op-border block mt-1">
+                <code className="text-[11px] font-mono text-violet-700 bg-op-surface px-2 py-0.5 rounded border border-op-border block mt-1">
                   http://&lt;opspilot-host&gt;:8080/api/webhooks/github
                 </code>
               </p>
@@ -208,7 +208,7 @@ export const PlatformGuide: React.FC = () => {
 
           <div className="p-4 rounded-xl bg-op-sage-soft border border-op-border-strong flex items-start gap-3">
             <CheckCircle2 className="w-5 h-5 text-op-sage shrink-0 mt-0.5" />
-            <div className="text-xs text-[#3730A3] leading-relaxed">
+            <div className="text-xs text-op-sage leading-relaxed">
               <strong>Structured JSON Logging Rule:</strong> Ensure your application logs severity levels (`INFO`, `WARN`, `ERROR`). When an error occurs, the <strong>OpsPilot AI Assistant</strong> correlates error timestamps with deployment execution times to generate automated root-cause diagnoses.
             </div>
           </div>
@@ -226,7 +226,7 @@ export const PlatformGuide: React.FC = () => {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div className="grid grid-cols-1 @min-[670px]:grid-cols-2 gap-6">
             <div className="p-4 rounded-xl border border-op-border bg-op-canvas space-y-3">
               <div className="flex items-center gap-2 font-bold text-xs text-op-fg">
                 <Activity className="w-4 h-4 text-op-sage" />
@@ -239,7 +239,7 @@ export const PlatformGuide: React.FC = () => {
 
             <div className="p-4 rounded-xl border border-op-border bg-op-canvas space-y-3">
               <div className="flex items-center gap-2 font-bold text-xs text-op-fg">
-                <Layers className="w-4 h-4 text-[#0284C7]" />
+                <Layers className="w-4 h-4 text-sky-700" />
                 <span>2. Distributed Tracing</span>
               </div>
               <p className="text-xs text-op-muted leading-relaxed">
@@ -259,7 +259,7 @@ export const PlatformGuide: React.FC = () => {
 
             <div className="p-4 rounded-xl border border-op-border bg-op-canvas space-y-3">
               <div className="flex items-center gap-2 font-bold text-xs text-op-fg">
-                <CheckCircle2 className="w-4 h-4 text-[#7C3AED]" />
+                <CheckCircle2 className="w-4 h-4 text-violet-700" />
                 <span>4. Health Endpoints</span>
               </div>
               <p className="text-xs text-op-muted leading-relaxed">

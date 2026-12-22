@@ -148,8 +148,8 @@ export const LiveOperations: React.FC = () => {
     <SidebarLayout>
       <div className="dashboard-overview animate-fade-in-up">
         {/* Header */}
-        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b border-op-border pb-6">
-          <div>
+        <div className="flex flex-wrap justify-between items-center gap-4 border-b border-op-border pb-6">
+          <div className="flex-[1_1_25rem]">
             <h1 className="text-3xl font-bold tracking-tight text-op-fg flex items-center gap-3">
               Live Operations{' '}
               <Radio
@@ -188,9 +188,9 @@ export const LiveOperations: React.FC = () => {
           incomplete={connStatus !== 'LIVE'}
         />
 
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div className="grid grid-cols-1 @min-[930px]:grid-cols-12 gap-6">
           {/* Main Content Column */}
-          <div className="lg:col-span-8 space-y-6">
+          <div className="@min-[930px]:col-span-8 space-y-6">
             {/* 1. Resource Health Overview */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <Card className="border-emerald-500/25 bg-emerald-500/10">
@@ -232,26 +232,26 @@ export const LiveOperations: React.FC = () => {
                   {pollingPaused ? 'Paused' : 'Live 5s'}
                 </Badge>
               </div>
-              <div className="bg-zinc-950 rounded-lg p-4 h-[400px] overflow-y-auto font-mono text-sm space-y-2 border border-op-border">
+              <div className="bg-op-canvas rounded-lg p-4 h-[400px] overflow-y-auto font-mono text-sm space-y-2 border border-op-border">
                 {liveStream.map((item) => {
                   const level = levelOf(item);
                   return (
-                    <div key={liveStreamKey(item)} className="flex items-start gap-3 border-b border-zinc-800 pb-2">
-                      <span className="text-zinc-500 shrink-0 tabular-nums">
+                    <div key={liveStreamKey(item)} className="flex flex-wrap items-start gap-3 border-b border-op-border pb-2">
+                      <span className="text-op-muted shrink-0 tabular-nums">
                         {new Date(item.timestamp).toLocaleTimeString()}
                       </span>
                       <span
                         className={`shrink-0 font-bold ${
                           level === 'ERROR' || level === 'CRITICAL'
-                            ? 'text-rose-400'
+                            ? 'text-rose-700 dark:text-rose-400'
                             : level === 'WARN' || level === 'WARNING'
-                              ? 'text-amber-400'
-                              : 'text-emerald-400'
+                              ? 'text-amber-700 dark:text-amber-400'
+                              : 'text-emerald-700 dark:text-emerald-400'
                         }`}
                       >
                         [{level || 'INFO'}]
                       </span>
-                      <span className="text-zinc-300 break-all">
+                      <span className="min-w-0 flex-[1_1_12rem] text-op-fg break-all">
                         <span className="text-op-sage mr-2">
                           {('logLevel' in item ? item.sourceService : item.provider) || 'system'}:
                         </span>
@@ -261,7 +261,7 @@ export const LiveOperations: React.FC = () => {
                   );
                 })}
                 {liveStream.length === 0 && (
-                  <div className="text-zinc-500 italic">Waiting for incoming logs...</div>
+                  <div className="text-op-muted italic">Waiting for incoming logs...</div>
                 )}
               </div>
             </Card>
@@ -305,7 +305,7 @@ export const LiveOperations: React.FC = () => {
           </div>
 
           {/* Sidebar Column */}
-          <div className="lg:col-span-4 space-y-6">
+          <div className="@min-[930px]:col-span-4 space-y-6">
             {/* 4. Active Alerts */}
             <Card>
               <h3 className="text-lg font-bold text-op-fg flex items-center gap-2 mb-4">

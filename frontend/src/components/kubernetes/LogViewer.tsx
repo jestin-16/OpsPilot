@@ -306,8 +306,8 @@ export const LogViewer: React.FC<LogViewerProps> = ({
       {/* Top Header & Controls Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3 p-3 bg-op-surface border-b border-op-border text-xs">
         {/* Left: Pod & Container Selectors */}
-        <div className="flex items-center gap-2 flex-wrap">
-          <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-op-raised/50 border border-op-border text-op-muted">
+        <div className="flex min-w-0 max-w-full items-center gap-2 flex-wrap">
+          <div className="flex max-w-full items-center gap-1.5 px-2.5 py-1 rounded-lg bg-op-raised/50 border border-op-border text-op-muted">
             <Terminal className="w-4 h-4 text-emerald-700 shrink-0" />
             <span className="font-semibold text-op-fg">Pod:</span>
             <select
@@ -321,7 +321,7 @@ export const LogViewer: React.FC<LogViewerProps> = ({
                 }
                 setLogs([]);
               }}
-              className="bg-transparent border-none text-emerald-700 focus:outline-none cursor-pointer max-w-[200px] truncate"
+              className="min-w-0 bg-transparent border-none text-emerald-700 focus:outline-none cursor-pointer max-w-[200px] truncate"
             >
               {pods.map(p => (
                 <option key={`${p.namespace}/${p.name}`} value={p.name} className="bg-op-surface text-op-fg">
@@ -331,12 +331,12 @@ export const LogViewer: React.FC<LogViewerProps> = ({
             </select>
           </div>
 
-          <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-op-raised/50 border border-op-border text-op-muted">
+          <div className="flex max-w-full items-center gap-1.5 px-2.5 py-1 rounded-lg bg-op-raised/50 border border-op-border text-op-muted">
             <span className="text-op-muted">Container:</span>
             <select
               value={selectedContainer}
               onChange={(e) => setSelectedContainer(e.target.value)}
-              className="bg-transparent border-none text-cyan-700 focus:outline-none cursor-pointer max-w-[140px] truncate"
+              className="min-w-0 bg-transparent border-none text-cyan-700 focus:outline-none cursor-pointer max-w-[140px] truncate"
             >
               <option value="ALL" className="bg-op-surface text-op-fg">ALL</option>
               {availableContainers.map(c => (
@@ -346,7 +346,7 @@ export const LogViewer: React.FC<LogViewerProps> = ({
           </div>
 
           {/* Connection State Badge */}
-          <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11px] font-sans">
+          <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-op-border text-[11px] font-sans">
             {connectionState === 'connected' && (
               <span className="flex items-center gap-1.5 text-emerald-700 border-emerald-500/30 bg-emerald-500/10">
                 <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
@@ -371,14 +371,14 @@ export const LogViewer: React.FC<LogViewerProps> = ({
             )}
           </div>
           {watcherMessage && (
-            <span role="status" className="max-w-[340px] text-[11px] text-amber-700" title={watcherMessage}>
+            <span role="status" className="max-w-full break-words text-[11px] text-amber-700" title={watcherMessage}>
               {watcherMessage}
             </span>
           )}
         </div>
 
         {/* Right: Actions */}
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {/* Live Follow Toggle */}
           <button
             onClick={() => setIsFollowing(f => !f)}
@@ -450,7 +450,7 @@ export const LogViewer: React.FC<LogViewerProps> = ({
       {/* Second Toolbar: Search & Level Filter */}
       <div className="flex flex-wrap items-center justify-between gap-3 px-3 py-2 bg-op-raised border-b border-op-border text-xs">
         {/* Search Input */}
-        <div className="flex items-center gap-2 flex-1 max-w-md">
+        <div className="flex flex-wrap min-w-0 items-center gap-2 flex-1 max-w-md">
           <div className="relative w-full">
             <Search className="w-3.5 h-3.5 text-op-subtle absolute left-2.5 top-1/2 -translate-y-1/2" />
             <input
@@ -571,7 +571,7 @@ export const LogViewer: React.FC<LogViewerProps> = ({
           <span>Namespace: <strong className="text-op-muted font-mono">{selectedNamespace}</strong></span>
           <span>Pod: <strong className="text-op-muted font-mono">{selectedPod || 'None'}</strong></span>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <span>Buffer: <strong className="text-emerald-700 font-mono">{logs.length}</strong> / 10,000</span>
           <span>•</span>
           <span>Rendering: <strong className="text-cyan-700 font-mono">{visibleItems.length}</strong> DOM nodes</span>

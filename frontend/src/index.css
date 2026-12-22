@@ -31,7 +31,7 @@
 
 @layer utilities {
   .glass-panel {
-    @apply bg-white border border-black/10;
+    @apply bg-op-surface border border-op-border;
   }
   
   .glass-panel-dark {

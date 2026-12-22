@@ -1,6 +1,7 @@
 import React, { Suspense, lazy } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { getStoredTheme } from './lib/theme';
 import { AuthProvider } from './context/AuthProvider';
 import { useAuth } from './context/AuthContext';
 
@@ -58,14 +59,18 @@ const queryClient = new QueryClient({
 
 /** Shown while a page's chunk downloads; usually a few milliseconds. */
 const PageLoading: React.FC = () => (
-  <div className="flex min-h-screen items-center justify-center bg-[#FAFAFA]" role="status" aria-label="Loading">
-    <span className="h-6 w-6 animate-spin rounded-full border-2 border-gray-300 border-t-black" />
+  <div
+    className={`flex min-h-dvh items-center justify-center ${getStoredTheme() === 'dark' ? 'bg-[#090a09] text-[#d9e7ad]' : 'bg-op-canvas text-op-sage'}`}
+    role="status"
+    aria-label="Loading"
+  >
+    <span className="h-6 w-6 motion-safe:animate-spin rounded-full border-2 border-current/25 border-t-current" />
   </div>
 );
 
 const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { isAuthenticated, isSessionLoading } = useAuth();
-  if (isSessionLoading) return null;
+  if (isSessionLoading) return <PageLoading />;
   if (!isAuthenticated) {
     return <Navigate to="/login" replace />;
   }

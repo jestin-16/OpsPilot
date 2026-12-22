@@ -81,7 +81,7 @@ export const DeploymentsPage: React.FC = () => {
     <SidebarLayout>
       <div className="p-8 max-w-[1600px] mx-auto space-y-6 animate-fade-in-up">
         
-        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+        <div className="flex flex-wrap justify-between items-center gap-4">
           <div>
             <h1 className="text-3xl font-bold tracking-tight text-op-fg flex items-center gap-3">
               <Rocket className="w-8 h-8 text-op-accent" /> Deployments
@@ -90,7 +90,7 @@ export const DeploymentsPage: React.FC = () => {
               Track and manage all deployments across environments.
             </p>
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2">
             <Button variant="secondary" onClick={() => fetchData(true)} isLoading={refreshing}>
               <RefreshCw className={`w-4 h-4 mr-2 ${refreshing ? 'animate-spin' : ''}`} /> Refresh
             </Button>
@@ -103,7 +103,7 @@ export const DeploymentsPage: React.FC = () => {
         </div>
 
         <Card className="flex flex-col gap-4 bg-op-raised/50 border-none shadow-none p-4">
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 @min-[490px]:grid-cols-2 @min-[840px]:grid-cols-4 gap-4">
             <div className="relative">
               <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-op-muted" />
               <input 

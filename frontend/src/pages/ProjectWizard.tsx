@@ -70,7 +70,7 @@ function providerIcon(provider: string, fallback = TerminalSquare) {
 function StepHeading({ icon: Icon, title, subtitle }: { icon: typeof TerminalSquare; title: string; subtitle: string }) {
   return (
     <div className="mb-8 flex items-center gap-4 border-b border-op-border pb-6">
-      <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-op-border bg-op-raised text-op-accent">
+      <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-op-border bg-op-raised text-op-accent">
         <Icon className="h-6 w-6" />
       </div>
       <div>
@@ -290,7 +290,7 @@ export const ProjectWizard: React.FC = () => {
 
   return (
     <SidebarLayout>
-      <div className="mx-auto max-w-[1400px] space-y-6 p-5 md:p-8 animate-fade-in-up">
+      <div className="mx-auto max-w-[1400px] space-y-6 animate-fade-in-up">
         <header className="relative flex flex-col justify-between gap-5 overflow-hidden rounded-3xl border border-op-border bg-op-surface p-6 shadow-op-sm md:flex-row md:items-end md:p-9">
           <div className="pointer-events-none absolute -right-8 -top-8 opacity-[0.06]">
             <FolderGit2 className="h-56 w-56 -rotate-12 text-op-fg" />
@@ -322,7 +322,7 @@ export const ProjectWizard: React.FC = () => {
               return (
                 <div key={s.id} className="relative z-10 flex flex-col items-center gap-2">
                   <div
-                    className={`flex h-9 w-9 items-center justify-center rounded-full border-2 transition-all duration-300 ${
+                    className={`flex h-7 w-7 sm:h-9 sm:w-9 items-center justify-center rounded-full border-2 transition-all duration-300 ${
                       isCompleted
                         ? 'border-op-accent bg-op-accent text-op-accent-fg'
                         : isCurrent
@@ -333,7 +333,7 @@ export const ProjectWizard: React.FC = () => {
                     <StepIcon className="h-4 w-4" />
                   </div>
                   <span
-                    className={`hidden text-[11px] font-semibold uppercase tracking-wider md:block ${
+                    className={`hidden text-[11px] font-semibold uppercase tracking-wider @min-[810px]:block ${
                       isCurrent || isCompleted ? 'text-op-fg' : 'text-op-subtle'
                     }`}
                   >
@@ -476,7 +476,7 @@ export const ProjectWizard: React.FC = () => {
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              <div className="grid grid-cols-1 gap-4 @min-[620px]:grid-cols-2 @min-[980px]:grid-cols-3">
                 {filteredDefs.map((def) => {
                   const connectedCount = integrations.filter((i) => i.provider === def.type).length;
                   const Icon = TYPE_ICONS[def.type];
@@ -516,7 +516,7 @@ export const ProjectWizard: React.FC = () => {
                 })}
               </div>
 
-              <div className="mt-10 flex items-center justify-between border-t border-op-border pt-6">
+              <div className="mt-10 flex flex-wrap gap-3 items-center justify-between border-t border-op-border pt-6">
                 <button type="button" onClick={() => setStep(1)} className={backBtnCls}>
                   <ChevronLeft className="h-4 w-4" /> Back
                 </button>
@@ -598,7 +598,7 @@ export const ProjectWizard: React.FC = () => {
                 )}
               </div>
 
-              <div className="mt-10 flex items-center justify-between border-t border-op-border pt-6">
+              <div className="mt-10 flex flex-wrap gap-3 items-center justify-between border-t border-op-border pt-6">
                 <button type="button" onClick={() => setStep(2)} className={backBtnCls}>
                   <ChevronLeft className="h-4 w-4" /> Back
                 </button>
@@ -709,7 +709,7 @@ export const ProjectWizard: React.FC = () => {
                 </div>
               )}
 
-              <div className="mt-10 flex items-center justify-between border-t border-op-border pt-6">
+              <div className="mt-10 flex flex-wrap gap-3 items-center justify-between border-t border-op-border pt-6">
                 <button type="button" onClick={() => setStep(3)} className={backBtnCls}>
                   <ChevronLeft className="h-4 w-4" /> Back
                 </button>
@@ -753,7 +753,7 @@ export const ProjectWizard: React.FC = () => {
                 ))}
               </div>
 
-              <div className="mt-10 flex items-center justify-between border-t border-op-border pt-6">
+              <div className="mt-10 flex flex-wrap gap-3 items-center justify-between border-t border-op-border pt-6">
                 <button type="button" onClick={() => setStep(4)} className={backBtnCls}>
                   <ChevronLeft className="h-4 w-4" /> Back
                 </button>
@@ -797,7 +797,7 @@ export const ProjectWizard: React.FC = () => {
                 ))}
               </div>
 
-              <div className="mt-10 flex items-center justify-between border-t border-op-border pt-6">
+              <div className="mt-10 flex flex-wrap gap-3 items-center justify-between border-t border-op-border pt-6">
                 <button type="button" onClick={() => setStep(5)} className={backBtnCls}>
                   <ChevronLeft className="h-4 w-4" /> Back
                 </button>

@@ -89,7 +89,7 @@ const Panel: React.FC<{
   className?: string; badge?: React.ReactNode; icon?: React.ReactNode;
 }> = ({ title, subtitle, children, className = '', badge, icon }) => (
   <div className={`glass-panel rounded-2xl overflow-hidden flex flex-col shadow-sm ${className}`}>
-    <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100 bg-white/50 backdrop-blur-sm">
+    <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100 bg-op-raised">
       <div className="flex items-center gap-3 min-w-0">
         {icon && <span className="text-op-accent flex-shrink-0 bg-op-accent/10 p-1.5 rounded-lg">{icon}</span>}
         <span className="text-xs font-bold text-slate-800 uppercase tracking-widest truncate">{title}</span>
@@ -365,13 +365,13 @@ export const BlackboxMonitoring: React.FC = () => {
         )}
 
         {/* ── Top bar ─────────────────────────────────────────────────── */}
-        <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4 px-6 py-5 glass-panel rounded-2xl shadow-sm">
-          <div className="flex-1 flex items-center gap-4 flex-wrap">
-            <div className="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 min-w-[320px] focus-within:border-op-accent focus-within:ring-2 focus-within:ring-op-accent/20 transition-all shadow-inner">
+        <div className="flex flex-wrap items-center gap-4 p-4 sm:p-5 glass-panel rounded-2xl shadow-sm">
+          <div className="flex flex-auto items-center gap-3 flex-wrap min-w-0">
+            <div className="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 flex-auto w-72 min-w-0 max-w-full focus-within:border-op-accent focus-within:ring-2 focus-within:ring-op-accent/20 transition-all shadow-inner">
               <Globe className="w-4 h-4 text-slate-400 flex-shrink-0" />
               <input type="text" value={url} onChange={e => setUrl(e.target.value)} disabled={probing}
                 placeholder="https://target.com"
-                className="bg-transparent text-sm text-slate-800 font-medium w-full focus:outline-none placeholder-slate-400 disabled:opacity-50" />
+                className="bg-transparent text-sm text-slate-800 font-medium min-w-0 w-full focus:outline-none placeholder-slate-400 disabled:opacity-50" />
             </div>
             {!probing ? (
               <button onClick={() => { resetSession(); setProbing(true); addLog(`▶ Session started → ${url}`, 'info'); }}
@@ -407,7 +407,7 @@ export const BlackboxMonitoring: React.FC = () => {
             {probing && <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse ring-4 ring-emerald-500/20" />}
           </div>
 
-          <div className="flex items-center gap-4 text-[11px] text-slate-500 font-mono shrink-0">
+          <div className="flex flex-wrap items-center gap-3 text-xs text-op-muted font-mono">
             <span className="flex items-center gap-1 bg-amber-50 text-amber-700 px-2 py-1 rounded border border-amber-200">
               <Info className="w-3 h-3" /> Measured from server
             </span>
@@ -445,10 +445,10 @@ export const BlackboxMonitoring: React.FC = () => {
           </section>
 
           {/* Row 1 — Core Stats */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-3 gap-6">
+          <div className="grid grid-cols-1 @min-[660px]:grid-cols-3 gap-4">
             {[
               { label: 'Last Latency', val: last ? `${last.latency}ms` : '—', sub: latTrend ? (latTrend === 'up' ? 'Slowing down' : 'Getting faster') : 'Waiting...', color: 'text-op-accent', badge: <RealBadge /> },
-              { label: 'SSL Expiry', val: sslDays !== null ? `${sslDays} days` : '—', sub: sslDays !== null && sslDays < 30 ? '⚠️ Renew soon' : '✅ Valid', color: sslDays !== null && sslDays < 14 ? 'text-rose-600' : sslDays !== null && sslDays < 30 ? 'text-amber-600' : 'text-emerald-600', badge: <RealBadge /> },
+              { label: 'SSL Expiry', val: sslDays !== null ? `${sslDays} days` : '—', sub: sslDays === null ? 'Waiting for data' : sslDays < 30 ? 'Renew soon' : 'Valid', color: sslDays !== null && sslDays < 14 ? 'text-rose-600' : sslDays !== null && sslDays < 30 ? 'text-amber-600' : 'text-emerald-600', badge: <RealBadge /> },
               { label: 'Protocol', val: current?.httpVersion ?? '—', sub: current?.ipProtocol ?? '', color: 'text-violet-600', badge: <RealBadge /> },
             ].map(c => (
               <div key={c.label} className="glass-panel rounded-2xl p-5 flex flex-col gap-2 shadow-sm transition-transform hover:-translate-y-1 duration-300">
@@ -463,10 +463,10 @@ export const BlackboxMonitoring: React.FC = () => {
           </div>
 
           {/* Row 2 — Main Chart & Terminal */}
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <div className="grid grid-cols-1 @min-[900px]:grid-cols-3 gap-6">
             
             {/* Chart */}
-            <Panel title="Response Time" subtitle="real-time latency" className="lg:col-span-2">
+            <Panel title="Response Time" subtitle="real-time latency" className="@min-[900px]:col-span-2">
               <div className="h-64">
                 <ResponsiveContainer width="100%" height="100%">
                   <AreaChart data={history} margin={{ left: -15, right: 8, top: 4 }}>
@@ -476,10 +476,10 @@ export const BlackboxMonitoring: React.FC = () => {
                         <stop offset="95%" stopColor="var(--color-op-accent)" stopOpacity={0} />
                       </linearGradient>
                     </defs>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
-                    <XAxis dataKey="time" stroke="#94a3b8" fontSize={10} tickLine={false} axisLine={false} interval="preserveStartEnd" />
-                    <YAxis stroke="#94a3b8" fontSize={10} tickLine={false} axisLine={false} unit="ms" />
-                    <RTooltip contentStyle={{ backgroundColor: '#ffffff', borderColor: '#e2e8f0', borderRadius: 8, fontSize: 12, boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }}
+                    <CartesianGrid strokeDasharray="3 3" stroke="var(--color-op-border)" vertical={false} />
+                    <XAxis dataKey="time" stroke="var(--color-op-muted)" fontSize={10} tickLine={false} axisLine={false} interval="preserveStartEnd" />
+                    <YAxis stroke="var(--color-op-muted)" fontSize={10} tickLine={false} axisLine={false} unit="ms" />
+                    <RTooltip contentStyle={{ backgroundColor: 'var(--color-op-surface)', borderColor: 'var(--color-op-border)', borderRadius: 8, fontSize: 12, boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }}
                       formatter={(v) => [`${v}ms`, 'Latency']} />
                     <Area type="monotone" dataKey="latency" stroke="var(--color-op-accent)" strokeWidth={2.5} fill="url(#gLat)" dot={false} activeDot={{ r: 5, fill: 'var(--color-op-accent)' }} />
                   </AreaChart>
@@ -488,7 +488,7 @@ export const BlackboxMonitoring: React.FC = () => {
             </Panel>
 
             {/* Terminal */}
-            <div className="bg-slate-900 rounded-xl border border-slate-800 overflow-hidden flex flex-col shadow-lg h-[315px]">
+            <div className="dashboard-console bg-slate-900 rounded-xl border border-slate-800 overflow-hidden flex flex-col shadow-lg h-[315px]">
               <div className="flex items-center gap-2 px-4 py-3 bg-slate-950 border-b border-slate-800">
                 <span className="w-3 h-3 rounded-full bg-rose-500" />
                 <span className="w-3 h-3 rounded-full bg-amber-500" />
@@ -519,15 +519,15 @@ export const BlackboxMonitoring: React.FC = () => {
           </div>
 
           {/* Row 3 — Phase Info */}
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          <div className="grid grid-cols-1 @min-[570px]:grid-cols-2 @min-[900px]:grid-cols-3 gap-6">
             <Panel title="Network Phases" subtitle="stacked timeline" icon={<Layers className="w-4 h-4" />}>
               <div className="h-48">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={history.slice(-15)} margin={{ left: -15, right: 8 }} barSize={12}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
-                    <XAxis dataKey="time" stroke="#94a3b8" fontSize={9} tickLine={false} axisLine={false} />
-                    <YAxis stroke="#94a3b8" fontSize={10} tickLine={false} axisLine={false} unit="ms" />
-                    <RTooltip contentStyle={{ backgroundColor: '#ffffff', borderColor: '#e2e8f0', borderRadius: 8, fontSize: 11 }}
+                    <CartesianGrid strokeDasharray="3 3" stroke="var(--color-op-border)" vertical={false} />
+                    <XAxis dataKey="time" stroke="var(--color-op-muted)" fontSize={11} tickLine={false} axisLine={false} />
+                    <YAxis stroke="var(--color-op-muted)" fontSize={10} tickLine={false} axisLine={false} unit="ms" />
+                    <RTooltip contentStyle={{ backgroundColor: 'var(--color-op-surface)', borderColor: 'var(--color-op-border)', borderRadius: 8, fontSize: 11 }}
                       formatter={(v, n) => [`${v}ms`, String(n)]} />
                     <Bar dataKey="dns"        stackId="a" fill="#F59E0B" name="DNS" />
                     <Bar dataKey="connect"    stackId="a" fill="#3B82F6" name="TCP" />
@@ -549,7 +549,7 @@ export const BlackboxMonitoring: React.FC = () => {
                   <KV k="IPv6 Active" v={current.ipv6Supported ? '✅ Yes' : '❌ No'} badge={<RealBadge />} />
                   <KV k="Edge CDN" v={current.headers?.cdn ?? 'None'} badge={<RealBadge />} />
                 </div>
-              ) : <div className="text-slate-400 text-sm py-4 text-center">Data populated on probe</div>}
+              ) : <div className="text-op-muted text-sm py-4 text-center">Data populated on probe</div>}
             </Panel>
 
             <Panel title="Security Profile" subtitle="encryption & headers" icon={<Shield className="w-4 h-4" />}>
@@ -568,7 +568,7 @@ export const BlackboxMonitoring: React.FC = () => {
                   <KV k="Content Security" v={current.headers?.security?.csp ? '✅ Yes' : '❌ No'} badge={<RealBadge />} />
                   <div className="border-t border-slate-100 my-2 pt-2"></div>
                 </div>
-              ) : <div className="text-slate-400 text-sm py-4 text-center">Data populated on probe</div>}
+              ) : <div className="text-op-muted text-sm py-4 text-center">Data populated on probe</div>}
             </Panel>
 
             <Panel title="Browser Rendering" subtitle="LCP, FID & Waterfall" icon={<Globe className="w-4 h-4" />}>
@@ -579,24 +579,24 @@ export const BlackboxMonitoring: React.FC = () => {
                   <KV k="Waterfall Requests" v={`${current.browser.waterfallCount} assets loaded`} badge={<RealBadge />} />
                   <KV k="Console Errors" v={current.browser.consoleErrors.length > 0 ? `⚠️ ${current.browser.consoleErrors.length} Errors` : '✅ Clean'} badge={<RealBadge />} />
                   {current.browser.consoleErrors.length > 0 && (
-                    <div className="mt-2 p-2 bg-slate-900 text-rose-400 font-mono text-[9px] rounded h-16 overflow-y-auto">
+                    <div className="mt-2 p-2 dashboard-console bg-slate-900 text-rose-400 font-mono text-[9px] rounded h-16 overflow-y-auto">
                       {current.browser.consoleErrors.map((err, i) => (
                         <div key={i}>&gt; {err}</div>
                       ))}
                     </div>
                   )}
                 </div>
-              ) : <div className="text-slate-400 text-sm py-4 text-center">{current?.browser?.browserError || 'Loading browser metrics...'}</div>}
+              ) : <div className="text-op-muted text-sm py-4 text-center">{current?.browser?.browserError || 'Loading browser metrics...'}</div>}
             </Panel>
 
             <Panel title="DNS Routing Chain" subtitle="dnsjava trace" icon={<Layers className="w-4 h-4" />}>
               {current?.dnsChain ? (
-                <div className="p-2 bg-slate-900 text-slate-300 font-mono text-[9px] rounded h-40 overflow-y-auto space-y-1">
+                <div className="p-2 dashboard-console bg-slate-900 text-slate-300 font-mono text-[9px] rounded h-40 overflow-y-auto space-y-1">
                   {current.dnsChain.map((record, i) => (
                     <div key={i}>{record}</div>
                   ))}
                 </div>
-              ) : <div className="text-slate-400 text-sm py-4 text-center">Resolving DNS chain...</div>}
+              ) : <div className="text-op-muted text-sm py-4 text-center">Resolving DNS chain...</div>}
             </Panel>
 
           </div>

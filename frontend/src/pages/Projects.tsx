@@ -156,7 +156,7 @@ export const Projects: React.FC = () => {
     <SidebarLayout>
       <div className="p-8 max-w-[1500px] mx-auto space-y-8 animate-fade-in-up">
         {/* Header */}
-        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+        <div className="flex flex-wrap justify-between items-center gap-4">
           <div>
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-xl bg-op-accent flex items-center justify-center text-op-accent-fg shadow-op-sm">
@@ -202,7 +202,7 @@ export const Projects: React.FC = () => {
             </button>
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+          <div className="grid grid-cols-1 @min-[670px]:grid-cols-2 @min-[1050px]:grid-cols-3 gap-8">
             {projects.map((project) => (
               <div
                 key={project.id}
@@ -263,7 +263,7 @@ export const Projects: React.FC = () => {
                         href={project.repositoryUrl}
                         target="_blank"
                         rel="noreferrer"
-                        className="flex-1 px-4 py-2.5 bg-emerald-500/10 hover:bg-emerald-600 text-emerald-700 dark:text-emerald-300 hover:text-white text-xs font-bold rounded-xl transition-all cursor-pointer flex items-center justify-center gap-2"
+                        className="flex-1 px-4 py-2.5 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 text-xs font-bold rounded-xl transition-all cursor-pointer flex items-center justify-center gap-2"
                       >
                         <Globe className="w-4 h-4" />
                         <span>Repository</span>
@@ -307,7 +307,7 @@ export const Projects: React.FC = () => {
         {/* Delete Project Confirmation */}
         {projectPendingDeletion && createPortal(
           <div
-            className="fixed inset-0 z-[200] flex items-center justify-center bg-slate-950/75 p-4 backdrop-blur-md"
+            className="fixed inset-0 z-[200] flex items-center justify-center bg-black/75 p-4 backdrop-blur-md"
             role="dialog"
             aria-modal="true"
             aria-labelledby="delete-project-title"
@@ -354,7 +354,7 @@ export const Projects: React.FC = () => {
         {/* Deployments dialog */}
         {selectedProject && createPortal(
           <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 sm:p-6" role="dialog" aria-modal="true" aria-labelledby="deployments-dialog-title">
-            <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-md" onClick={() => setSelectedProject(null)} aria-hidden="true" />
+            <div className="fixed inset-0 bg-black/60 backdrop-blur-md" onClick={() => setSelectedProject(null)} aria-hidden="true" />
             <div className="relative z-10 glass-panel rounded-3xl max-w-2xl w-full p-8 shadow-op-lg space-y-6 max-h-[90vh] overflow-y-auto animate-fade-in-up border border-op-border bg-op-surface">
               <div className="flex justify-between items-center border-b border-op-border pb-4">
                 <div>

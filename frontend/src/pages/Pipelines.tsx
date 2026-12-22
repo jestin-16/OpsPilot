@@ -120,7 +120,7 @@ export const Pipelines: React.FC = () => {
     <SidebarLayout>
       <div className="p-8 max-w-[1600px] mx-auto space-y-6 animate-fade-in-up">
         
-        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+        <div className="flex flex-wrap justify-between items-center gap-4">
           <div>
             <h1 className="text-3xl font-bold tracking-tight text-op-fg flex items-center gap-3">
               <PlayCircle className="w-8 h-8 text-op-accent" /> CI/CD Pipelines
@@ -129,7 +129,7 @@ export const Pipelines: React.FC = () => {
               Monitor and manage active deployment and test workflows.
             </p>
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2">
             <Link to="/github?tab=actions">
               <Button variant="secondary">
                 <GitBranch className="w-4 h-4 mr-2" /> GitHub Activity

@@ -44,7 +44,7 @@ export const DashboardKpiGrid: React.FC<DashboardKpiGridProps> = React.memo(({
           <p className="text-xs text-op-muted">
             Pods, containers &amp; services
           </p>
-          <MetricSparkline type="wave" color="#526c57" />
+          <MetricSparkline type="wave" color="var(--color-op-sage)" />
         </div>
       </Card>
 
@@ -112,7 +112,7 @@ export const DashboardKpiGrid: React.FC<DashboardKpiGridProps> = React.memo(({
         </div>
         <div className="flex min-h-12 items-center justify-between gap-2">
           <span className="text-3xl font-semibold text-op-fg tracking-tight tabular-nums">{successRate}%</span>
-          <span className="text-xs text-op-muted font-mono tabular-nums">({successCount}/{total} runs)</span>
+          <span className="text-xs text-op-muted font-mono tabular-nums text-right">({successCount}/{total} runs)</span>
         </div>
         <div className="mt-auto pt-3 flex items-center gap-3">
           <div className="h-1.5 flex-1 min-w-[48px] bg-op-border/60 rounded-full overflow-hidden">

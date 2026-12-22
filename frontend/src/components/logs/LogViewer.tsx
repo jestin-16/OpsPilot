@@ -59,7 +59,7 @@ export const LogViewer: React.FC<LogViewerProps> = ({
   };
 
   return (
-    <div className={`flex flex-col overflow-hidden rounded-2xl border border-slate-800 bg-slate-950 text-slate-200 shadow-2xl ${className}`}>
+    <div className={`dashboard-console flex flex-col overflow-hidden rounded-2xl border border-slate-800 bg-slate-950 text-slate-200 shadow-2xl ${className}`}>
       {/* Console Header Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800/80 bg-slate-900/90 px-4 py-2.5 backdrop-blur">
         {/* Status indicator */}

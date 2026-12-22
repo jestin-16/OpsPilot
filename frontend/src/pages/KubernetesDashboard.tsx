@@ -137,12 +137,12 @@ export const KubernetesDashboard: React.FC = () => {
 
   return (
     <SidebarLayout>
-      <div className="flex h-[calc(100vh-theme(spacing.16))] w-full bg-op-surface">
+      <div className="flex w-full rounded-2xl border border-op-border bg-op-surface">
         
         {/* Main Area */}
-        <div className={`flex flex-col flex-1 overflow-hidden transition-all duration-300 ${selectedPod ? 'pr-[500px]' : ''}`}>
-          <div className="p-8 border-b border-op-border">
-            <div className="flex justify-between items-center mb-6">
+        <div className={`flex flex-col min-w-0 flex-1 rounded-2xl overflow-hidden transition-all duration-300 ${selectedPod ? '@min-[1120px]:pr-[500px]' : ''}`}>
+          <div className="p-4 sm:p-6 border-b border-op-border">
+            <div className="flex flex-wrap gap-4 justify-between items-center mb-6">
               <div>
                 <h1 className="text-2xl font-bold tracking-tight text-op-fg flex items-center gap-3">
                   <Server className="w-6 h-6 text-op-accent" /> Kubernetes Cluster
@@ -151,7 +151,7 @@ export const KubernetesDashboard: React.FC = () => {
                   Inspect cluster health, nodes, pods, services, and namespaces.
                 </p>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex max-w-full flex-wrap items-center gap-2">
                 <Link
                   to="/kubernetes/logs"
                   className="px-4 py-2 bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-700 border border-cyan-500/30 text-sm font-bold rounded-lg transition-colors flex items-center gap-2"
@@ -168,12 +168,12 @@ export const KubernetesDashboard: React.FC = () => {
             </div>
 
             {/* Tabs */}
-            <div className="flex gap-4 border-b border-op-border">
+            <div className="flex overflow-x-auto whitespace-nowrap gap-1 [scrollbar-width:thin] border-b border-op-border">
               {TABS.map(tab => (
                 <button
                   key={tab.id}
                   onClick={() => setActiveTab(tab.id)}
-                  className={`flex items-center gap-2 px-4 py-3 border-b-2 font-bold text-sm transition-colors ${
+                  className={`flex shrink-0 items-center gap-2 px-3 py-3 border-b-2 font-bold text-sm transition-colors ${
                     activeTab === tab.id 
                       ? 'border-op-accent text-op-accent' 
                       : 'border-transparent text-op-muted hover:text-op-fg hover:border-op-border'
@@ -185,7 +185,7 @@ export const KubernetesDashboard: React.FC = () => {
             </div>
           </div>
 
-          <div className="flex-1 overflow-auto p-8">
+          <div className="min-w-0 overflow-auto p-4 sm:p-6">
             {error && (
               <div className="mb-6 p-4 bg-rose-500/10 border border-rose-500/20 rounded-lg flex items-center gap-3 text-rose-500 text-sm">
                 <AlertCircle className="w-5 h-5 shrink-0" />
@@ -200,8 +200,8 @@ export const KubernetesDashboard: React.FC = () => {
                 {/* Overview Tab */}
                 {activeTab === 'overview' && overview && (
                   <div className="flex flex-col gap-6">
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-                      <Card className="p-6">
+                    <div className="grid grid-cols-1 @min-[580px]:grid-cols-2 @min-[1010px]:grid-cols-[1fr_0.8fr_0.8fr_1.25fr] gap-4">
+                      <Card className="min-w-0 p-4">
                         <div className="text-sm font-bold text-op-muted uppercase tracking-wider mb-2">Cluster Status</div>
                         <div className="text-3xl font-bold text-op-fg flex items-center gap-3">
                           <div className={`w-3 h-3 rounded-full shrink-0 ${
@@ -216,17 +216,17 @@ export const KubernetesDashboard: React.FC = () => {
                           <span className="truncate" title={overview.status}>{overview.status}</span>
                         </div>
                       </Card>
-                      <Card className="p-6">
+                      <Card className="min-w-0 p-4">
                         <div className="text-sm font-bold text-op-muted uppercase tracking-wider mb-2">Nodes</div>
                         <div className="text-3xl font-bold text-op-fg">{overview.nodeCount}</div>
                       </Card>
-                      <Card className="p-6">
+                      <Card className="min-w-0 p-4">
                         <div className="text-sm font-bold text-op-muted uppercase tracking-wider mb-2">Total Pods</div>
                         <div className="text-3xl font-bold text-op-fg">{overview.podCount}</div>
                       </Card>
-                      <Card className="p-6">
+                      <Card className="min-w-0 p-4">
                         <div className="text-sm font-bold text-op-muted uppercase tracking-wider mb-2">Pod Health</div>
-                        <div className="flex gap-4">
+                        <div className="flex flex-wrap gap-3">
                           <div className="flex flex-col">
                             <span className="text-2xl font-bold text-emerald-500">{overview.runningPods}</span>
                             <span className="text-xs text-op-muted uppercase font-bold">Running</span>
@@ -418,12 +418,12 @@ export const KubernetesDashboard: React.FC = () => {
         </div>
 
         {/* Pod Details Sidebar */}
-        <div className={`fixed right-0 top-16 bottom-0 w-full max-w-[500px] bg-op-surface border-l border-op-border shadow-2xl transition-transform duration-300 transform ${selectedPod ? 'translate-x-0' : 'translate-x-full'} overflow-y-auto z-20 flex flex-col text-op-fg`}>
+        <div className={`fixed right-0 top-0 bottom-0 w-full max-w-[500px] bg-op-surface border-l border-op-border shadow-2xl transition-transform duration-300 transform ${selectedPod ? 'translate-x-0' : 'translate-x-full'} overflow-y-auto z-40 flex flex-col text-op-fg`}>
           {selectedPod && (
             <>
               <div className="flex items-center justify-between p-5 border-b border-op-border sticky top-0 bg-op-surface z-10">
                 <div>
-                  <h3 className="text-lg font-bold flex items-center gap-2">
+                  <h3 className="text-lg font-bold flex items-center gap-2 wrap-anywhere">
                     <Box className="w-5 h-5 text-op-accent" /> {selectedPod.name}
                   </h3>
                   <div className="text-xs text-op-muted mt-1 font-mono">{selectedPod.namespace}</div>

@@ -147,17 +147,17 @@ export const UserManagement: React.FC = () => {
             <h1 className="text-3xl font-black tracking-tight text-slate-900 md:text-4xl">User management</h1>
             <p className="mt-2 max-w-xl text-sm leading-6 text-slate-500">Review platform identities, manage permissions, and keep your workspace access secure.</p>
           </div>
-          <div className="flex flex-wrap items-center gap-2 text-xs font-bold"><span className="rounded-full border border-white bg-white/80 px-3.5 py-2 text-slate-600 shadow-sm">{users.length} identities</span><span className="rounded-full border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-emerald-700">{activeUsers} active</span><button onClick={() => setCreatingUser(true)} className="inline-flex items-center gap-1.5 rounded-full bg-op-accent-hover px-3.5 py-2 text-white shadow-sm transition hover:bg-op-accent-hover"><UserPlus className="h-3.5 w-3.5" />Add user</button></div>
+          <div className="flex flex-wrap items-center gap-2 text-xs font-bold"><span className="rounded-full border border-op-border bg-op-surface px-3.5 py-2 text-slate-600 shadow-sm">{users.length} identities</span><span className="rounded-full border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-emerald-700">{activeUsers} active</span><button onClick={() => setCreatingUser(true)} className="inline-flex items-center gap-1.5 rounded-full bg-op-accent-hover px-3.5 py-2 text-op-accent-fg shadow-sm transition hover:bg-op-accent-hover"><UserPlus className="h-3.5 w-3.5" />Add user</button></div>
           </div>
         </header>
 
         {notice && <div className="flex items-start justify-between gap-3 rounded-2xl border border-emerald-200 bg-gradient-to-r from-emerald-50 to-white px-4 py-3.5 text-emerald-900 shadow-sm" role="status"><div className="flex items-start gap-3"><span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-emerald-100 text-emerald-600"><CheckCircle2 className="h-4 w-4" /></span><div><p className="text-xs font-black uppercase tracking-wider text-emerald-700">Changes saved</p><p className="mt-0.5 text-sm font-medium text-emerald-800">{notice}</p></div></div><button onClick={() => setNotice('')} aria-label="Dismiss success message" className="rounded-lg p-1.5 text-emerald-700/60 transition hover:bg-emerald-100 hover:text-emerald-800"><X className="h-4 w-4" /></button></div>}
         {error && <div className="flex items-start justify-between gap-3 rounded-2xl border border-rose-200 bg-gradient-to-r from-rose-50 to-white px-4 py-3.5 text-rose-900 shadow-sm" role="alert"><div className="flex items-start gap-3"><span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-rose-100 text-rose-600"><AlertCircle className="h-4 w-4" /></span><div><p className="text-xs font-black uppercase tracking-wider text-rose-700">Unable to complete action</p><p className="mt-0.5 text-sm font-medium text-rose-800">{error}</p></div></div><button onClick={() => setError('')} aria-label="Dismiss error message" className="rounded-lg p-1.5 text-rose-700/60 transition hover:bg-rose-100 hover:text-rose-800"><X className="h-4 w-4" /></button></div>}
 
-        <section className="overflow-hidden rounded-3xl border border-slate-200/80 bg-white/90 shadow-[0_12px_35px_rgba(15,23,42,0.06)] backdrop-blur" aria-label="Platform users">
+        <section className="overflow-hidden rounded-3xl border border-slate-200/80 bg-op-surface shadow-[0_12px_35px_rgba(15,23,42,0.06)] backdrop-blur" aria-label="Platform users">
           <div className="flex flex-col gap-4 border-b border-slate-100 px-5 py-5 sm:flex-row sm:items-center sm:justify-between md:px-6">
             <div><h2 className="text-base font-black text-slate-800">Workspace directory</h2><p className="mt-1 text-xs text-slate-500">{visibleUsers.length} {visibleUsers.length === 1 ? 'person' : 'people'} shown</p></div>
-            <div className="flex items-center gap-2"><label className="relative block"><Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search people or roles" className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pl-9 pr-3 text-sm text-slate-700 outline-none transition placeholder:text-slate-400 focus:border-op-accent/80 focus:bg-white focus:ring-4 focus:ring-op-accent/10 sm:w-60" /></label><button type="button" onClick={() => { setLoading(true); fetchUsers(); }} title="Refresh directory" className="rounded-xl border border-slate-200 p-2.5 text-slate-500 transition hover:border-op-accent/30 hover:bg-op-accent/10 hover:text-op-accent"><RefreshCw className="h-4 w-4" /></button></div>
+            <div className="flex items-center gap-2"><label className="relative block"><Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search people or roles" className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pl-9 pr-3 text-sm text-slate-700 outline-none transition placeholder:text-slate-400 focus:border-op-accent/80 focus:bg-op-surface focus:ring-4 focus:ring-op-accent/10 sm:w-60" /></label><button type="button" onClick={() => { setLoading(true); fetchUsers(); }} title="Refresh directory" className="rounded-xl border border-slate-200 p-2.5 text-slate-500 transition hover:border-op-accent/30 hover:bg-op-accent/10 hover:text-op-accent"><RefreshCw className="h-4 w-4" /></button></div>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full min-w-[760px] table-fixed text-left">
@@ -181,9 +181,9 @@ export const UserManagement: React.FC = () => {
 
       {editingUser && createPortal(
         <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 sm:p-6" role="dialog" aria-modal="true" aria-labelledby="edit-user-title">
-          <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-md" onClick={closeEditor} aria-hidden="true" />
-          <form onSubmit={handleSave} noValidate className="relative z-10 w-full max-w-xl overflow-hidden rounded-3xl border border-white/70 bg-white shadow-[0_24px_80px_rgba(15,23,42,0.28)] animate-fade-in-up">
-            <div className="relative overflow-hidden bg-gradient-to-br from-op-accent via-op-accent to-op-accent-hover px-6 pb-14 pt-6 text-white">
+          <div className="fixed inset-0 bg-black/60 backdrop-blur-md" onClick={closeEditor} aria-hidden="true" />
+          <form onSubmit={handleSave} noValidate className="relative z-10 w-full max-w-xl max-h-[90dvh] overflow-y-auto rounded-3xl border border-op-border bg-op-surface shadow-[0_24px_80px_rgba(15,23,42,0.28)] animate-fade-in-up">
+            <div className="relative overflow-hidden bg-gradient-to-br from-op-accent via-op-accent to-op-accent-hover px-6 pb-14 pt-6 text-op-accent-fg">
               <div className="absolute -right-12 -top-12 h-36 w-36 rounded-full bg-white/15 blur-2xl" />
               <div className="relative flex items-start justify-between">
                 <div>
@@ -191,13 +191,13 @@ export const UserManagement: React.FC = () => {
                   <h2 id="edit-user-title" className="mt-2 text-2xl font-black tracking-tight">Edit user</h2>
                   <p className="mt-1 text-sm text-op-accent-fg">Update workspace access details.</p>
                 </div>
-                <button type="button" onClick={closeEditor} aria-label="Close edit dialog" className="rounded-xl border border-white/15 bg-white/10 p-2 text-white/80 transition hover:bg-white/20 hover:text-white cursor-pointer">
+                <button type="button" onClick={closeEditor} aria-label="Close edit dialog" className="rounded-xl border border-white/15 bg-op-accent-fg/10 p-2 text-op-accent-fg/80 transition hover:bg-op-accent-fg/20 hover:text-op-accent-fg cursor-pointer">
                   <X className="h-5 w-5" />
                 </button>
               </div>
             </div>
             <div className="relative -mt-8 px-6 pb-6">
-              <div className="mb-6 flex items-center gap-3 rounded-2xl border border-slate-100 bg-white p-3 shadow-lg shadow-slate-900/5">
+              <div className="mb-6 flex items-center gap-3 rounded-2xl border border-slate-100 bg-op-surface p-3 shadow-lg shadow-slate-900/5">
                 <div className="grid h-11 w-11 place-items-center rounded-xl bg-gradient-to-br from-op-accent/20 to-op-accent/30 text-sm font-black text-op-accent-hover">
                   {editingUser.name.slice(0, 2).toUpperCase()}
                 </div>
@@ -212,15 +212,15 @@ export const UserManagement: React.FC = () => {
                 {error && <p role="alert" className="text-sm font-semibold text-rose-600">{error}</p>}
                 <label className="grid gap-2 text-xs font-black text-slate-600">
                   Full name
-                  <input required value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm font-semibold text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-op-accent/80 focus:bg-white focus:ring-4 focus:ring-op-accent/10" />
+                  <input required value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm font-semibold text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-op-accent/80 focus:bg-op-surface focus:ring-4 focus:ring-op-accent/10" />
                 </label>
                 <label className="grid gap-2 text-xs font-black text-slate-600">
                   Email address
-                  <input required type="email" value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm font-semibold text-slate-800 outline-none transition focus:border-op-accent/80 focus:bg-white focus:ring-4 focus:ring-op-accent/10" />
+                  <input required type="email" value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm font-semibold text-slate-800 outline-none transition focus:border-op-accent/80 focus:bg-op-surface focus:ring-4 focus:ring-op-accent/10" />
                 </label>
                 <label className="grid gap-2 text-xs font-black text-slate-600">
                   Platform role
-                  <select value={form.role} onChange={(event) => setForm({ ...form, role: event.target.value })} className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm font-bold text-slate-800 outline-none transition focus:border-op-accent/80 focus:bg-white focus:ring-4 focus:ring-op-accent/10">
+                  <select value={form.role} onChange={(event) => setForm({ ...form, role: event.target.value })} className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm font-bold text-slate-800 outline-none transition focus:border-op-accent/80 focus:bg-op-surface focus:ring-4 focus:ring-op-accent/10">
                     <option value="ADMIN">Administrator</option>
                     <option value="DEVELOPER">Developer</option>
                     <option value="DEVOPS">DevOps Engineer</option>
@@ -229,10 +229,10 @@ export const UserManagement: React.FC = () => {
               </div>
             </div>
             <div className="flex flex-col-reverse gap-3 border-t border-slate-100 bg-slate-50/70 px-6 py-5 sm:flex-row sm:justify-end">
-              <button type="button" onClick={closeEditor} disabled={saving} className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-bold text-slate-600 transition hover:bg-slate-50 disabled:opacity-60 cursor-pointer">
+              <button type="button" onClick={closeEditor} disabled={saving} className="rounded-xl border border-slate-200 bg-op-surface px-4 py-2.5 text-sm font-bold text-slate-600 transition hover:bg-slate-50 disabled:opacity-60 cursor-pointer">
                 Cancel
               </button>
-              <button type="submit" disabled={saving} className="rounded-xl bg-gradient-to-r from-op-accent to-op-accent-hover px-5 py-2.5 text-sm font-bold text-white shadow-lg shadow-op-accent/30 transition hover:-translate-y-0.5 hover:shadow-op-accent/40 disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer">
+              <button type="submit" disabled={saving} className="rounded-xl bg-gradient-to-r from-op-accent to-op-accent-hover px-5 py-2.5 text-sm font-bold text-op-accent-fg shadow-lg shadow-op-accent/30 transition hover:-translate-y-0.5 hover:shadow-op-accent/40 disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer">
                 {saving ? 'Saving changes...' : 'Save changes'}
               </button>
             </div>
@@ -243,15 +243,15 @@ export const UserManagement: React.FC = () => {
 
       {creatingUser && createPortal(
         <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 sm:p-6" role="dialog" aria-modal="true" aria-labelledby="create-user-title">
-          <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-md" onClick={() => setCreatingUser(false)} aria-hidden="true" />
-          <form onSubmit={createUser} noValidate className="relative z-10 w-full max-w-lg overflow-hidden rounded-3xl bg-white shadow-2xl animate-fade-in-up">
-            <div className="bg-gradient-to-r from-op-accent to-op-accent-hover px-6 py-5 text-white">
+          <div className="fixed inset-0 bg-black/60 backdrop-blur-md" onClick={() => setCreatingUser(false)} aria-hidden="true" />
+          <form onSubmit={createUser} noValidate className="relative z-10 w-full max-w-lg max-h-[90dvh] overflow-y-auto rounded-3xl bg-op-surface shadow-2xl animate-fade-in-up">
+            <div className="bg-gradient-to-r from-op-accent to-op-accent-hover px-6 py-5 text-op-accent-fg">
               <div className="flex items-start justify-between">
                 <div>
                   <p className="text-[10px] font-black uppercase tracking-[0.2em] text-op-accent-fg">Workspace access</p>
                   <h2 id="create-user-title" className="mt-1 text-xl font-black">Add a user</h2>
                 </div>
-                <button type="button" onClick={() => setCreatingUser(false)} aria-label="Close dialog" className="rounded-xl bg-white/10 p-2 hover:bg-white/20 cursor-pointer">
+                <button type="button" onClick={() => setCreatingUser(false)} aria-label="Close dialog" className="rounded-xl bg-op-accent-fg/10 p-2 hover:bg-op-accent-fg/20 cursor-pointer">
                   <X className="h-5 w-5" />
                 </button>
               </div>
@@ -280,10 +280,10 @@ export const UserManagement: React.FC = () => {
               </label>
             </div>
             <div className="flex justify-end gap-3 border-t border-slate-100 bg-slate-50 px-6 py-4">
-              <button type="button" onClick={() => setCreatingUser(false)} className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-bold text-slate-600 cursor-pointer">
+              <button type="button" onClick={() => setCreatingUser(false)} className="rounded-xl border border-slate-200 bg-op-surface px-4 py-2.5 text-sm font-bold text-slate-600 cursor-pointer">
                 Cancel
               </button>
-              <button disabled={saving} className="rounded-xl bg-op-accent-hover px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60 cursor-pointer">
+              <button disabled={saving} className="rounded-xl bg-op-accent-hover px-4 py-2.5 text-sm font-bold text-op-accent-fg disabled:opacity-60 cursor-pointer">
                 {saving ? 'Adding...' : 'Add user'}
               </button>
             </div>
@@ -294,8 +294,8 @@ export const UserManagement: React.FC = () => {
 
       {userToDelete && createPortal(
         <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 sm:p-6" role="alertdialog" aria-modal="true" aria-labelledby="delete-user-title">
-          <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-md" onClick={() => setUserToDelete(null)} aria-hidden="true" />
-          <div className="relative z-10 w-full max-w-md overflow-hidden rounded-3xl border border-white/70 bg-white shadow-[0_24px_80px_rgba(15,23,42,0.28)] animate-fade-in-up">
+          <div className="fixed inset-0 bg-black/60 backdrop-blur-md" onClick={() => setUserToDelete(null)} aria-hidden="true" />
+          <div className="relative z-10 w-full max-w-md overflow-hidden rounded-3xl border border-op-border bg-op-surface shadow-[0_24px_80px_rgba(15,23,42,0.28)] animate-fade-in-up">
             <div className="h-1.5 bg-gradient-to-r from-rose-500 via-rose-500 to-orange-400" />
             <div className="p-6">
               <div className="flex items-start gap-4">

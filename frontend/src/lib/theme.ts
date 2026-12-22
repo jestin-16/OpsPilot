@@ -43,12 +43,11 @@ export function useOpsPilotTheme(): [OpsPilotTheme, (next: OpsPilotTheme | ((pre
   const [theme, setThemeState] = useState<OpsPilotTheme>(getStoredTheme);
 
   const setTheme = useCallback((next: OpsPilotTheme | ((prev: OpsPilotTheme) => OpsPilotTheme)) => {
-    setThemeState((prev) => {
-      const resolved = typeof next === 'function' ? next(prev) : next;
-      setStoredTheme(resolved);
-      return resolved;
-    });
-  }, []);
+    // Storage broadcasts synchronously. Keep it outside React's replayable updater.
+    const resolved = typeof next === 'function' ? next(theme) : next;
+    setThemeState(resolved);
+    setStoredTheme(resolved);
+  }, [theme]);
 
   useEffect(() => {
     const onThemeEvent = (e: Event) => {

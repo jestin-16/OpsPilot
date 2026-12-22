@@ -54,7 +54,7 @@ export const InfrastructureConduit: React.FC<InfrastructureConduitProps> = ({
       </div>
 
       {/* Visual Topological Conduit Flow */}
-      <div className="relative z-10 grid grid-cols-2 lg:grid-cols-5 gap-2.5 sm:gap-3">
+      <div className="relative z-10 grid grid-cols-2 @min-[780px]:grid-cols-5 gap-2.5 sm:gap-3">
         {PROVIDERS.map((provider) => {
           const count = providerCounts[provider.key] || 0;
           const isSelected = selectedProvider === provider.key;
@@ -65,7 +65,7 @@ export const InfrastructureConduit: React.FC<InfrastructureConduitProps> = ({
               key={provider.key}
               type="button"
               onClick={() => onSelectProvider(isSelected ? 'ALL' : provider.key)}
-              className={`group relative flex flex-col justify-between rounded-xl border p-3.5 text-left transition-all duration-200 cursor-pointer last:col-span-2 lg:last:col-span-1 ${
+              className={`group relative flex flex-col justify-between rounded-xl border p-3.5 text-left transition-all duration-200 cursor-pointer last:col-span-2 @min-[780px]:last:col-span-1 ${
                 isSelected
                   ? 'border-op-sage bg-op-sage-soft/75 shadow-sm ring-1 ring-op-sage/35 -translate-y-0.5'
                   : 'border-op-border bg-op-canvas/70 hover:border-op-border-strong hover:bg-op-raised/80 hover:-translate-y-0.5'

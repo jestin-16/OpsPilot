@@ -46,7 +46,7 @@ export const KubernetesLogsPage: React.FC = () => {
           </Link>
 
           {/* View Mode Tabs */}
-          <div className="flex items-center gap-1 bg-op-surface p-1 rounded-xl border border-op-border text-xs">
+          <div className="flex flex-wrap items-center gap-1 bg-op-surface p-1 rounded-xl border border-op-border text-xs">
             <button
               onClick={() => setActiveTab('split')}
               className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-medium transition-all ${

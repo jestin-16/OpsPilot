@@ -1230,8 +1230,10 @@ export const api = {
     return res.data;
   },
 
-  probeUrl: async <T,>(url: string, signal?: AbortSignal): Promise<T> => {
-    const res = await axiosInstance.get<T>(`/monitoring/probe?url=${encodeURIComponent(url)}`, { signal });
+  probeUrl: async <T,>(url: string, signal?: AbortSignal, projectId?: number | null): Promise<T> => {
+    const params = new URLSearchParams({ url });
+    if (projectId != null) params.set('projectId', String(projectId));
+    const res = await axiosInstance.get<T>(`/monitoring/probe?${params.toString()}`, { signal });
     return res.data;
   },
 

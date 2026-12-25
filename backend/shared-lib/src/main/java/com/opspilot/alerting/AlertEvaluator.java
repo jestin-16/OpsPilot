@@ -16,6 +16,7 @@ import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 import com.opspilot.messaging.EventPublisher;
+import com.opspilot.security.credential.CredentialMasker;
 
 @Component
 public class AlertEvaluator implements EventSubscriber {
@@ -90,19 +91,24 @@ public class AlertEvaluator implements EventSubscriber {
     }
 
     public void triggerAlert(AlertRule rule, Long projectId, String resource) {
-        recordAlert(rule, projectId, resource, null, null, false);
+        recordAlert(rule, projectId, resource, null, null, null, false);
     }
 
     // Observability runs in a different JVM from the incident and notification listeners.
     public void queueAlert(AlertRule rule, Long projectId, String resource) {
-        recordAlert(rule, projectId, resource, null, null, true);
+        recordAlert(rule, projectId, resource, null, null, null, true);
     }
 
     public void queueAlert(AlertRule rule, Long projectId, String resource, String environment, String service) {
-        recordAlert(rule, projectId, resource, environment, service, true);
+        recordAlert(rule, projectId, resource, environment, service, null, true);
     }
 
-    private void recordAlert(AlertRule rule, Long projectId, String resource, String environment, String service, boolean queueForCore) {
+    public void queueAlert(AlertRule rule, Long projectId, String resource, String environment, String service, String message) {
+        recordAlert(rule, projectId, resource, environment, service, message, true);
+    }
+
+    private void recordAlert(AlertRule rule, Long projectId, String resource, String environment, String service,
+                             String customMessage, boolean queueForCore) {
         // Deduplication & Cooldown: Same project + same resource + same alert type
         List<Alert> activeAlerts = alertRepository.findMatchingAlerts(
                 projectId, 
@@ -116,18 +122,17 @@ public class AlertEvaluator implements EventSubscriber {
             return;
         }
         
-        // Check cooldown (e.g., 5 minutes since last resolved)
+        // Check cooldown (e.g., 5 minutes since the most recently resolved alert)
         List<Alert> resolvedAlerts = alertRepository.findMatchingAlerts(
-                projectId, 
-                resource, 
-                rule.getEventType(), 
+                projectId,
+                resource,
+                rule.getEventType(),
                 "RESOLVED"
         );
-        
-        if (!resolvedAlerts.isEmpty()) {
-            Alert lastResolved = resolvedAlerts.get(0); // ordered by createdAt desc
-            if (lastResolved.getResolvedAt() != null && 
-                lastResolved.getResolvedAt().plusMinutes(5).isAfter(LocalDateTime.now())) {
+        LocalDateTime now = LocalDateTime.now();
+        for (Alert resolved : resolvedAlerts) {
+            if (resolved.getResolvedAt() != null &&
+                resolved.getResolvedAt().plusMinutes(5).isAfter(now)) {
                 log.debug("Alert in COOLDOWN for {} / {} / {}", projectId, resource, rule.getEventType());
                 return;
             }
@@ -147,7 +152,10 @@ public class AlertEvaluator implements EventSubscriber {
         alert.setSeverity(rule.getSeverity());
         alert.setStatus("ACTIVE");
         alert.setCreatedAt(LocalDateTime.now());
-        alert.setMessage(String.format("Alert triggered for rule '%s' on resource '%s'", rule.getEventType(), resource));
+        String rawMessage = (customMessage != null && !customMessage.isBlank())
+                ? customMessage
+                : String.format("Alert triggered for rule '%s' on resource '%s'", rule.getEventType(), resource);
+        alert.setMessage(CredentialMasker.mask(rawMessage));
         
         alert.setCorrelationPending(queueForCore);
         alertRepository.save(alert);

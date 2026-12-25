@@ -81,4 +81,28 @@ public class IngestSecurityIntegrationTest {
                 .content("{}"))
                 .andExpect(MockMvcResultMatchers.status().isUnauthorized());
     }
+
+    @Test
+    public void testGenericWebhookPostReachesControllerWhileGetStaysProtected() throws Exception {
+        // Unknown sourceId must reach GenericWebhookIngestController (404), not fail JWT filter (401).
+        mockMvc.perform(MockMvcRequestBuilders.post("/api/v1/ingest/webhook/nonexistent-source")
+                .contentType("application/json")
+                .content("{\"message\":\"test\"}"))
+                .andExpect(MockMvcResultMatchers.status().isNotFound());
+
+        mockMvc.perform(MockMvcRequestBuilders.post("/api/ingest/webhook/nonexistent-source")
+                .contentType("application/json")
+                .content("{\"message\":\"test\"}"))
+                .andExpect(MockMvcResultMatchers.status().isNotFound());
+
+        mockMvc.perform(MockMvcRequestBuilders.get("/api/v1/ingest/webhook/nonexistent-source"))
+                .andExpect(MockMvcResultMatchers.status().isUnauthorized());
+    }
+
+    @Test
+    public void testUnknownPermittedAuthRouteReturnsNotFoundInsteadOf500() throws Exception {
+        mockMvc.perform(MockMvcRequestBuilders.get("/api/v1/auth/nonexistent-route"))
+                .andExpect(MockMvcResultMatchers.status().isNotFound())
+                .andExpect(MockMvcResultMatchers.jsonPath("$.error").value("Not Found"));
+    }
 }

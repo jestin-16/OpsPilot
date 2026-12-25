@@ -135,7 +135,7 @@ FEATURE_MODEL_MAP: Dict[str, Dict[str, Any]] = {
     "log_classification": {
         "feature": "Log Management & Live Stream Classification",
         "endpoints": ["/api/v1/ai/classify", "/api/v1/ai/classify/batch"],
-        "models": ["OptimizedLogTransformer-v2 (ONNX-INT8)"],
+        "models": ["OptimizedLogTransformer-v2"],
         "classes": "ALL_22_CLASSES",
     },
     "deployment_diagnostics": {
@@ -599,8 +599,13 @@ class OpsPilotAiEngine:
 
     @staticmethod
     def _signature(message: str) -> Optional[str]:
-        """Specific unambiguous failure signatures only. A library/protocol name alone is NOT a fault."""
+        """Strictly unambiguous failure signatures only. Never steal more-specific stack classes."""
         lower = message.lower()
+        # Preserve Node.js async rejection & CI workflow contexts from generic network/DB overrides
+        if any(k in lower for k in ("unhandledpromiserejection", "unhandledrejection", "node:net", "node:internal")):
+            return None
+        if any(k in lower for k in ("ci step timed out", "github actions", "gitlab ci", "jenkins pipeline")):
+            return None
         if any(k in lower for k in ("cgroup out of memory", "oomkilled", "oom-kill:")):
             return "KUBERNETES_OOM_KILLED"
         if "crashloopbackoff" in lower or "back-off restarting failed container" in lower:
@@ -713,6 +718,7 @@ class OpsPilotAiEngine:
                     options = ort.SessionOptions()
                     options.intra_op_num_threads = min(4, max(1, os.cpu_count() or 2))
                     options.inter_op_num_threads = 1
+                    options.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
                     session = ort.InferenceSession(path, sess_options=options, providers=["CPUExecutionProvider"])
                     start = time.perf_counter()
                     self._onnx_logits(session, probe)
@@ -974,7 +980,7 @@ class OpsPilotAiEngine:
         deployment_id = req.deploymentId or 0
         service = req.projectName or "unknown-service"
         version = req.version or "v1.0.0"
-        logs = req.errorLogs
+        logs = [entry for entry in req.errorLogs if entry.message.strip()][:25]
         ctx = {"service": service, "version": version, "deployment_id": deployment_id}
 
         if not logs:
@@ -991,7 +997,7 @@ class OpsPilotAiEngine:
                 inferenceLatencyMs=elapsed_ms,
             )
 
-        neural_preds = self.classify_logs_batch([l.message for l in logs[:25]])
+        neural_preds = self.classify_logs_batch([entry.message for entry in logs])
         anom_preds = [
             (logs[i].message, cat, conf)
             for i, (cat, conf) in enumerate(neural_preds)
@@ -1012,15 +1018,21 @@ class OpsPilotAiEngine:
                 inferenceLatencyMs=elapsed_ms,
             )
 
-        if anom_preds:
-            # Prefer high-confidence neural detections or deterministic signature overrides
-            def score_key(item):
-                _, _, c = item
-                return (1, 1.0) if c == 0.0 else (0, c)
-            top_msg, dominant_cat, dominant_conf = max(anom_preds, key=score_key)
-        else:
-            top_msg = logs[0].message
-            dominant_cat, dominant_conf = neural_preds[0] if neural_preds else ("UNCLASSIFIED", 0.0)
+        if not anom_preds:
+            return DiagnosisResponse(
+                query=req.prompt or f"Diagnose deployment #{deployment_id}",
+                rootCause="No fault identified in the supplied log sample.",
+                confidence="No matching fault",
+                summary=f"No fault was identified in {len(logs)} sampled log(s) for {service} ({version}).",
+                suggestedRemediation="Check rollout metrics and readiness probes before drawing a health conclusion.",
+                correlatedDeploymentId=deployment_id if deployment_id > 0 else None,
+                correlatedDeploymentVersion=version,
+                engineModel=f"OpsPilot-NeuralTransformer-v2 ({self.engine_mode})",
+                inferenceLatencyMs=int((time.time() - start_time) * 1000),
+            )
+
+        # A signature-only match carries no model probability.
+        top_msg, dominant_cat, dominant_conf = max(anom_preds, key=lambda item: (item[2] == 0, item[2]))
 
         knowledge = CATEGORY_TAXONOMY.get(dominant_cat)
         if knowledge:
@@ -1064,24 +1076,18 @@ class OpsPilotAiEngine:
         score = 0
         signals: List[str] = []
         recommendations: List[str] = []
-        dominant_cat = "NORMAL_TELEMETRY"
-
-        if req.logs:
-            preds = self.classify_logs_batch(req.logs[:40])
-            high_count = 0
-            med_count = 0
-            best = ("NORMAL_TELEMETRY", 0.0)
-            for cat, conf in preds:
-                if cat in ("NORMAL_TELEMETRY", "UNCLASSIFIED"):
-                    continue
-                sev = self.infer_severity(cat)
-                if sev == "HIGH":
-                    high_count += 1
-                else:
-                    med_count += 1
-                if best[0] == "NORMAL_TELEMETRY" or (conf == 0.0 and best[1] > 0.0) or conf > best[1]:
-                    best = (cat, conf)
-            dominant_cat = best[0]
+        dominant_cat = "UNCLASSIFIED"
+        logs = [message for message in req.logs if message.strip()][:40]
+        preds = self.classify_logs_batch(logs)
+        classified = [(cat, conf) for cat, conf in preds if cat != "UNCLASSIFIED"]
+        if classified:
+            faults = [(cat, conf) for cat, conf in classified if cat != "NORMAL_TELEMETRY"]
+            high_count = sum(self.infer_severity(cat) == "HIGH" for cat, _ in faults)
+            med_count = len(faults) - high_count
+            dominant_cat = max(
+                faults, default=("NORMAL_TELEMETRY", 0.0),
+                key=lambda item: (self.infer_severity(item[0]) == "HIGH", item[1] == 0, item[1]),
+            )[0]
             if high_count > 0:
                 add = min(40, high_count * 12)
                 score += add
@@ -1090,6 +1096,10 @@ class OpsPilotAiEngine:
                 add = min(20, med_count * 5)
                 score += add
                 signals.append(f"{med_count} MEDIUM-severity warning/error signal(s) detected")
+
+        if logs and not classified:
+            signals.append("Log classification unavailable")
+            recommendations.append("Review the logs directly before making a release decision.")
 
         if req.openIncidents > 0:
             score += min(25, req.openIncidents * 12)
@@ -1124,6 +1134,12 @@ class OpsPilotAiEngine:
         elif score >= 25:
             level = "MEDIUM"
             recommendations.append("Monitor logs, probes, and SLO burn closely for 15 minutes post-deploy.")
+        elif not classified and (logs or not req.model_fields_set.intersection({
+            "openIncidents", "activeAlerts", "recentFailedPipelines", "sloBurnRate", "costDeltaPct", "filesChanged",
+        })):
+            level = "UNKNOWN"
+            if not recommendations:
+                recommendations.append("Provide recent logs or operational metrics to assess risk.")
         else:
             level = "LOW"
             if not recommendations:
@@ -1432,6 +1448,8 @@ class OpsPilotAiEngine:
                 if cat not in ("NORMAL_TELEMETRY", "UNCLASSIFIED") and (conf >= 0.55 or conf == 0.0)
             ]
             scope_label = f" ({project_name})" if project_name else ""
+            if not self.is_neural_ready:
+                return f"Log classification is unavailable{scope_label}. Review the supplied evidence directly."
             if anomalies:
                 def score_key(item):
                     _, _, c = item
@@ -1454,6 +1472,9 @@ class OpsPilotAiEngine:
                 f"Evaluated {len(batch_inputs)} grounded record(s); no acute neural fault patterns flagged above threshold."
             )
 
+        if not self.is_neural_ready:
+            return "Log classification is unavailable. Review the project logs, metrics and deployment timeline directly."
+
         p_lower = (prompt or "").lower().strip()
 
         if p_lower in {"hi", "hello", "hey", "yo", "help", "good morning", "good afternoon", "good evening"} or p_lower.startswith(("hi ", "hello ", "hey ")):
@@ -1461,7 +1482,7 @@ class OpsPilotAiEngine:
                 "### OpsPilot Sovereign AI Agent\n\n"
                 f"Online with `{self.engine_mode}` ({len(self.classes)}-class calibrated model) and grounded platform tools.\n\n"
                 "- **Ask about a project**: `Summarize project #1`, `Which pods are unhealthy in project #1?`, `How is CPU and memory for project #1?`\n"
-                "- **All features supported**: Deployments & risk, CI/CD pipelines, Kubernetes, Docker, Blackbox probes, SLOs/error budgets, AWS costs, incidents & remediation."
+                "- **Topics**: Deployments & risk, CI/CD pipelines, Kubernetes, Docker, Blackbox probes, SLOs/error budgets, AWS costs, incidents & remediation."
             )
 
         if any(k in p_lower for k in ["github action", "workflow", "ci/cd", "pipeline failed", "pull request", "npm err", "exit code", "compilation", "test failed", "merge conflict"]):
@@ -1474,7 +1495,7 @@ class OpsPilotAiEngine:
                 f"**Confidence**: {analysis.confidence}\n\n"
                 f"**How the Error Occurred**:\n{analysis.howItOccurred}\n\n"
                 f"**How to Rectify It**:\n{analysis.howToRectify}\n\n"
-                f"---\n*Inference Engine: {self.engine_mode} | Zero Cloud Telemetry Egress*"
+                f"---\n*Inference Engine: {self.engine_mode}*"
             )
 
         target_message = prompt
@@ -1498,20 +1519,20 @@ class OpsPilotAiEngine:
                     f"**Root Cause**:\n{info['root_cause'].format(service='target-service', version='active', deployment_id='live')}\n\n"
                     f"**Summary**:\n{info['summary'].format(service='target-service', version='active', deployment_id='live')}\n\n"
                     f"**Prescriptive Remediation**:\n{remediation_items}\n\n"
-                    f"---\n*Inference Engine: {self.engine_mode} | Zero Cloud Telemetry Egress*"
+                    f"---\n*Inference Engine: {self.engine_mode}*"
                 )
 
         if any(k in p_lower for k in ("hikari", "database", "db", "postgres")):
             return (
                 "### Database & Connection Pool Analysis\n\n"
-                "- **Telemetry Status**: Monitoring PostgreSQL connections and HikariCP pool metrics.\n"
+                "- Check PostgreSQL connections and HikariCP pool metrics for the affected service.\n"
                 "- **Recommended Diagnostic**: `SELECT pid, now() - xact_start AS duration, query FROM pg_stat_activity WHERE state != 'idle';`\n"
                 "- **Remediation**: Tune `SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE` or shorten `@Transactional` boundaries."
             )
         if any(k in p_lower for k in ("deploy", "rollback", "risk")):
             return (
                 "### Deployment & Release Governance\n\n"
-                "- **Correlation Window**: Tracking ±10-minute error velocity around deployment boundaries.\n"
+                "- Compare error rates before and after deployment.\n"
                 "- **Risk Gate**: Use `/api/v1/ai/assess-risk` or ask about `deployment #<id>` to evaluate live release risk."
             )
         if any(k in p_lower for k in ("slo", "sli", "error budget", "burn")):
@@ -1527,13 +1548,12 @@ class OpsPilotAiEngine:
         if any(k in p_lower for k in ("oom", "memory")):
             return (
                 "### Memory & Cgroup Boundary Analysis\n\n"
-                "- ExitCode 137 indicates kernel SIGKILL invoked by cgroup OOM killer.\n"
-                "- Adjust `resources.limits.memory` and configure `-XX:MaxRAMPercentage=75.0`."
+                "- Exit code 137 alone cannot establish an out-of-memory event. Check the termination reason and cgroup events.\n"
+                "- Compare peak container memory with `resources.limits.memory` before changing limits."
             )
 
         return (
             f"### OpsPilot Sovereign AI Copilot\n\n"
-            f"Analyzed request across {len(recent_logs)} telemetry event(s) with `OpsPilot-NeuralTransformer-v2` ({self.engine_mode}, {len(self.classes)} classes).\n"
-            "- **Privacy**: 100% on-premise execution with zero external cloud egress.\n"
+            f"Analyzed request across {len(recent_logs or [])} telemetry event(s) with `OpsPilot-NeuralTransformer-v2` ({self.engine_mode}, {len(self.classes)} classes).\n"
             "- **Try**: Specify `project #<id>`, `incident #<id>`, `pipeline #<id>`, `deployment #<id>`, or paste a stack trace."
         )

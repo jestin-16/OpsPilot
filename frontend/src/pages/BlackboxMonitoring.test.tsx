@@ -18,8 +18,10 @@ vi.mock('../components/SidebarLayout', () => ({
 }))
 
 vi.mock('../context/ProjectContext', () => ({
-  useProject: () => ({ currentProjectId: 42 }),
+  useProject: () => ({ currentProjectId: mockProjectId }),
 }))
+
+let mockProjectId: number | null = 42
 
 vi.mock('../services/api', () => ({
   api: {
@@ -124,5 +126,49 @@ it('saves persistent probe SLO and evaluates probe samples with breach attributi
 
   fireEvent.click(screen.getByRole('button', { name: /Evaluate & attribute/ }))
   await screen.findByText('Breach attributed')
+  expect(api.probeUrl).toHaveBeenCalledWith('https://amazon.in', expect.any(AbortSignal), 42)
   expect(screen.getByText(/Attributed to recent change\(s\): Deployment #7/)).toBeInTheDocument()
+})
+
+it('aborts in-flight probe and ignores stale response after project change', async () => {
+  mockProjectId = 42
+  let resolveFirst!: (val: never) => void
+  let capturedSignal!: AbortSignal
+  vi.mocked(api.getSlos).mockResolvedValue([])
+  vi.mocked(api.probeUrl).mockImplementation((_url, signal) => {
+    capturedSignal = signal as AbortSignal
+    return new Promise((resolve) => { resolveFirst = resolve })
+  })
+
+  const { rerender } = render(
+    <MemoryRouter><BlackboxMonitoring /></MemoryRouter>
+  )
+  fireEvent.click(screen.getByRole('button', { name: /Start Probing/ }))
+  expect(api.probeUrl).toHaveBeenCalledWith('https://amazon.in', expect.any(AbortSignal), 42)
+
+  mockProjectId = 99
+  vi.mocked(api.probeUrl).mockResolvedValueOnce({
+    success: 1, probeSuccess: 1, httpStatus: 200, statusLabel: 'OK',
+    duration: 0.1, dnsSeconds: 0.01, connectSeconds: 0.01, tlsSeconds: 0.01,
+    processSeconds: 0.05, transferSeconds: 0.02, sslExpiry: 0, httpVersion: 'HTTP/2',
+    redirects: 0, contentLength: 100, isSSL: true, ipProtocol: 'IPv4',
+    tlsCipher: null, tlsVersion: null, certIssuer: null, certSubject: null,
+    certSANs: null, certSHA256: null, resolvedIps: ['1.2.3.4'], ipv6Supported: false,
+  } as never)
+
+  rerender(<MemoryRouter><BlackboxMonitoring /></MemoryRouter>)
+  expect(capturedSignal.aborted).toBe(true)
+
+  resolveFirst({
+    success: 0, probeSuccess: 0, httpStatus: 503, statusLabel: 'SERVER ERROR',
+    duration: 0.9, dnsSeconds: 0, connectSeconds: 0, tlsSeconds: 0,
+    processSeconds: 0, transferSeconds: 0, sslExpiry: 0, httpVersion: 'HTTP/2',
+    redirects: 0, contentLength: 0, isSSL: true, ipProtocol: 'IPv4',
+    tlsCipher: null, tlsVersion: null, certIssuer: null, certSubject: null,
+    certSANs: null, certSHA256: null, resolvedIps: [], ipv6Supported: false,
+  } as never)
+
+  expect((await screen.findAllByText(/HTTP 200/)).length).toBeGreaterThan(0)
+  expect(screen.queryByText(/SERVER ERROR/)).not.toBeInTheDocument()
+  mockProjectId = 42
 })

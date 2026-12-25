@@ -217,15 +217,17 @@ export const LogViewer: React.FC<LogViewerProps> = ({
                 )}
 
                 {/* Sovereign Neural Anomaly Tag */}
-                {entry.metadata?.ai_category && (
+                {entry.metadata?.ai_category && !['UNCLASSIFIED', 'NORMAL_TELEMETRY'].includes(entry.metadata.ai_category) && (
                   <button
                     type="button"
                     onClick={(e) => {
                       e.stopPropagation();
-                      openAiCopilot(`Analyze neural anomaly [${entry.metadata.ai_category}]: "${entry.message}". Source: ${intName || entry.sourceType || 'system'}`);
+                      openAiCopilot(`Review log classification [${entry.metadata.ai_category}]: "${entry.message}". Source: ${intName || entry.sourceType || 'system'}`);
                     }}
                     className="shrink-0 flex items-center gap-1 rounded bg-violet-950/70 hover:bg-violet-900 border border-violet-700/60 px-1.5 py-0.5 text-[10px] font-semibold text-violet-300 transition-colors cursor-pointer"
-                    title={`Neural Classification: ${entry.metadata.ai_category} (${entry.metadata.ai_confidence ? Math.round(Number(entry.metadata.ai_confidence) * 100) + '%' : 'high confidence'}) - Click to diagnose`}
+                    title={Number(entry.metadata.ai_confidence) > 0
+                      ? `Model confidence ${Math.round(Number(entry.metadata.ai_confidence) * 100)}%. Click to diagnose.`
+                      : 'No model confidence score. Click to diagnose.'}
                   >
                     <Sparkles className="h-2.5 w-2.5 text-cyan-300 animate-pulse" />
                     <span>{entry.metadata.ai_category}</span>

@@ -60,10 +60,12 @@ public class LogIngestService {
             if (severeBatch.size() < MAX_AI_ENRICH_PER_BATCH && isSevere(entry.getLevel())) {
                 severeBatch.add(entry);
             }
-
+        }
+        // LogMapper snapshots metadata as JSON, so enrich before serializing the stored rows.
+        enrichSevereBatch(severeBatch);
+        for (LogEntry entry : entries) {
             rows.add(LogMapper.toEntity(entry, ref, sourceName));
         }
-        enrichSevereBatch(severeBatch);
         List<LogEntity> saved = logRepository.saveAll(rows);
         for (int i = 0; i < saved.size(); i++) {
             entries.get(i).setId(String.valueOf(saved.get(i).getLogId()));
@@ -127,7 +129,8 @@ public class LogIngestService {
         }
         Object rawCategory = classification.get("category");
         String category = rawCategory != null ? rawCategory.toString() : "";
-        if (!category.isBlank() && !"NORMAL_TELEMETRY".equalsIgnoreCase(category)) {
+        if (!category.isBlank() && !"NORMAL_TELEMETRY".equalsIgnoreCase(category)
+                && !"UNCLASSIFIED".equalsIgnoreCase(category)) {
             entry.getMetadata().put("ai_category", category);
             if (classification.containsKey("confidence")) {
                 entry.getMetadata().put("ai_confidence", String.valueOf(classification.get("confidence")));

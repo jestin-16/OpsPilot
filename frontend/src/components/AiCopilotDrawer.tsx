@@ -8,6 +8,7 @@ import {
   type AiDiagnosisResponse,
   type AiHistoryItem,
 } from '../services/api';
+import { useLatestRequest } from '../hooks/useLatestRequest';
 import { OPEN_COPILOT_EVENT, TOGGLE_COPILOT_EVENT, type OpenCopilotDetail } from '../lib/copilotEvents';
 import { RichInlineText } from './git/PipelineLogInspector';
 import { ProjectContext } from '../context/ProjectContext';
@@ -121,9 +122,7 @@ function CopilotMarkdown({ content }: { content: string }) {
 const INITIAL_WELCOME: Message = {
   id: 'welcome-1',
   sender: 'assistant',
-  text: 'Welcome to **OpsPilot Sovereign AI Agent**.\n\nPowered by **Hybrid Local SLM + Dual-Pooling Neural Transformer (ONNX-INT8)** with RBAC-scoped tools across your projects, pods, logs, incidents, pipelines, SLOs, and approval-gated remediations.\n\nAsk about your workspace (`hi`, `summarize project #1`), inspect unhealthy pods, or diagnose deployment and pipeline failures.',
-  engineModel: 'OpsPilot-NeuralTransformer-v2 (ONNX-INT8)',
-  latencyMs: 1,
+  text: 'Welcome to **OpsPilot Copilot**.\n\nAsk about project health, inspect unhealthy pods, or diagnose a failed deployment. I can use evidence from the projects you can access. Remediation actions require approval.',
   timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
 };
 
@@ -134,32 +133,23 @@ export const AiCopilotDrawer: React.FC<AiCopilotDrawerProps> = ({ hideFloatingTr
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [messages, setMessages] = useState<Message[]>([INITIAL_WELCOME]);
   const [proposalStates, setProposalStates] = useState<Record<string, { status: 'idle' | 'running' | 'done' | 'error'; message?: string }>>({});
-  const [aiHealth, setAiHealth] = useState<{
-    status: string;
-    ready: boolean;
-    model: string;
-    engine_mode?: string;
-    agent_mode?: string;
-    ollama_ready?: boolean;
-    ollama_model?: string | null;
-    classes?: number;
-    warmup_ms?: number;
-  } | null>(null);
-  const [aiModelInfo, setAiModelInfo] = useState<{
-    model_name: string;
-    architecture: string;
-    accuracy: string;
-    device: string;
-    privacy: string;
-    agent_runtime?: string;
-    ollama_ready?: boolean;
-    ollama_model?: string | null;
-    engine_mode?: string;
-    classes?: number;
-  } | null>(null);
+  const [aiHealth, setAiHealth] = useState<Awaited<ReturnType<typeof api.getAiHealth>> | null>();
+  const [aiModelInfo, setAiModelInfo] = useState<Awaited<ReturnType<typeof api.getAiModelInfo>> | null>(null);
+  const [featureMap, setFeatureMap] = useState<Awaited<ReturnType<typeof api.getAiCapabilities>>['feature_map']>({});
   const [showModelDetails, setShowModelDetails] = useState(false);
 
   const projectCtx = useContext(ProjectContext);
+  const startQuery = useLatestRequest();
+  const resetConversation = useCallback(() => {
+    startQuery();
+    setMessages([INITIAL_WELCOME]);
+    setLoading(false);
+    setInput('');
+    setProposalStates({});
+  }, [startQuery]);
+
+  useEffect(resetConversation, [projectCtx?.currentProjectId, resetConversation]);
+
   const starterPrompts = projectCtx?.currentProjectId != null
     ? [
         `How is CPU and memory for project #${projectCtx.currentProjectId}?`,
@@ -176,6 +166,7 @@ export const AiCopilotDrawer: React.FC<AiCopilotDrawerProps> = ({ hideFloatingTr
     const promptToSend = (customPrompt || input).trim();
     if (!promptToSend || loading) return;
 
+    const isCurrent = startQuery();
     const priorHistory: AiHistoryItem[] = messages
       .filter((m) => !m.id.startsWith('welcome-') && !m.id.startsWith('err-'))
       .slice(-6)
@@ -206,6 +197,7 @@ export const AiCopilotDrawer: React.FC<AiCopilotDrawerProps> = ({ hideFloatingTr
       }
 
       const response: AiDiagnosisResponse = await api.queryAiAssistant(payload);
+      if (!isCurrent()) return;
 
       let responseText = response.summary || response.rootCause || 'Analysis complete.';
       if (
@@ -228,13 +220,14 @@ export const AiCopilotDrawer: React.FC<AiCopilotDrawerProps> = ({ hideFloatingTr
         actionProposals: response.actionProposals,
         rootCause: response.rootCause,
         remediation: response.suggestedRemediation,
-        engineModel: response.engineModel || 'OpsPilot-NeuralTransformer-v2 (ONNX-INT8)',
-        latencyMs: response.inferenceLatencyMs ?? 1,
+        engineModel: response.engineModel || 'OpsPilot Copilot',
+        latencyMs: response.inferenceLatencyMs,
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       };
 
       setMessages((prev) => [...prev, assistantMessage]);
     } catch (err: unknown) {
+      if (!isCurrent()) return;
       const httpErr = err as { response?: { status?: number; data?: { message?: string } } };
       const status = httpErr?.response?.status;
       const serverMsg = httpErr?.response?.data?.message;
@@ -250,14 +243,13 @@ export const AiCopilotDrawer: React.FC<AiCopilotDrawerProps> = ({ hideFloatingTr
         sender: 'assistant',
         text,
         engineModel: isPolicyOrScopeError ? 'Scope & Access Policy' : 'Service Unavailable',
-        latencyMs: 0,
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       };
       setMessages((prev) => [...prev, errorMessage]);
     } finally {
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
-  }, [input, loading, messages, projectCtx?.currentProjectId]);
+  }, [input, loading, messages, projectCtx?.currentProjectId, startQuery]);
 
   const handleApproveProposal = useCallback(async (proposal: AiActionProposal) => {
     const pid = proposal.proposalId;
@@ -315,20 +307,37 @@ export const AiCopilotDrawer: React.FC<AiCopilotDrawerProps> = ({ hideFloatingTr
   }, [isOpen, messages]);
 
   useEffect(() => {
-    if (!isOpen || aiHealth) return;
+    if (!isOpen) return;
     let active = true;
-    Promise.all([
-      Promise.resolve(api.getAiHealth?.()).catch(() => null),
-      Promise.resolve(api.getAiModelInfo?.()).catch(() => null),
-    ]).then(([healthData, modelData]) => {
+    let timer: ReturnType<typeof setTimeout>;
+    setAiHealth(undefined);
+    setAiModelInfo(null);
+    const refresh = async () => {
+      const [health, info] = await Promise.all([
+        Promise.resolve(api.getAiHealth()).catch(() => null),
+        Promise.resolve(api.getAiModelInfo()).catch(() => null),
+      ]);
       if (!active) return;
-      if (healthData) setAiHealth(healthData);
-      if (modelData) setAiModelInfo(modelData);
-    });
+      setAiHealth(health ?? null);
+      setAiModelInfo(info?.engine_mode === 'Offline' ? null : info ?? null);
+      timer = setTimeout(refresh, 30_000);
+    };
+    void refresh();
     return () => {
       active = false;
+      clearTimeout(timer);
     };
-  }, [isOpen, aiHealth]);
+  }, [isOpen]);
+
+  useEffect(() => {
+    if (!isOpen || !showModelDetails || !aiHealth?.ready) return;
+    let active = true;
+    setFeatureMap({});
+    api.getAiCapabilities().then(data => {
+      if (active) setFeatureMap(data.feature_map ?? {});
+    }).catch(() => { /* Model details remain usable without a capability map. */ });
+    return () => { active = false; };
+  }, [isOpen, showModelDetails, aiHealth?.ready, aiHealth?.engine_mode]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -388,9 +397,6 @@ export const AiCopilotDrawer: React.FC<AiCopilotDrawerProps> = ({ hideFloatingTr
               <>
                 <Sparkles className="h-3.5 w-3.5 text-op-accent-fg" />
                 <span className="font-semibold tracking-tight">AIOps Copilot</span>
-                <span className="rounded-full border border-op-accent-fg/20 bg-op-accent-fg/10 px-1.5 py-0.5 font-mono text-[10px] uppercase">
-                  1ms SLM
-                </span>
               </>
             )}
           </button>
@@ -423,24 +429,21 @@ export const AiCopilotDrawer: React.FC<AiCopilotDrawerProps> = ({ hideFloatingTr
                     </h2>
                     <span
                       className={`shrink-0 rounded-full px-1.5 py-0.5 font-mono text-[9.5px] font-semibold uppercase ${
-                        aiHealth && !aiHealth.ready
+                        !aiHealth?.ready
                           ? 'bg-amber-500/15 text-amber-600 dark:text-amber-300 border border-amber-500/30'
                           : 'git-badge-pass'
                       }`}
                     >
-                      {aiHealth && !aiHealth.ready
-                        ? 'FALLBACK'
-                        : aiHealth?.engine_mode
-                          ? `${aiHealth.engine_mode} · LIVE`
-                          : 'LIVE'}
+                      {aiHealth === undefined ? 'Checking' : !aiHealth ? 'Status unknown'
+                        : aiHealth.ready ? `${aiHealth.engine_mode || 'Model'} · LIVE` : 'FALLBACK'}
                     </span>
                   </div>
                   <p className="mt-0.5 flex items-center gap-1.5 text-[11px] text-op-muted">
                     <Shield className="h-3 w-3 shrink-0 text-op-sage" />
                     <span className="truncate">
-                      {aiModelInfo?.engine_mode && aiModelInfo.engine_mode !== 'Offline'
-                        ? `${aiModelInfo.engine_mode} · ${aiModelInfo.classes ?? 15} Fault Classes`
-                        : 'On-Premise SLM · Zero Cloud Egress'}
+                      {aiHealth?.ready && aiHealth.classes
+                        ? `${aiHealth.classes} telemetry classes`
+                        : 'Project-scoped assistance'}
                     </span>
                   </p>
                 </div>
@@ -461,18 +464,7 @@ export const AiCopilotDrawer: React.FC<AiCopilotDrawerProps> = ({ hideFloatingTr
                 )}
                 <button
                   type="button"
-                  onClick={() =>
-                    setMessages([
-                      {
-                        id: 'welcome-reset',
-                        sender: 'assistant',
-                        text: 'Conversation reset. Ask a question about active alerts, Kubernetes workloads, CI/CD failures, or database pools.',
-                        engineModel: 'OpsPilot-NeuralTransformer-v2 (ONNX-INT8)',
-                        latencyMs: 1,
-                        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-                      },
-                    ])
-                  }
+                  onClick={resetConversation}
                   className="rounded-lg p-1.5 text-op-muted transition-colors hover:bg-op-raised hover:text-op-fg"
                   title="Clear Chat History"
                   aria-label="Clear Chat History"
@@ -492,7 +484,7 @@ export const AiCopilotDrawer: React.FC<AiCopilotDrawerProps> = ({ hideFloatingTr
             </header>
 
             {showModelDetails && aiModelInfo && (
-              <div className="border-b border-op-border bg-op-raised/60 px-5 py-2.5 text-[11px] text-op-muted space-y-1">
+              <div className="max-h-[35dvh] overflow-y-auto border-b border-op-border bg-op-raised/60 px-5 py-2.5 text-[11px] text-op-muted space-y-1">
                 <div className="flex items-center justify-between gap-2 font-mono text-op-fg">
                   <span className="truncate font-semibold">{aiModelInfo.model_name}</span>
                   <span>{aiModelInfo.device}</span>
@@ -501,6 +493,23 @@ export const AiCopilotDrawer: React.FC<AiCopilotDrawerProps> = ({ hideFloatingTr
                 <p className="font-mono text-[10px] text-op-sage">
                   {aiModelInfo.accuracy} · {aiModelInfo.privacy}
                 </p>
+                {aiHealth?.ready && Object.keys(featureMap).length > 0 && (
+                  <details>
+                    <summary className="cursor-pointer font-medium text-op-fg">
+                      {Object.keys(featureMap).length} mapped features
+                    </summary>
+                    <ul className="mt-2 space-y-2">
+                      {Object.entries(featureMap).map(([id, item]) => (
+                        <li key={id}>
+                          <div className="font-semibold text-op-fg">{item.feature}</div>
+                          <div>{item.models.join(' · ')}</div>
+                          <div className="break-words">{Array.isArray(item.classes)
+                            ? item.classes.join(', ') : item.classes.replaceAll('_', ' ')}</div>
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                )}
                 {aiModelInfo.agent_runtime && (
                   <p className="font-mono text-[10px] text-op-muted">
                     Agent: {aiModelInfo.agent_runtime}
@@ -602,9 +611,11 @@ export const AiCopilotDrawer: React.FC<AiCopilotDrawerProps> = ({ hideFloatingTr
                             <span className="truncate">{msg.engineModel}</span>
                           </span>
                           <div className="flex shrink-0 items-center gap-2">
-                            <span className="rounded border border-op-border bg-op-surface px-1.5 py-0.5 text-op-muted">
-                              {msg.latencyMs}ms
-                            </span>
+                            {msg.latencyMs != null && msg.latencyMs > 0 && (
+                              <span className="rounded border border-op-border bg-op-surface px-1.5 py-0.5 text-op-muted">
+                                {msg.latencyMs}ms
+                              </span>
+                            )}
                             <button
                               type="button"
                               onClick={() => copyToClipboard(msg.text, msg.id)}

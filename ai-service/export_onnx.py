@@ -10,6 +10,10 @@ import numpy as np
 import torch
 from sklearn.metrics import accuracy_score, f1_score
 from onnxruntime.quantization import quantize_dynamic, QuantType
+try:
+    from onnxruntime.quantization.shape_inference import quant_pre_process
+except ImportError:
+    quant_pre_process = None
 import onnxruntime as ort
 
 from model_def import LogTokenizer, OptimizedLogTransformer
@@ -83,18 +87,32 @@ def export_and_benchmark():
     )
     fp32_size_mb = os.path.getsize(ONNX_FP32_PATH) / (1024 * 1024)
 
+    quant_input_path = ONNX_FP32_PATH
+    preproc_path = os.path.join(MODELS_DIR, "opspilot_aiops_champion_preproc.onnx")
+    if quant_pre_process is not None:
+        try:
+            quant_pre_process(ONNX_FP32_PATH, preproc_path, skip_symbolic_shape=True)
+            quant_input_path = preproc_path
+            print("Applied ONNX quantization shape pre-processing.")
+        except Exception as exc:
+            print(f"Pre-processing skipped ({type(exc).__name__}); quantizing FP32 directly.")
+
     print(f"Quantizing ONNX INT8 -> {ONNX_INT8_PATH}")
     quantize_dynamic(
-        model_input=ONNX_FP32_PATH,
+        model_input=quant_input_path,
         model_output=ONNX_INT8_PATH,
         weight_type=QuantType.QInt8,
+        per_channel=True,
     )
+    if os.path.exists(preproc_path):
+        os.remove(preproc_path)
     int8_size_mb = os.path.getsize(ONNX_INT8_PATH) / (1024 * 1024)
     print(f"Sizes -> FP32: {fp32_size_mb:.2f} MB | INT8: {int8_size_mb:.2f} MB ({(1 - int8_size_mb/fp32_size_mb)*100:.1f}% smaller)")
 
     opts = ort.SessionOptions()
     opts.intra_op_num_threads = min(4, max(1, os.cpu_count() or 2))
     opts.inter_op_num_threads = 1
+    opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
     sess_fp32 = ort.InferenceSession(ONNX_FP32_PATH, sess_options=opts, providers=["CPUExecutionProvider"])
     sess_int8 = ort.InferenceSession(ONNX_INT8_PATH, sess_options=opts, providers=["CPUExecutionProvider"])
 

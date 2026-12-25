@@ -270,7 +270,7 @@ class OpsPilotAgent:
             type="final",
             reply=final_reply,
             rootCause="Sovereign AI Agent Analysis",
-            confidence=f"Local SLM ({model_name}) + Calibrated {len(self.engine.classes)}-class ONNX",
+            confidence="Generated response without a calibrated confidence score",
             engineModel=f"{model_name} + {self.engine.engine_mode}",
             inferenceTimeMs=elapsed,
             proposals=proposals,

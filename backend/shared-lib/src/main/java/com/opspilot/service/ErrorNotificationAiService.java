@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.opspilot.entity.NotificationEntity;
 import com.opspilot.repository.NotificationRepository;
+import com.opspilot.security.credential.CredentialMasker;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -18,6 +19,7 @@ import java.time.Duration;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 /**
  * Enriches cross-tool notifications (Kubernetes, Docker, Blackbox probes, System Logs,
@@ -67,7 +69,7 @@ public class ErrorNotificationAiService {
                 notif.setAiRemediation(insight.howToRectify());
             }
         }
-
+        sanitizeColumns(notif);
         return notificationRepository.save(notif);
     }
 
@@ -84,6 +86,7 @@ public class ErrorNotificationAiService {
         AiErrorInsight insight = callAiOrFallback(tool, notif.getTitle(), notif.getMessage(), null, null, notif.getMessage());
         notif.setAiExplanation(insight.howItOccurred());
         notif.setAiRemediation(insight.howToRectify());
+        sanitizeColumns(notif);
         return notificationRepository.save(notif);
     }
 
@@ -127,20 +130,38 @@ public class ErrorNotificationAiService {
         return "SYSTEM_LOGS";
     }
 
+    private static final Pattern CI_ALIAS_PATTERN =
+            Pattern.compile("(?:^|[^A-Z0-9])(CI|CICD|CIRCLECI)(?:$|[^A-Z0-9])");
+    private static final Pattern SOURCE_LABEL_PATTERN =
+            Pattern.compile("\\b(?:for\\s+)?source\\s+['\"][^'\"]{1,200}['\"]");
+    private static final Pattern WEBHOOK_KEY_PATTERN =
+            Pattern.compile("\\(webhook:\\d+\\)");
+    public static final int MAX_MESSAGE_LENGTH = 1024;
+    public static final int MAX_TITLE_LENGTH = 512;
+
     private static String canonicalToolName(String raw) {
         String upper = raw.trim().toUpperCase(Locale.ROOT);
-        if (upper.contains("KUBE") || upper.contains("K8S")) return "KUBERNETES";
-        if (upper.contains("DOCKER")) return "DOCKER";
-        if (upper.contains("BLACKBOX") || upper.contains("PROBE")) return "BLACKBOX";
-        if (upper.contains("GITHUB") || upper.contains("CI") || upper.contains("JENKINS") || upper.contains("GITLAB")) return "GITHUB_ACTIONS";
-        if (upper.contains("SLO") || upper.contains("BUDGET")) return "SLO";
-        if (upper.contains("COST") || upper.contains("BILLING") || upper.contains("CAPACITY")) return "CAPACITY_COST";
-        if (upper.contains("ANOMALY")) return "ANOMALY";
-        if (upper.contains("DEPLOY")) return "DEPLOYMENT";
-        if (upper.contains("INCIDENT")) return "INCIDENT";
-        if (upper.contains("PROMETHEUS")) return "PROMETHEUS";
-        if (upper.contains("LOG") || upper.contains("ALERT")) return "SYSTEM_LOGS";
-        return upper;
+        return switch (upper) {
+            case "KUBERNETES", "DOCKER", "BLACKBOX", "GITHUB_ACTIONS", "GITLAB", "GITLAB_CI", "JENKINS", "SLO",
+                 "CAPACITY_COST", "ANOMALY", "DEPLOYMENT", "INCIDENT",
+                 "PROMETHEUS", "SYSTEM_LOGS" -> upper;
+            default -> {
+                if (upper.contains("KUBE") || upper.contains("K8S")) yield "KUBERNETES";
+                if (upper.contains("DOCKER")) yield "DOCKER";
+                if (upper.contains("BLACKBOX") || upper.contains("PROBE")) yield "BLACKBOX";
+                if (upper.contains("GITLAB")) yield "GITLAB_CI";
+                if (upper.contains("JENKINS")) yield "JENKINS";
+                if (upper.contains("GITHUB") || CI_ALIAS_PATTERN.matcher(upper).find()) yield "GITHUB_ACTIONS";
+                if (upper.contains("SLO") || upper.contains("BUDGET")) yield "SLO";
+                if (upper.contains("COST") || upper.contains("BILLING") || upper.contains("CAPACITY")) yield "CAPACITY_COST";
+                if (upper.contains("ANOMALY")) yield "ANOMALY";
+                if (upper.contains("DEPLOY")) yield "DEPLOYMENT";
+                if (upper.contains("INCIDENT")) yield "INCIDENT";
+                if (upper.contains("PROMETHEUS")) yield "PROMETHEUS";
+                if (upper.contains("LOG") || upper.contains("ALERT")) yield "SYSTEM_LOGS";
+                yield upper;
+            }
+        };
     }
 
     private static String buildDefaultTitle(String tool, String projectName, String message) {
@@ -150,6 +171,8 @@ public class ErrorNotificationAiService {
             case "DOCKER" -> "Docker Runtime Alert";
             case "BLACKBOX" -> "Probe Failure";
             case "GITHUB_ACTIONS" -> "CI/CD Failure";
+            case "GITLAB", "GITLAB_CI" -> "GitLab CI Failure";
+            case "JENKINS" -> "Jenkins Failure";
             case "DEPLOYMENT" -> "Deployment Alert";
             case "INCIDENT" -> "Incident Alert";
             case "SLO" -> "SLO / Error Budget Alert";
@@ -167,15 +190,18 @@ public class ErrorNotificationAiService {
     }
 
     AiErrorInsight callAiOrFallback(String tool, String title, String message, String projectName, String resourceName, String logs) {
+        String safeTitle = CredentialMasker.mask(title);
+        String safeMessage = CredentialMasker.mask(message);
+        String safeLogs = CredentialMasker.mask(logs);
         if (aiServiceUrl != null && !aiServiceUrl.isBlank()) {
             try {
                 Map<String, Object> payload = new HashMap<>();
                 payload.put("tool", tool);
-                payload.put("title", title != null ? title : "");
-                payload.put("message", message != null ? message : "");
+                payload.put("title", safeTitle != null ? safeTitle : "");
+                payload.put("message", safeMessage != null ? safeMessage : "");
                 payload.put("projectName", projectName != null ? projectName : "");
                 payload.put("resourceName", resourceName != null ? resourceName : "");
-                payload.put("logs", logs != null ? truncate(logs, 8000) : "");
+                payload.put("logs", safeLogs != null ? truncate(safeLogs, 8000) : "");
 
                 String url = aiServiceUrl.replaceAll("/+$", "") + "/api/v1/ai/analyze-error";
                 HttpRequest req = HttpRequest.newBuilder()
@@ -199,14 +225,14 @@ public class ErrorNotificationAiService {
                 log.debug("AI analyze-error unavailable for tool {}, using deterministic rescue fallback: {}", tool, e.getMessage());
             }
         }
-        return deterministicFallback(tool, message, projectName, resourceName);
+        return deterministicFallback(tool, safeMessage, projectName, resourceName);
     }
 
     static AiErrorInsight deterministicFallback(String tool, String message, String projectName, String resourceName) {
         String target = (projectName != null && !projectName.isBlank()) ? projectName
                 : (resourceName != null && !resourceName.isBlank() ? resourceName : "workspace");
         String signal = message != null && !message.isBlank() ? truncate(message.replaceAll("\\s+", " ").trim(), 220) : "operational anomaly detected";
-        String lower = signal.toLowerCase(Locale.ROOT);
+        String lower = stripNamedIdentifiers(signal.toLowerCase(Locale.ROOT), projectName, resourceName);
 
         if (lower.contains("oomkilled") || lower.contains("out of memory") || lower.contains("exit code 137")) {
             return new AiErrorInsight("KUBERNETES_OOM_KILLED",
@@ -259,9 +285,43 @@ public class ErrorNotificationAiService {
         };
     }
 
+    private static String stripNamedIdentifiers(String lower, String projectName, String resourceName) {
+        String sanitized = SOURCE_LABEL_PATTERN.matcher(lower).replaceAll(" ");
+        sanitized = WEBHOOK_KEY_PATTERN.matcher(sanitized).replaceAll(" ");
+        if (resourceName != null && resourceName.trim().length() >= 3) {
+            sanitized = sanitized.replace(resourceName.trim().toLowerCase(Locale.ROOT), " ");
+        }
+        if (projectName != null && projectName.trim().length() >= 3) {
+            sanitized = sanitized.replace(projectName.trim().toLowerCase(Locale.ROOT), " ");
+        }
+        return sanitized;
+    }
+
+    private static void sanitizeColumns(NotificationEntity notif) {
+        String msg = notif.getMessage();
+        if (msg == null || msg.isBlank()) {
+            notif.setMessage("Operational notification recorded");
+        } else {
+            notif.setMessage(truncateColumn(msg, MAX_MESSAGE_LENGTH));
+        }
+        if (notif.getTitle() != null) {
+            notif.setTitle(truncateColumn(notif.getTitle(), MAX_TITLE_LENGTH));
+        }
+    }
+
+    public static String truncateColumn(String s, int max) {
+        if (s == null || max <= 0 || s.length() <= max) return s;
+        if (max <= 3) return s.substring(0, max);
+        int end = max - 3;
+        if (end > 0 && Character.isHighSurrogate(s.charAt(end - 1))) {
+            end--;
+        }
+        return s.substring(0, end) + "...";
+    }
+
     private static String truncate(String s, int max) {
         if (s == null) return "";
-        return s.length() <= max ? s : s.substring(0, max - 3) + "...";
+        return truncateColumn(s, max);
     }
 
     public record AiErrorInsight(String category, String howItOccurred, String howToRectify) {}

@@ -5,10 +5,12 @@ import com.opspilot.entity.LogSourceEntity;
 import com.opspilot.entity.Project;
 import com.opspilot.entity.User;
 import com.opspilot.exception.ForbiddenException;
+import com.opspilot.exception.ResourceNotFoundException;
 import com.opspilot.repository.LogRepository;
 import com.opspilot.repository.LogSourceRepository;
 import com.opspilot.repository.ProjectRepository;
 import com.opspilot.service.FieldMappingService;
+import com.opspilot.util.PublicUrls;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -47,8 +49,9 @@ public class LogSourceController {
     @PostMapping("/projects/{projectId}/log-sources")
     public ResponseEntity<?> createLogSource(@PathVariable Long projectId, @RequestBody LogSourceEntity logSource, @AuthenticationPrincipal User currentUser) {
         assertProjectAccess(projectId, currentUser);
-        Project project = projectRepository.findById(projectId).orElseThrow(() -> new RuntimeException("Project not found"));
+        Project project = projectRepository.findById(projectId).orElseThrow(() -> new ResourceNotFoundException("Project not found"));
         logSource.setProject(project);
+        validatePollUrlIfNeeded(logSource.getIngestionMode(), logSource.getPollEndpointUrl());
 
         String generatedSecret = null;
         String webhookUrl = null;
@@ -91,11 +94,12 @@ public class LogSourceController {
     @GetMapping("/log-sources/{sourceId}/status")
     public ResponseEntity<?> getLogSourceStatus(@PathVariable Long sourceId, @AuthenticationPrincipal User currentUser) {
         LogSourceEntity source = logSourceRepository.findById(sourceId)
-                .orElseThrow(() -> new RuntimeException("Source not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Source not found"));
         assertProjectAccess(source.getProject().getId(), currentUser);
-        
-        Optional<LogEntity> latestLog = logRepository.findFirstBySourceServiceOrderByTimestampDesc(source.getSourceName());
-        
+
+        Optional<LogEntity> latestLog = logRepository.findFirstByProject_IdAndSourceServiceOrderByTimestampDesc(
+                source.getProject().getId(), source.getSourceName());
+
         boolean hasReceived = latestLog.isPresent();
         Object lastEventAt = hasReceived ? latestLog.get().getTimestamp().toString() : null;
 
@@ -107,8 +111,9 @@ public class LogSourceController {
 
     @PutMapping("/log-sources/{sourceId}")
     public ResponseEntity<LogSourceEntity> updateLogSource(@PathVariable Long sourceId, @RequestBody LogSourceEntity logSource, @AuthenticationPrincipal User currentUser) {
-        LogSourceEntity existing = logSourceRepository.findById(sourceId).orElseThrow(() -> new RuntimeException("Source not found"));
+        LogSourceEntity existing = logSourceRepository.findById(sourceId).orElseThrow(() -> new ResourceNotFoundException("Source not found"));
         assertProjectAccess(existing.getProject().getId(), currentUser);
+        validatePollUrlIfNeeded(logSource.getIngestionMode(), logSource.getPollEndpointUrl());
         existing.setSourceName(logSource.getSourceName());
         existing.setIngestionMode(logSource.getIngestionMode());
         existing.setFieldMapping(logSource.getFieldMapping());
@@ -128,7 +133,7 @@ public class LogSourceController {
 
     @DeleteMapping("/log-sources/{sourceId}")
     public ResponseEntity<Void> deleteLogSource(@PathVariable Long sourceId, @AuthenticationPrincipal User currentUser) {
-        LogSourceEntity source = logSourceRepository.findById(sourceId).orElseThrow(() -> new RuntimeException("Source not found"));
+        LogSourceEntity source = logSourceRepository.findById(sourceId).orElseThrow(() -> new ResourceNotFoundException("Source not found"));
         assertProjectAccess(source.getProject().getId(), currentUser);
         logSourceRepository.deleteById(sourceId);
         return ResponseEntity.noContent().build();
@@ -136,7 +141,7 @@ public class LogSourceController {
 
     @PostMapping("/log-sources/{sourceId}/test")
     public ResponseEntity<?> testMapping(@PathVariable Long sourceId, @RequestBody String payload, @AuthenticationPrincipal User currentUser) {
-        LogSourceEntity source = logSourceRepository.findById(sourceId).orElseThrow(() -> new RuntimeException("Source not found"));
+        LogSourceEntity source = logSourceRepository.findById(sourceId).orElseThrow(() -> new ResourceNotFoundException("Source not found"));
         assertProjectAccess(source.getProject().getId(), currentUser);
         Optional<LogEntity> mapped = fieldMappingService.mapPayload(payload, source.getFieldMapping(), source.getSourceName());
         if (mapped.isPresent()) {
@@ -145,9 +150,15 @@ public class LogSourceController {
         return ResponseEntity.badRequest().body(Map.of("error", "Failed to map payload with provided configuration"));
     }
 
+    private void validatePollUrlIfNeeded(String ingestionMode, String pollEndpointUrl) {
+        if ("POLL".equalsIgnoreCase(ingestionMode) && pollEndpointUrl != null && !pollEndpointUrl.isBlank()) {
+            PublicUrls.requirePublic(pollEndpointUrl);
+        }
+    }
+
     private void assertProjectAccess(Long projectId, User user) {
         if (user == null) throw new ForbiddenException("Authentication is required");
-        Project project = projectRepository.findById(projectId).orElseThrow(() -> new RuntimeException("Project not found"));
+        Project project = projectRepository.findById(projectId).orElseThrow(() -> new ResourceNotFoundException("Project not found"));
         boolean isAdmin = user.getRoles().stream().anyMatch(role -> "ADMIN".equalsIgnoreCase(role.getRoleName()) || "ROLE_ADMIN".equalsIgnoreCase(role.getRoleName()));
         if (!isAdmin && !project.getOwner().getId().equals(user.getId())) throw new ForbiddenException("Only the project owner or an Administrator can manage this log source");
     }

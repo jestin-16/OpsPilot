@@ -37,6 +37,7 @@ export const LogManagement: React.FC = () => {
   const [classifications, setClassifications] = useState<
     Record<number, { category: string; severity: string; confidence: number }>
   >({});
+  const startClassification = useLatestRequest();
   const [classifying, setClassifying] = useState(false);
 
   // Pagination
@@ -74,10 +75,13 @@ export const LogManagement: React.FC = () => {
   }, []);
 
   useEffect(() => {
+    startClassification();
+    setClassifying(false);
+    setClassifications({});
     setSelectedLog(null);
     setLogs([]);
     void fetchData();
-  }, [fetchData]);
+  }, [fetchData, startClassification]);
 
   useEffect(() => {
     setCurrentPage(1);
@@ -177,23 +181,38 @@ export const LogManagement: React.FC = () => {
       .slice(0, 50);
     const pool = targets.length > 0 ? targets : paginatedLogs.slice(0, 25);
     if (pool.length === 0 || classifying) return;
+    const isCurrent = startClassification();
+    setError('');
     setClassifying(true);
+    setClassifications(prev => {
+      const next = { ...prev };
+      pool.forEach(log => { delete next[log.logId]; });
+      return next;
+    });
     try {
       const response = await api.classifyLogsBatch(pool.map((log) => log.message || ''));
+      if (!isCurrent()) return;
+      if (response.results?.length !== pool.length || ['Offline', 'Unavailable'].includes(response.engineMode)) {
+        setError('Log classification is unavailable. Try again later.');
+        return;
+      }
+      if (response.results.some(item => item.category === 'UNCLASSIFIED')) {
+        setError('Some logs could not be classified.');
+      }
       const next: Record<number, { category: string; severity: string; confidence: number }> = {};
       response.results?.forEach((item, index) => {
         const logItem = pool[index];
-        if (logItem && item && item.category && item.category !== 'NORMAL_TELEMETRY') {
+        if (logItem && item && item.category && !['NORMAL_TELEMETRY', 'UNCLASSIFIED'].includes(item.category)) {
           next[logItem.logId] = item;
         }
       });
       setClassifications((prev) => ({ ...prev, ...next }));
     } catch (err) {
-      setError(errorMessage(err, 'Failed to classify logs with AI engine'));
+      if (isCurrent()) setError(errorMessage(err, 'Failed to classify logs with AI engine'));
     } finally {
-      setClassifying(false);
+      if (isCurrent()) setClassifying(false);
     }
-  }, [paginatedLogs, classifying]);
+  }, [paginatedLogs, classifying, startClassification]);
 
   const getLevelBadge = (level: string) => {
     const l = level.toUpperCase();
@@ -380,7 +399,9 @@ export const LogManagement: React.FC = () => {
                           {classifications[log.logId] && (
                             <span
                               className="shrink-0 rounded-full border border-op-sage/35 bg-op-sage-soft px-2 py-0.5 text-[10px] font-semibold text-op-sage"
-                              title={`Confidence ${Math.round(classifications[log.logId].confidence * 100)}%`}
+                              title={classifications[log.logId].confidence > 0
+                                ? `Confidence ${Math.round(classifications[log.logId].confidence * 100)}%`
+                                : 'Rule match without a model confidence score'}
                             >
                               {classifications[log.logId].category}
                             </span>

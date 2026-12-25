@@ -1,7 +1,7 @@
 import { useSearchParams } from 'react-router-dom';
 import { IncidentInvestigations } from '../components/IncidentInvestigations';
 import { GuidedRemediation } from '../components/GuidedRemediation';
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { SidebarLayout } from '../components/SidebarLayout';
 import { useProject } from '../context/ProjectContext';
 import { api, type Project, type Incident } from '../services/api';
@@ -26,12 +26,18 @@ export const IncidentManagement: React.FC = () => {
   
   const { currentProjectId } = useProject();
   const [params, setParams] = useSearchParams();
-  const projectId = Number(params.get('project')) || currentProjectId || -1;
+  const rawProjectParam = params.get('project');
+  const projectId = Number(rawProjectParam) || currentProjectId || -1;
+  const section = params.get('section');
   const selectedIncident = incidents.find(row => row.id === Number(params.get('incident')) &&
-    (projectId === -1 || row.project?.id === projectId));
+    (projectId === -1 || row.project?.id === projectId) &&
+    (rawProjectParam == null || row.project?.id === Number(rawProjectParam)));
+  const remediationHeadingRef = useRef<HTMLHeadingElement | null>(null);
+  const focusedRemediationKeyRef = useRef<string | null>(null);
   const selectIncident = (incident?: Incident) => {
     setStatusError('');
     const next = new URLSearchParams(params);
+    next.delete('section');
     if (incident) next.set('incident', String(incident.id));
     else next.delete('incident');
     setParams(next, { replace: true });
@@ -58,6 +64,23 @@ export const IncidentManagement: React.FC = () => {
     });
     return () => { active = false; };
   }, [projectId, revision]);
+
+  useEffect(() => {
+    if (section !== 'remediation') {
+      focusedRemediationKeyRef.current = null;
+      return;
+    }
+    if (loading || !selectedIncident || !selectedIncident.project) return;
+    const focusKey = `${selectedIncident.project.id}:${selectedIncident.id}:${section}`;
+    if (focusedRemediationKeyRef.current === focusKey) return;
+    const heading = remediationHeadingRef.current ?? document.getElementById('guided-remediation-heading');
+    if (!heading) return;
+    focusedRemediationKeyRef.current = focusKey;
+    const prefersReducedMotion = typeof window.matchMedia === 'function'
+      && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    heading.focus?.({ preventScroll: true });
+    heading.scrollIntoView?.({ behavior: prefersReducedMotion ? 'auto' : 'smooth', block: 'start' });
+  }, [loading, section, selectedIncident]);
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -313,7 +336,7 @@ export const IncidentManagement: React.FC = () => {
                 {selectedIncident.project && (
                   <>
                     <IncidentInvestigations key={selectedIncident.id} incidentId={selectedIncident.id} />
-                    <GuidedRemediation key={`rem-${selectedIncident.id}`} incidentId={selectedIncident.id} />
+                    <GuidedRemediation key={`rem-${selectedIncident.id}`} incidentId={selectedIncident.id} headingRef={remediationHeadingRef} />
                   </>
                 )}
 

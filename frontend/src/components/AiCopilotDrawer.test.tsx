@@ -10,6 +10,7 @@ vi.mock('../services/api', () => ({
   api: {
     queryAiAssistant: vi.fn(),
     getAiHealth: vi.fn(),
+    getAiCapabilities: vi.fn(),
     getAiModelInfo: vi.fn(),
     executeRemediation: vi.fn(),
     investigate: vi.fn(),
@@ -23,11 +24,11 @@ describe('AiCopilotDrawer Component', () => {
     window.HTMLElement.prototype.scrollIntoView = vi.fn();
   });
 
-  it('renders the floating action button with 1ms SLM indicator', () => {
+  it('renders the floating action without fabricated telemetry', () => {
     render(<AiCopilotDrawer />);
     expect(screen.getByRole('button', { name: /open ai copilot/i })).toBeInTheDocument();
     expect(screen.getByText('AIOps Copilot')).toBeInTheDocument();
-    expect(screen.getByText('1ms SLM')).toBeInTheDocument();
+    expect(screen.queryByText('1ms SLM')).not.toBeInTheDocument();
   });
 
   it('opens drawer and displays welcome message and quick prompt chips', async () => {
@@ -38,8 +39,35 @@ describe('AiCopilotDrawer Component', () => {
 
     expect(screen.getByRole('complementary', { name: /opspilot sovereign ai copilot/i })).toBeInTheDocument();
     expect(screen.getByText('OpsPilot Sovereign Copilot')).toBeInTheDocument();
-    expect(screen.getByText(/Dual-Pooling Neural Transformer/i)).toBeInTheDocument();
+    expect(screen.getByText(/Ask about project health/i)).toBeInTheDocument();
+    expect(await screen.findByText('Status unknown')).toBeInTheDocument();
+    expect(screen.queryByText('1ms')).not.toBeInTheDocument();
     expect(screen.getByText(/Diagnose active pod CrashLoopBackOff errors/i)).toBeInTheDocument();
+  });
+
+  it('discards late replies and history when switching projects', async () => {
+    const user = userEvent.setup();
+    let finish!: (value: Awaited<ReturnType<typeof api.queryAiAssistant>>) => void;
+    vi.mocked(api.queryAiAssistant).mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+    const drawer = (currentProjectId: number) => (
+      <ProjectContext.Provider value={{
+        projects: [], projectsLoading: false, projectsError: false, currentProject: null,
+        currentProjectId, selectProject: vi.fn(), refreshProjects: vi.fn(),
+      }}>
+        <AiCopilotDrawer />
+      </ProjectContext.Provider>
+    );
+    const { rerender } = render(drawer(8));
+    await user.click(screen.getByRole('button', { name: /open ai copilot/i }));
+    await user.type(screen.getByPlaceholderText(/ask sovereign model/i), 'Old project query');
+    await user.click(screen.getByRole('button', { name: /send query/i }));
+    rerender(drawer(9));
+    await act(async () => finish({
+      query: 'Old project query', summary: 'Old project reply', rootCause: '', confidence: '',
+      suggestedRemediation: '', correlatedDeploymentId: null, correlatedDeploymentVersion: null, correlatedLogs: [],
+    }));
+    expect(screen.queryByText(/Old project/)).not.toBeInTheDocument();
+    expect(screen.getByPlaceholderText(/ask sovereign model/i)).toBeEnabled();
   });
 
   it('submits a user prompt, calls api.queryAiAssistant, and renders response', async () => {
@@ -75,8 +103,8 @@ describe('AiCopilotDrawer Component', () => {
 
     await waitFor(() => {
       expect(screen.getByText(/HikariCP connection pool exhausted by unindexed queries/i)).toBeInTheDocument();
-      expect(screen.getAllByText(/OpsPilot-NeuralTransformer-v2 \(ONNX-INT8\)/i).length).toBeGreaterThanOrEqual(2);
-      expect(screen.getAllByText('1ms').length).toBeGreaterThanOrEqual(1);
+      expect(screen.getAllByText(/OpsPilot-NeuralTransformer-v2 \(ONNX-INT8\)/i).length).toBe(1);
+      expect(screen.getByText('1ms')).toBeInTheDocument();
     });
   });
 
@@ -218,13 +246,19 @@ describe('AiCopilotDrawer Component', () => {
 
   it('displays live ONNX engine health and expandable model telemetry specs', async () => {
     const user = userEvent.setup();
+    vi.mocked(api.getAiCapabilities).mockResolvedValueOnce({
+      ready: true, remediation_ready: false, engine_mode: 'ONNX-INT8', classes_count: 22,
+      feature_map: {
+        logs: { feature: 'Log classification', endpoints: ['/classify'], models: ['Transformer'], classes: 'ALL_22_CLASSES' },
+      },
+    });
     vi.mocked(api.getAiHealth).mockResolvedValueOnce({
       status: 'UP',
       service: 'opspilot-ai-service',
       ready: true,
       model: 'OpsPilot-NeuralTransformer-v2',
       engine_mode: 'ONNX-INT8',
-      classes: 15,
+      classes: 22,
     });
     vi.mocked(api.getAiModelInfo).mockResolvedValueOnce({
       model_name: 'OpsPilot-NeuralTransformer-v2 (Deep Dual-Pooling)',
@@ -233,17 +267,20 @@ describe('AiCopilotDrawer Component', () => {
       device: 'cpu',
       privacy: '100% On-Premise Zero Data Exfiltration',
       engine_mode: 'ONNX-INT8',
-      classes: 15,
+      classes: 22,
     });
 
     render(<AiCopilotDrawer />);
     await user.click(screen.getByRole('button', { name: /open ai copilot/i }));
 
     expect(await screen.findByText('ONNX-INT8 · LIVE')).toBeInTheDocument();
-    expect(screen.getByText('ONNX-INT8 · 15 Fault Classes')).toBeInTheDocument();
+    expect(screen.getByText('22 telemetry classes')).toBeInTheDocument();
 
     const specsButton = screen.getByRole('button', { name: /inspect sovereign model specs/i });
     await user.click(specsButton);
+    await user.click(await screen.findByText(/mapped features/));
+    expect(screen.getByText('Log classification')).toBeInTheDocument();
+    expect(screen.getByText('ALL 22 CLASSES')).toBeInTheDocument();
     expect(screen.getByText(/Deep Transformer Encoder/i)).toBeInTheDocument();
     expect(screen.getByText(/99\.57% test accuracy/i)).toBeInTheDocument();
   });

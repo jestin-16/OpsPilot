@@ -61,6 +61,19 @@ describe('LogManagement Page', () => {
     expect(screen.getByText('Health probe succeeded')).toBeInTheDocument();
   });
 
+  it('reports unavailable classification without attaching fault labels', async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.classifyLogsBatch).mockResolvedValueOnce({
+      engineMode: 'Offline', inferenceTimeMs: 0,
+      results: [{ category: 'UNCLASSIFIED', severity: 'UNKNOWN', confidence: 0 }],
+    });
+    render(<MemoryRouter><LogManagement /></MemoryRouter>);
+    await screen.findByText(/cgroup out of memory/i);
+    await user.click(screen.getByRole('button', { name: /classify errors/i }));
+    expect(await screen.findByText(/classification is unavailable/i)).toBeInTheDocument();
+    expect(screen.queryByText('UNCLASSIFIED')).not.toBeInTheDocument();
+  });
+
   it('classifies visible severe logs with AI batch API and dispatches Copilot triage', async () => {
     const user = userEvent.setup();
     const copilotSpy = vi.spyOn(copilotEvents, 'openAiCopilot');

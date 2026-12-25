@@ -263,7 +263,7 @@ class BaselineLogTransformer(nn.Module):
         encoder_layer = nn.TransformerEncoderLayer(
             d_model=d_model, nhead=nhead, dim_feedforward=dim_feedforward, dropout=0.1, batch_first=True
         )
-        self.transformer = nn.TransformerEncoder(encoder_layer, num_layers=1)
+        self.transformer = nn.TransformerEncoder(encoder_layer, num_layers=1, enable_nested_tensor=False)
         self.fc = nn.Linear(d_model, num_classes)
 
     def forward(self, x):

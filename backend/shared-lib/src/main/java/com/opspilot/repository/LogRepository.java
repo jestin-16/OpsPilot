@@ -20,6 +20,8 @@ public interface LogRepository extends JpaRepository<LogEntity, Long>, org.sprin
     
     java.util.Optional<LogEntity> findFirstBySourceServiceOrderByTimestampDesc(String sourceService);
 
+    java.util.Optional<LogEntity> findFirstByProject_IdAndSourceServiceOrderByTimestampDesc(Long projectId, String sourceService);
+
     /** One project's logs (attached directly or through a deployment) in a time window, newest first. */
     @Query("SELECT l FROM LogEntity l LEFT JOIN l.deployment d WHERE " +
            "(l.project.id = :projectId OR d.project.id = :projectId) AND " +
@@ -63,6 +65,39 @@ public interface LogRepository extends JpaRepository<LogEntity, Long>, org.sprin
             org.springframework.data.domain.Pageable page
     );
     
+    /** Keyset-paginated severe webhook metadata candidates for exact JSON source matching across dialects. */
+    @Query("SELECT l.logId, l.metadata FROM LogEntity l " +
+           "WHERE l.project.id = :projectId " +
+           "AND l.sourceType = :sourceType " +
+           "AND UPPER(l.logLevel) IN ('ERROR', 'FATAL', 'CRITICAL') " +
+           "AND l.timestamp >= :from AND l.timestamp <= :to " +
+           "AND l.metadata IS NOT NULL " +
+           "AND l.logId > :afterId " +
+           "ORDER BY l.logId ASC")
+    List<Object[]> findSevereMetadataBatchAfter(
+            @Param("projectId") Long projectId,
+            @Param("sourceType") String sourceType,
+            @Param("from") java.time.LocalDateTime from,
+            @Param("to") java.time.LocalDateTime to,
+            @Param("afterId") Long afterId,
+            org.springframework.data.domain.Pageable page);
+
+    /** Bounded severe-log count for a specific source serialized into the TEXT metadata column. */
+    @Query("SELECT COUNT(l) FROM LogEntity l " +
+           "WHERE l.project.id = :projectId " +
+           "AND l.sourceType = :sourceType " +
+           "AND UPPER(l.logLevel) IN ('ERROR', 'FATAL', 'CRITICAL') " +
+           "AND l.timestamp >= :from AND l.timestamp <= :to " +
+           "AND l.metadata IS NOT NULL " +
+           "AND (l.metadata LIKE :metadataCompact OR l.metadata LIKE :metadataSpaced)")
+    long countSevereLogsForMetadataSource(
+            @Param("projectId") Long projectId,
+            @Param("sourceType") String sourceType,
+            @Param("metadataCompact") String metadataCompact,
+            @Param("metadataSpaced") String metadataSpaced,
+            @Param("from") java.time.LocalDateTime from,
+            @Param("to") java.time.LocalDateTime to);
+
     @org.springframework.data.jpa.repository.Modifying
     @Query("DELETE FROM LogEntity l WHERE l.deployment.id IN (SELECT d.id FROM Deployment d WHERE d.project.id = :projectId) OR l.project.id = :projectId")
     void deleteLogsByProjectId(@Param("projectId") Long projectId);

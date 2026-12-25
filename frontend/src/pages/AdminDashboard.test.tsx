@@ -54,7 +54,7 @@ describe('AdminDashboard Page', () => {
       ready: true,
       model: 'OpsPilot-NeuralTransformer-v2',
       engine_mode: 'ONNX-INT8',
-      classes: 15,
+      classes: 22,
     });
     vi.mocked(api.getAiModelInfo).mockResolvedValue({
       model_name: 'OpsPilot-NeuralTransformer-v2 (Deep Dual-Pooling)',
@@ -63,14 +63,14 @@ describe('AdminDashboard Page', () => {
       device: 'cpu',
       privacy: '100% On-Premise',
       engine_mode: 'ONNX-INT8',
-      classes: 15,
+      classes: 22,
     });
     vi.mocked(api.getAiMetrics).mockResolvedValue({
       engine_mode: 'ONNX-INT8',
       ready: true,
       remediation_ready: true,
       vocab_size: 3801,
-      classes: 15,
+      classes: 22,
       test_accuracy: 99.88,
       macro_f1: 99.72,
       benchmark: {
@@ -99,7 +99,7 @@ describe('AdminDashboard Page', () => {
       expect(screen.getByText('ONNX-INT8 · UP')).toBeInTheDocument();
     });
 
-    expect(screen.getByText(/15 fault classes · 3801 tokens · 1\.32ms INT8/i)).toBeInTheDocument();
+    expect(screen.getByText(/22 telemetry classes · 3801 tokens · 1\.32ms INT8/i)).toBeInTheDocument();
     expect(screen.getByText('SLO_CREATED')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /live operations/i })).toHaveAttribute('href', '/operations');
     expect(screen.getByRole('link', { name: /governance/i })).toHaveAttribute('href', '/admin');

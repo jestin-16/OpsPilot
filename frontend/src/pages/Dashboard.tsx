@@ -17,6 +17,7 @@ import {
 } from '../services/api';
 import type { TimelineEvent } from '../components/Timeline';
 import { Button } from '../components/Button';
+import { SpecularButton } from '../components/SpecularButton';
 import {
   Rocket, Activity, RefreshCw, AlertCircle, Terminal, Plus,
   CheckCircle2, ArrowUpRight, Cpu, Box, Radio, ShieldAlert,
@@ -544,7 +545,7 @@ export const Dashboard: React.FC = () => {
                 onToggleAutoRefresh={toggleAutoRefresh}
               />
 
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2.5">
                 <Button
                   variant="secondary"
                   onClick={() => void fetchData(true)}
@@ -554,14 +555,13 @@ export const Dashboard: React.FC = () => {
                   <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
                   <span>Refresh</span>
                 </Button>
-                <Button
-                  variant="primary"
+                <SpecularButton
+                  size="xs"
                   onClick={() => navigate('/projects/new')}
-                  className="gap-2 shadow-sm"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>New Project</span>
-                </Button>
+                </SpecularButton>
               </div>
             </div>
           </div>

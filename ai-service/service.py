@@ -8,7 +8,7 @@ import time
 from typing import List, Optional
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from engine import (
     OpsPilotAiEngine,
@@ -72,7 +72,7 @@ class ClassifyResponse(BaseModel):
 
 
 class BatchClassifyRequest(BaseModel):
-    logMessages: List[str] = []
+    logMessages: List[str] = Field(default_factory=list, max_length=100)
 
 
 class BatchClassifyResponse(BaseModel):
@@ -110,12 +110,14 @@ def model_info():
     acc = engine.model_metadata.get("test_accuracy")
     macro_f1 = engine.model_metadata.get("macro_f1")
     ds_stats = engine.model_metadata.get("dataset_stats", {})
-    unique_total = ds_stats.get("unique_samples")
+    test_total = ds_stats.get("test_samples") or engine.model_metadata.get("test_samples")
     ood = engine.model_metadata.get("ood_benchmark", {})
     ollama = agent.get_ollama_status()
 
-    if acc is not None and macro_f1 is not None and unique_total:
-        acc_str = f"{acc}% deduplicated test accuracy ({macro_f1}% macro-F1) across {unique_total:,} unique logs"
+    if not engine.is_neural_ready:
+        acc_str = "Unavailable (classifier offline)"
+    elif acc is not None and macro_f1 is not None and test_total:
+        acc_str = f"{acc}% test accuracy ({macro_f1}% macro-F1) on {test_total:,} held-out logs"
     elif acc is not None and macro_f1 is not None:
         acc_str = f"{acc}% test accuracy ({macro_f1}% macro-F1)"
     else:
@@ -139,7 +141,7 @@ def model_info():
         "engine_mode": engine.engine_mode,
         "warmup_ms": engine.warmup_ms,
         "device": engine.device,
-        "privacy": "100% On-Premise Zero Data Exfiltration",
+        "privacy": "Log classification runs in the AI service",
     }
 
 
@@ -203,7 +205,7 @@ def chat(request: ChatRequest):
     return ChatResponse(
         reply=reply,
         model=f"OpsPilot-NeuralTransformer-v2 ({engine.engine_mode})",
-        inferenceTimeMs=max(elapsed, 1),
+        inferenceTimeMs=elapsed,
     )
 
 
@@ -228,7 +230,7 @@ def classify(request: ClassifyRequest):
 @app.post("/api/v1/ai/classify/batch", response_model=BatchClassifyResponse)
 def classify_batch(request: BatchClassifyRequest):
     start = time.perf_counter()
-    messages = (request.logMessages or [])[:100]
+    messages = request.logMessages
     preds = engine.classify_logs_batch(messages)
     items = [
         ClassifyResponse(
@@ -242,7 +244,7 @@ def classify_batch(request: BatchClassifyRequest):
     return BatchClassifyResponse(
         results=items,
         engineMode=engine.engine_mode,
-        inferenceTimeMs=max(elapsed, 1),
+        inferenceTimeMs=elapsed,
     )
 
 

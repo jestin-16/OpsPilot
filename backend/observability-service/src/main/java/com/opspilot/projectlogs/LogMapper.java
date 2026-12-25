@@ -89,7 +89,7 @@ public final class LogMapper {
     }
 
     /** JSON fragment that appears in the stored metadata column for key=value (used for LIKE filtering). */
-    static String metadataFragment(String key, String value) {
+    public static String metadataFragment(String key, String value) {
         return write(Map.of(key, value)).replaceAll("^\\{|}$", "");
     }
 }

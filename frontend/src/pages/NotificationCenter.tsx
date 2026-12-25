@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback, useMemo } from 'react';
+import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { SidebarLayout } from '../components/SidebarLayout';
 import { api, type NotificationItem } from '../services/api';
@@ -38,26 +38,29 @@ interface ToolMeta {
 }
 
 function classifyTool(n: NotificationItem): ToolMeta {
-  if (n.type === 'METRIC_ANOMALY' || n.sourceType === 'PROMETHEUS') {
-    return {
-      tab: 'metrics',
-      label: 'Prometheus',
-      badgeClass: 'bg-amber-500/10 text-amber-600',
-      deepLinkPath: n.projectId ? '/operations?project=' + n.projectId : '/operations',
-      deepLinkLabel: 'Inspect metric context →',
-      icon: <Activity className="h-4 w-4" />,
-    };
-  }
   const raw = `${n.sourceType ?? ''} ${n.type ?? ''} ${n.title ?? ''} ${n.message ?? ''}`.toUpperCase();
+  const source = n.sourceType?.trim().toUpperCase() ?? '';
+  const type = n.type?.trim().toUpperCase() ?? '';
 
-  if (
-    raw.includes('GITHUB') ||
-    raw.includes('PIPELINE') ||
-    raw.includes('JENKINS') ||
-    raw.includes('GITLAB') ||
-    raw.includes('PULL_REQUEST') ||
-    n.pipelineRunId != null
-  ) {
+  const cicdMeta = (): ToolMeta => {
+    const isExternalNonGithub =
+      source === 'GITLAB' ||
+      source === 'GITLAB_CI' ||
+      source === 'JENKINS' ||
+      (source !== 'GITHUB_ACTIONS' &&
+        source !== 'GITHUB' &&
+        source !== 'PULL_REQUEST' &&
+        (raw.includes('GITLAB') || raw.includes('JENKINS')));
+    if (isExternalNonGithub) {
+      return {
+        tab: 'cicd',
+        label: n.sourceType?.replace(/_/g, ' ') || (raw.includes('GITLAB') ? 'GitLab CI' : 'Jenkins'),
+        badgeClass: 'git-badge-fail',
+        deepLinkPath: n.pipelineRunId ? `/pipelines/${n.pipelineRunId}` : '/pipelines',
+        deepLinkLabel: n.pipelineRunId ? 'Inspect Pipeline Run →' : 'Open Pipelines →',
+        icon: <GitBranch className="h-3.5 w-3.5" />,
+      };
+    }
     return {
       tab: 'cicd',
       label: n.sourceType?.replace(/_/g, ' ') || 'CI/CD',
@@ -66,38 +69,32 @@ function classifyTool(n: NotificationItem): ToolMeta {
       deepLinkLabel: n.pipelineRunId ? 'Inspect Workflow Logs →' : 'Open GitHub Activity →',
       icon: <GitBranch className="h-3.5 w-3.5" />,
     };
-  }
-  if (raw.includes('KUBE') || raw.includes('POD') || raw.includes('CRASHLOOP') || raw.includes('K8S')) {
-    return {
-      tab: 'kubernetes',
-      label: 'Kubernetes',
-      badgeClass: 'git-badge-fail',
-      deepLinkPath: '/kubernetes',
-      deepLinkLabel: 'Open Kubernetes Workloads →',
-      icon: <Server className="h-3.5 w-3.5" />,
-    };
-  }
-  if (raw.includes('DOCKER') || raw.includes('CONTAINER')) {
-    return {
-      tab: 'docker',
-      label: 'Docker',
-      badgeClass: 'git-badge-warn',
-      deepLinkPath: '/docker',
-      deepLinkLabel: 'Open Docker Containers →',
-      icon: <Box className="h-3.5 w-3.5" />,
-    };
-  }
-  if (raw.includes('BLACKBOX') || raw.includes('PROBE') || raw.includes('TLS') || raw.includes('HTTP 5')) {
-    return {
-      tab: 'blackbox',
-      label: 'Blackbox Probe',
-      badgeClass: 'git-badge-warn',
-      deepLinkPath: '/blackbox',
-      deepLinkLabel: 'Open Blackbox Probes →',
-      icon: <Globe className="h-3.5 w-3.5" />,
-    };
-  }
-  if (raw.includes('DEPLOY')) {
+  };
+  const kubernetesMeta = (): ToolMeta => ({
+    tab: 'kubernetes',
+    label: 'Kubernetes',
+    badgeClass: 'git-badge-fail',
+    deepLinkPath: '/kubernetes',
+    deepLinkLabel: 'Open Kubernetes Workloads →',
+    icon: <Server className="h-3.5 w-3.5" />,
+  });
+  const dockerMeta = (): ToolMeta => ({
+    tab: 'docker',
+    label: 'Docker',
+    badgeClass: 'git-badge-warn',
+    deepLinkPath: '/docker',
+    deepLinkLabel: 'Open Docker Containers →',
+    icon: <Box className="h-3.5 w-3.5" />,
+  });
+  const blackboxMeta = (): ToolMeta => ({
+    tab: 'blackbox',
+    label: 'Blackbox Probe',
+    badgeClass: 'git-badge-warn',
+    deepLinkPath: '/blackbox',
+    deepLinkLabel: 'Open Blackbox Probes →',
+    icon: <Globe className="h-3.5 w-3.5" />,
+  });
+  const deploymentMeta = (): ToolMeta => {
     const isFailed = raw.includes('FAIL') || raw.includes('ERROR');
     return {
       tab: 'deployments',
@@ -107,15 +104,84 @@ function classifyTool(n: NotificationItem): ToolMeta {
       deepLinkLabel: 'Open Deployments →',
       icon: <Rocket className="h-3.5 w-3.5" />,
     };
-  }
-  return {
+  };
+  const metricsMeta = (label = 'Prometheus'): ToolMeta => ({
+    tab: 'metrics',
+    label,
+    badgeClass: 'bg-amber-500/10 text-amber-600',
+    deepLinkPath: n.projectId ? '/operations?project=' + n.projectId : '/operations',
+    deepLinkLabel: 'Inspect metric context →',
+    icon: <Activity className="h-4 w-4" />,
+  });
+  const logsMeta = (isIncident: boolean): ToolMeta => ({
     tab: 'logs',
     label: n.sourceType?.replace(/_/g, ' ') || 'Logs & Alerts',
     badgeClass: raw.includes('RESOLVED') || raw.includes('SUCCESS') ? 'git-badge-pass' : 'git-badge-warn',
-    deepLinkPath: raw.includes('INCIDENT') ? '/incidents' : '/logs',
-    deepLinkLabel: raw.includes('INCIDENT') ? 'Open Incident Management →' : 'Open System Logs →',
+    deepLinkPath: isIncident ? '/incidents' : '/logs',
+    deepLinkLabel: isIncident ? 'Open Incident Management →' : 'Open System Logs →',
     icon: <FileText className="h-3.5 w-3.5" />,
-  };
+  });
+
+  // Recognized sourceType decides both tab and destination regardless of message wording.
+  switch (source) {
+    case 'PROMETHEUS':
+      return metricsMeta('Prometheus');
+    case 'ANOMALY':
+      return metricsMeta('Metric Anomaly');
+    case 'SLO':
+      return metricsMeta('SLO');
+    case 'CAPACITY_COST':
+      return metricsMeta('Capacity & Cost');
+    case 'GITHUB_ACTIONS':
+    case 'GITHUB':
+    case 'GITLAB':
+    case 'GITLAB_CI':
+    case 'JENKINS':
+    case 'PULL_REQUEST':
+      return cicdMeta();
+    case 'KUBERNETES':
+      return kubernetesMeta();
+    case 'DOCKER':
+      return dockerMeta();
+    case 'BLACKBOX':
+      return blackboxMeta();
+    case 'DEPLOYMENT':
+      return deploymentMeta();
+    case 'SYSTEM_LOGS':
+      return logsMeta(false);
+    case 'INCIDENT':
+      return logsMeta(true);
+    default:
+      break;
+  }
+
+  // Legacy inference when sourceType is missing or unknown.
+  if (type === 'METRIC_ANOMALY') {
+    return metricsMeta('Prometheus');
+  }
+  if (
+    raw.includes('GITHUB') ||
+    raw.includes('PIPELINE') ||
+    raw.includes('JENKINS') ||
+    raw.includes('GITLAB') ||
+    raw.includes('PULL_REQUEST') ||
+    n.pipelineRunId != null
+  ) {
+    return cicdMeta();
+  }
+  if (raw.includes('KUBE') || raw.includes('POD') || raw.includes('CRASHLOOP') || raw.includes('K8S')) {
+    return kubernetesMeta();
+  }
+  if (raw.includes('DOCKER') || raw.includes('CONTAINER')) {
+    return dockerMeta();
+  }
+  if (raw.includes('BLACKBOX') || raw.includes('PROBE') || raw.includes('TLS') || raw.includes('HTTP 5')) {
+    return blackboxMeta();
+  }
+  if (raw.includes('DEPLOY')) {
+    return deploymentMeta();
+  }
+  return logsMeta(raw.includes('INCIDENT'));
 }
 
 export const NotificationCenter: React.FC = () => {
@@ -132,22 +198,41 @@ export const NotificationCenter: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [analyzingId, setAnalyzingId] = useState<number | null>(null);
+  const hasLoadedRef = useRef(false);
+  const fetchSeqRef = useRef(0);
+  const analyzedTimestampsRef = useRef<Map<number, number>>(new Map());
 
   const fetchNotifications = useCallback(async (isManual = false) => {
+    const seq = ++fetchSeqRef.current;
+    const startedAt = Date.now();
     if (isManual) setRefreshing(true);
     try {
       const data = await api.getNotifications();
-      setNotifications(data);
+      if (seq !== fetchSeqRef.current) return;
+      hasLoadedRef.current = true;
+      setNotifications((prev) => {
+        const prevById = new Map(prev.map((n) => [n.notificationId, n]));
+        return data.map((item) => {
+          const analyzedAt = analyzedTimestampsRef.current.get(item.notificationId);
+          if (analyzedAt && analyzedAt >= startedAt) {
+            return prevById.get(item.notificationId) ?? item;
+          }
+          return item;
+        });
+      });
       setError('');
     } catch (err) {
-      if (isManual || notifications.length === 0) {
+      if (seq !== fetchSeqRef.current) return;
+      if (isManual || !hasLoadedRef.current) {
         setError(errorMessage(err, 'Could not fetch notifications. Check connection.'));
       }
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      if (seq === fetchSeqRef.current) {
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
-  }, [notifications.length]);
+  }, []);
 
   useEffect(() => {
     fetchNotifications();
@@ -179,6 +264,7 @@ export const NotificationCenter: React.FC = () => {
     setAnalyzingId(id);
     try {
       const updated = await api.analyzeNotification(id);
+      analyzedTimestampsRef.current.set(id, Date.now());
       setNotifications((prev) =>
         prev.map((n) => (n.notificationId === id ? updated : n)),
       );
@@ -588,9 +674,18 @@ export const NotificationCenter: React.FC = () => {
                       )}
 
                       {selected.incidentId && selected.projectId && (
-                        <Link className="text-sm font-semibold underline" to={`/incidents?incident=${selected.incidentId}&project=${selected.projectId}`}>
-                          Investigate incident #{selected.incidentId} →
-                        </Link>
+                        <div className="flex flex-wrap items-center gap-3">
+                          <Link className="text-sm font-semibold underline" to={`/incidents?incident=${selected.incidentId}&project=${selected.projectId}`}>
+                            Investigate incident #{selected.incidentId} →
+                          </Link>
+                          <Link
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-op-border bg-op-raised px-3 py-1.5 text-xs font-semibold text-op-fg hover:border-op-border-strong transition-colors"
+                            to={`/incidents?incident=${selected.incidentId}&project=${selected.projectId}&section=remediation`}
+                          >
+                            <Wrench className="h-3.5 w-3.5 text-op-sage" />
+                            <span>Open Guided Remediation →</span>
+                          </Link>
+                        </div>
                       )}
                       {selected.projectId && <Link className="text-sm underline" to={'/operations?project=' + selected.projectId}>View project timeline →</Link>}
                       {/* Bottom Action Strip: Deep Link + Copilot */}

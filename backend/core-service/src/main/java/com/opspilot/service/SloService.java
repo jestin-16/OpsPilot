@@ -1,9 +1,14 @@
 package com.opspilot.service;
 
+import com.opspilot.entity.NotificationEntity;
 import com.opspilot.entity.User;
 import com.opspilot.exception.ResourceNotFoundException;
 import com.opspilot.security.ProjectScope;
+import com.opspilot.security.credential.CredentialMasker;
 import com.opspilot.validation.FormChecks;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.support.GeneratedKeyHolder;
 import org.springframework.stereotype.Service;
@@ -14,6 +19,7 @@ import java.math.RoundingMode;
 import java.sql.PreparedStatement;
 import java.sql.Timestamp;
 import java.sql.Types;
+import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
@@ -69,14 +75,29 @@ public class SloService {
             List<BreachAttribution> recentBreaches
     ) {}
 
+    private static final Logger log = LoggerFactory.getLogger(SloService.class);
+
     private final JdbcTemplate db;
     private final ProjectScope scope;
     private final ProjectMetrics metrics;
+    private final ErrorNotificationAiService errorNotificationAiService;
+    private Clock clock = Clock.systemDefaultZone();
 
     public SloService(JdbcTemplate db, ProjectScope scope, ProjectMetrics metrics) {
+        this(db, scope, metrics, null);
+    }
+
+    @Autowired
+    public SloService(JdbcTemplate db, ProjectScope scope, ProjectMetrics metrics,
+                      @Autowired(required = false) ErrorNotificationAiService errorNotificationAiService) {
         this.db = db;
         this.scope = scope;
         this.metrics = metrics;
+        this.errorNotificationAiService = errorNotificationAiService;
+    }
+
+    void setClock(Clock clock) {
+        this.clock = clock != null ? clock : Clock.systemDefaultZone();
     }
 
     @Transactional
@@ -201,6 +222,16 @@ public class SloService {
     @Transactional
     public SloStatus evaluateProbeSamples(long projectId, long sloId, List<ProbeSample> samples, User user) {
         scope.require(projectId, user);
+        return evaluateProbeSamplesInternal(projectId, sloId, samples);
+    }
+
+    /** Internal scheduler path for automated Blackbox SLO checks (no user principal). */
+    @Transactional
+    public SloStatus evaluateScheduledProbeSamples(long projectId, long sloId, List<ProbeSample> samples) {
+        return evaluateProbeSamplesInternal(projectId, sloId, samples);
+    }
+
+    private SloStatus evaluateProbeSamplesInternal(long projectId, long sloId, List<ProbeSample> samples) {
         if (samples == null || samples.isEmpty()) {
             throw new IllegalArgumentException("At least one probe sample is required");
         }
@@ -214,15 +245,20 @@ public class SloService {
                 .filter(s -> s.success() == 1 && s.latencyMs() > 0 && s.latencyMs() <= row.latencyTargetMs())
                 .count();
         long failedCount = samples.stream().filter(s -> s.success() != 1).count();
-        double avgLatency = samples.stream().mapToDouble(ProbeSample::latencyMs).average().orElse(0);
+        OptionalDouble avgLatencyOpt = samples.stream()
+                .mapToDouble(ProbeSample::latencyMs)
+                .filter(ms -> ms > 0)
+                .average();
+        Double avgLatency = avgLatencyOpt.isPresent() ? avgLatencyOpt.getAsDouble() : null;
         double metPct = 100.0 * okWithinLimit / total;
         double errPct = 100.0 * failedCount / total;
         double allowedErr = Math.max(0.001, 100.0 - row.availabilityTarget().doubleValue());
         double burnRate = (100.0 - metPct) / allowedErr;
-        boolean breaching = metPct < row.availabilityTarget().doubleValue() || avgLatency > row.latencyTargetMs();
+        boolean latencyBreach = avgLatency != null && avgLatency > row.latencyTargetMs();
+        boolean breaching = metPct < row.availabilityTarget().doubleValue() || latencyBreach;
 
         if (breaching) {
-            String breachType = avgLatency > row.latencyTargetMs() && failedCount == 0 ? "LATENCY" : "AVAILABILITY";
+            String breachType = latencyBreach && failedCount == 0 ? "LATENCY" : "AVAILABILITY";
             double observed = "LATENCY".equals(breachType) ? avgLatency : metPct;
             double target = "LATENCY".equals(breachType) ? row.latencyTargetMs() : row.availabilityTarget().doubleValue();
             recordAttributedBreach(row, breachType, observed, target, burnRate);
@@ -237,7 +273,7 @@ public class SloService {
     }
 
     private void recordAttributedBreach(SloRow row, String breachType, double observed, double target, double burnRate) {
-        LocalDateTime now = LocalDateTime.now().truncatedTo(ChronoUnit.MICROS);
+        LocalDateTime now = LocalDateTime.now(clock).truncatedTo(ChronoUnit.MICROS);
         Integer recent = db.queryForObject("""
                 SELECT COUNT(*) FROM slo_breach_attributions
                 WHERE slo_id = ? AND breach_type = ? AND detected_at >= ?
@@ -293,17 +329,52 @@ public class SloService {
                 ? "Breach detected for " + row.service() + " (" + row.environment() + "); no deployments, incidents, or commits recorded in the preceding 2 hours."
                 : "Attributed to recent change(s): " + String.join("; ", causes) + ".";
 
-        db.update("""
+        BigDecimal observedScaled = BigDecimal.valueOf(observed).setScale(3, RoundingMode.HALF_UP);
+        BigDecimal targetScaled = BigDecimal.valueOf(target).setScale(3, RoundingMode.HALF_UP);
+        BigDecimal burnScaled = BigDecimal.valueOf(Math.max(0, burnRate)).setScale(3, RoundingMode.HALF_UP);
+
+        int inserted = db.update("""
                 INSERT INTO slo_breach_attributions (
                     slo_id, project_id, breach_type, observed_value, target_value, burn_rate,
                     attributed_deployment_id, attributed_incident_id, attribution_summary, detected_at
                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 row.id(), row.projectId(), breachType,
-                BigDecimal.valueOf(observed).setScale(3, RoundingMode.HALF_UP),
-                BigDecimal.valueOf(target).setScale(3, RoundingMode.HALF_UP),
-                BigDecimal.valueOf(Math.max(0, burnRate)).setScale(3, RoundingMode.HALF_UP),
+                observedScaled, targetScaled, burnScaled,
                 depId, incId, summary, Timestamp.valueOf(now));
+
+        if (inserted > 0) {
+            emitBreachNotification(row, breachType, observedScaled, targetScaled, burnScaled, incId, summary, now);
+        }
+    }
+
+    private void emitBreachNotification(SloRow row, String breachType, BigDecimal observed, BigDecimal target,
+                                        BigDecimal burnRate, Long incidentId, String summary, LocalDateTime detectedAt) {
+        if (errorNotificationAiService == null) {
+            return;
+        }
+        String sourceType = row.probeUrl() != null && !row.probeUrl().isBlank() ? "BLACKBOX" : "PROMETHEUS";
+        String units = "LATENCY".equals(breachType) ? "ms" : "%";
+        String message = String.format(
+                "SLO '%s' (%s/%s) breached %s at %s: observed %s %s vs target %s %s (burn rate %sx). %s",
+                row.name(), row.service(), row.environment(), breachType, detectedAt,
+                observed.toPlainString(), units, target.toPlainString(), units, burnRate.toPlainString(), summary);
+
+        NotificationEntity notification = new NotificationEntity();
+        notification.setType("SLO_BREACH");
+        notification.setSourceType(sourceType);
+        notification.setProjectId(row.projectId());
+        notification.setIncidentId(incidentId);
+        notification.setTitle("SLO Breach · " + row.name() + " (" + breachType + ")");
+        notification.setMessage(CredentialMasker.mask(message));
+        notification.setRead(false);
+        try {
+            errorNotificationAiService.enrichAndSaveNotification(notification, null, row.service(), notification.getMessage());
+        } catch (Exception ex) {
+            // Keep the breach attribution row durable when AI enrichment or notification write fails.
+            log.warn("Failed to emit SLO_BREACH notification for SLO {} in project {} ({})",
+                    row.id(), row.projectId(), ex.getClass().getSimpleName());
+        }
     }
 
     private List<SloRow> loadObjectives(long projectId) {

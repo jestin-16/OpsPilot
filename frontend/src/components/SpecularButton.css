@@ -1,0 +1,221 @@
+/* ============================================================================
+ * SpecularButton (WebGL2 hero CTAs) & CSS Specular Rim (all dashboard buttons)
+ * Palette matches OpsPilot's charcoal + soft white + sage design system.
+ * ============================================================================ */
+
+.specular-button {
+  --sb-radius: 999px;
+  --sb-tint: #d9e7ad;
+  --sb-tint-opacity: 0.09;
+  --sb-blur: 10px;
+  --sb-text-color: #f2f2ef;
+  --sb-fallback-border: rgba(217, 231, 173, 0.34);
+  --sb-fallback-border-hover: rgba(217, 231, 173, 0.62);
+
+  position: relative;
+  isolation: isolate;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5em;
+  margin: 0;
+  border: 0;
+  border-radius: var(--sb-radius);
+  font: inherit;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0.005em;
+  color: var(--sb-text-color);
+  background: color-mix(in srgb, var(--sb-tint) calc(var(--sb-tint-opacity) * 100%), rgba(20, 21, 20, 0.72));
+  box-shadow: 0 10px 24px -14px rgba(0, 0, 0, 0.55);
+  -webkit-backdrop-filter: blur(var(--sb-blur));
+  backdrop-filter: blur(var(--sb-blur));
+  cursor: pointer;
+  outline: none;
+  white-space: nowrap;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1), background-color 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.dashboard-shell[data-theme='light'] .specular-button {
+  --sb-fallback-border: rgba(82, 108, 87, 0.34);
+  --sb-fallback-border-hover: rgba(82, 108, 87, 0.68);
+  background: color-mix(in srgb, var(--sb-tint) calc(var(--sb-tint-opacity) * 100%), rgba(255, 255, 255, 0.88));
+  box-shadow: 0 8px 20px -12px rgba(36, 48, 38, 0.25);
+}
+
+.specular-button[data-specular-fallback='true'] {
+  border: 1px solid var(--sb-fallback-border);
+}
+
+.specular-button[data-specular-fallback='true']:not(:disabled):hover {
+  border-color: var(--sb-fallback-border-hover);
+  box-shadow: 0 0 0 1px var(--sb-fallback-border), 0 10px 24px -14px rgba(0, 0, 0, 0.55);
+}
+
+.specular-button:not(:disabled):hover {
+  background: color-mix(in srgb, var(--sb-tint) calc((var(--sb-tint-opacity) + 0.05) * 100%), rgba(24, 26, 24, 0.82));
+}
+
+.dashboard-shell[data-theme='light'] .specular-button:not(:disabled):hover {
+  background: color-mix(in srgb, var(--sb-tint) calc((var(--sb-tint-opacity) + 0.06) * 100%), rgba(255, 255, 255, 0.96));
+}
+
+.specular-button:active {
+  transform: scale(0.97);
+}
+
+.specular-button:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--sb-tint) 75%, var(--sb-text-color));
+  outline-offset: 3px;
+}
+
+.specular-button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.specular-button:disabled:active {
+  transform: none;
+}
+
+.specular-button--xs {
+  min-height: 36px;
+  padding: 0 16px;
+  font-size: 0.75rem;
+}
+
+.specular-button--sm {
+  padding: 10px 20px;
+  font-size: 0.8125rem;
+}
+
+.specular-button--md {
+  padding: 13px 26px;
+  font-size: 0.9375rem;
+}
+
+.specular-button--lg {
+  padding: 16px 34px;
+  font-size: 1.0625rem;
+}
+
+.specular-button__light {
+  position: absolute;
+  inset: -24px;
+  z-index: 1;
+  display: block;
+  width: calc(100% + 48px);
+  height: calc(100% + 48px);
+  pointer-events: none;
+}
+
+.specular-button[data-specular-fallback='true'] .specular-button__light {
+  display: none;
+}
+
+.specular-button__label {
+  position: relative;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: inherit;
+}
+
+/* ============================================================================
+ * Zero-WebGL CSS Specular Rim for standard dashboard buttons (.op-button)
+ * Scales cleanly to 50+ buttons per page with automatic light/dark theming.
+ * ============================================================================ */
+
+.op-button.op-specular {
+  --sb-mx: 50%;
+  --sb-my: 50%;
+  --sb-rim-alpha: 0;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  transition:
+    transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    background-color 180ms ease,
+    border-color 180ms ease,
+    color 180ms ease,
+    box-shadow 180ms ease;
+}
+
+.op-button.op-specular:not(:disabled):active {
+  transform: scale(0.975);
+}
+
+.op-button.op-specular::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  pointer-events: none;
+  background: radial-gradient(
+    96px circle at var(--sb-mx) var(--sb-my),
+    color-mix(in srgb, var(--color-op-sage, #d9e7ad) 88%, #ffffff) 0%,
+    color-mix(in srgb, var(--color-op-sage, #d9e7ad) 28%, transparent) 42%,
+    transparent 74%
+  );
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  opacity: var(--sb-rim-alpha);
+  transition: opacity 220ms ease;
+  z-index: 2;
+}
+
+.op-button.op-specular::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: radial-gradient(
+    110px circle at var(--sb-mx) var(--sb-my),
+    color-mix(in srgb, var(--color-op-sage, #d9e7ad) 14%, transparent) 0%,
+    transparent 68%
+  );
+  opacity: var(--sb-rim-alpha);
+  transition: opacity 220ms ease;
+  z-index: 1;
+}
+
+.op-button.op-specular:not(:disabled):hover,
+.op-button.op-specular:not(:disabled):focus-visible {
+  --sb-rim-alpha: 1;
+}
+
+.op-button.op-specular > * {
+  position: relative;
+  z-index: 3;
+}
+
+.op-button.op-specular-primary::before {
+  background: radial-gradient(
+    104px circle at var(--sb-mx) var(--sb-my),
+    color-mix(in srgb, #ffffff 85%, var(--color-op-sage, #d9e7ad)) 0%,
+    color-mix(in srgb, var(--color-op-sage, #d9e7ad) 32%, transparent) 48%,
+    transparent 76%
+  );
+}
+
+.dashboard-shell[data-theme='light'] .op-button.op-specular-primary::before {
+  background: radial-gradient(
+    104px circle at var(--sb-mx) var(--sb-my),
+    rgba(217, 231, 173, 0.92) 0%,
+    rgba(217, 231, 173, 0.25) 48%,
+    transparent 76%
+  );
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .op-button.op-specular::before,
+  .op-button.op-specular::after,
+  .specular-button {
+    transition: none;
+  }
+}

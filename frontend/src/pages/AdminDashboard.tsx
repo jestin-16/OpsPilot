@@ -134,19 +134,19 @@ export const AdminDashboard: React.FC = () => {
               <div className="flex flex-wrap items-center gap-2">
                 <h2 className="text-sm font-semibold text-op-fg">Sovereign AI Engine</h2>
                 <Badge variant={aiStatus?.ready ? 'success' : 'warning'}>
-                  {aiStatus ? `${aiStatus.engineMode} · ${aiStatus.status}` : 'Checking...'}
+                  {aiStatus ? `${aiStatus.engineMode} · ${aiStatus.status}` : loading ? 'Checking...' : 'Status unavailable'}
                 </Badge>
-                {aiStatus?.classes && (
+                {aiStatus?.ready && !!aiStatus.classes && (
                   <span className="text-[11px] font-mono text-op-muted">
-                    {aiStatus.classes} fault classes
+                    {aiStatus.classes} telemetry classes
                     {aiStatus.vocabSize ? ` · ${aiStatus.vocabSize} tokens` : ''}
-                    {aiStatus.int8LatencyMs ? ` · ${aiStatus.int8LatencyMs}ms INT8` : ''}
+                    {aiStatus.int8LatencyMs ? ` · ${aiStatus.int8LatencyMs}ms INT8 benchmark` : ''}
                     {aiStatus.remediationReady ? ' · Seq2Seq Rescue Ready' : ''}
                   </span>
                 )}
               </div>
               <p className="text-xs text-op-muted mt-1 truncate">
-                {aiStatus?.accuracy || aiStatus?.architecture || 'On-premise Dual-Pooling Transformer inference & log triage'}
+                {aiStatus?.accuracy || aiStatus?.architecture || 'Model details unavailable'}
               </p>
               {driftResult && (
                 <p className="text-[11px] font-mono text-op-fg mt-1.5">

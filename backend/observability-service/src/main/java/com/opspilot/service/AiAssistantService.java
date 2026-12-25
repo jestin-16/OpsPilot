@@ -831,66 +831,63 @@ public class AiAssistantService {
         );
     }
 
-    public Map<String, Object> classify(String logMessage) {
-        if (aiServiceUrl == null || aiServiceUrl.isBlank()) {
-            return Map.of("category", "NORMAL_TELEMETRY", "severity", "LOW", "confidence", 0.50);
-        }
-        String url = aiServiceUrl.replaceAll("/+$", "") + "/api/v1/ai/classify";
+    public static final int CLASSIFICATION_BATCH_LIMIT = 100;
+    private static final Map<String, Object> UNCLASSIFIED = Map.of(
+            "category", "UNCLASSIFIED", "severity", "UNKNOWN", "confidence", 0.0);
+
+    private static boolean validClassification(Object value) {
+        return value instanceof Map<?, ?> item
+                && item.get("category") instanceof String category && !category.isBlank()
+                && item.get("severity") instanceof String severity && !severity.isBlank()
+                && item.get("confidence") instanceof Number score
+                && score.doubleValue() >= 0 && score.doubleValue() <= 1;
+    }
+
+    private Map<String, Object> requestClassification(String path, Map<String, Object> payload, int timeoutMs) {
+        if (aiServiceUrl == null || aiServiceUrl.isBlank()) return Map.of();
         try {
-            Map<String, Object> payload = Map.of("logMessage", logMessage != null ? logMessage : "");
-            String requestBody = objectMapper.writeValueAsString(payload);
+            String url = aiServiceUrl.replaceAll("/+$", "") + "/api/v1/ai/classify" + path;
             HttpRequest req = HttpRequest.newBuilder()
                     .uri(URI.create(url))
                     .header("Content-Type", "application/json")
-                    .timeout(Duration.ofMillis(1200))
-                    .POST(HttpRequest.BodyPublishers.ofString(requestBody))
+                    .timeout(Duration.ofMillis(timeoutMs))
+                    .POST(HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(payload)))
                     .build();
-
             HttpResponse<String> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
             if (resp.statusCode() == 200) {
-                return objectMapper.readValue(resp.body(), Map.class);
+                Map<String, Object> result = objectMapper.readValue(resp.body(), Map.class);
+                if (result != null) return result;
             }
-        } catch (Exception ignored) {}
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+        } catch (java.io.IOException | IllegalArgumentException ignored) {
+            // Enrichment is optional. A transport or decoding failure supplies no evidence.
+        }
+        return Map.of();
+    }
 
-        return Map.of(
-                "category", "NORMAL_TELEMETRY",
-                "severity", "LOW",
-                "confidence", 0.50
-        );
+    public Map<String, Object> classify(String logMessage) {
+        String message = CopilotEvidenceSupport.redactSecrets(logMessage);
+        if (message.isBlank()) return UNCLASSIFIED;
+        Map<String, Object> response = requestClassification("", Map.of("logMessage", message), 1200);
+        return validClassification(response) ? response : UNCLASSIFIED;
     }
 
     public Map<String, Object> classifyBatch(List<String> logMessages) {
-        List<String> safeMessages = logMessages != null ? logMessages : List.of();
-        if (aiServiceUrl != null && !aiServiceUrl.isBlank() && !safeMessages.isEmpty()) {
-            String url = aiServiceUrl.replaceAll("/+$", "") + "/api/v1/ai/classify/batch";
-            try {
-                Map<String, Object> payload = Map.of("logMessages", safeMessages);
-                HttpRequest req = HttpRequest.newBuilder()
-                        .uri(URI.create(url))
-                        .header("Content-Type", "application/json")
-                        .timeout(Duration.ofMillis(1800))
-                        .POST(HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(payload)))
-                        .build();
-
-                HttpResponse<String> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
-                if (resp.statusCode() == 200) {
-                    return objectMapper.readValue(resp.body(), Map.class);
-                }
-            } catch (Exception ignored) {}
+        List<String> messages = logMessages == null ? List.of() : logMessages;
+        if (messages.size() > CLASSIFICATION_BATCH_LIMIT) {
+            throw new IllegalArgumentException("Too many log messages");
         }
-
-        List<Map<String, Object>> fallbackResults = safeMessages.stream()
-                .map(msg -> Map.<String, Object>of(
-                        "category", "NORMAL_TELEMETRY",
-                        "severity", "LOW",
-                        "confidence", 0.50
-                ))
-                .toList();
-        return Map.of(
-                "results", fallbackResults,
-                "engineMode", "Offline",
-                "inferenceTimeMs", 0
-        );
+        if (!messages.isEmpty()) {
+            List<String> safe = messages.stream().map(CopilotEvidenceSupport::redactSecrets).toList();
+            Map<String, Object> response = requestClassification("/batch", Map.of("logMessages", safe), 1800);
+            if (response.get("results") instanceof List<?> items && items.size() == messages.size()
+                    && items.stream().allMatch(AiAssistantService::validClassification)) {
+                return response;
+            }
+        }
+        return Map.of("results", java.util.Collections.nCopies(messages.size(), UNCLASSIFIED),
+                "engineMode", "Offline", "inferenceTimeMs", 0);
     }
 
     public Map<String, Object> getAiHealth() {
@@ -915,8 +912,8 @@ public class AiAssistantService {
                 "service", "opspilot-ai-service",
                 "ready", false,
                 "engine_mode", "Offline",
-                "classes", 22,
-                "model", "OpsPilot-NeuralTransformer-v2 (Offline)"
+                "classes", 0,
+                "model", "Unavailable"
         );
     }
 
@@ -938,13 +935,13 @@ public class AiAssistantService {
         }
 
         return Map.of(
-                "model_name", "OpsPilot-NeuralTransformer-v2 (Pre-LN Dual-Pooling)",
-                "architecture", "Pre-LN Transformer Encoder (8 Heads, 2 Layers, Dual-Pooling Fusion, Temp-Calibrated)",
+                "model_name", "Unavailable",
+                "architecture", "Unavailable",
                 "accuracy", "Unavailable (AI service offline)",
-                "classes", 22,
+                "classes", 0,
                 "engine_mode", "Offline",
-                "device", "CPU (Dynamic INT8 Quantized)",
-                "privacy", "100% On-Premise Zero Data Exfiltration"
+                "device", "Unavailable",
+                "privacy", "Unavailable"
         );
     }
 
@@ -967,7 +964,7 @@ public class AiAssistantService {
                 "engine_mode", "Offline",
                 "ready", false,
                 "remediation_ready", false,
-                "classes", 22
+                "classes", 0
         );
     }
 
@@ -990,7 +987,7 @@ public class AiAssistantService {
                 "ready", false,
                 "remediation_ready", false,
                 "engine_mode", "Offline",
-                "classes_count", 22,
+                "classes_count", 0,
                 "feature_map", Map.of()
         );
     }
@@ -1035,6 +1032,15 @@ public class AiAssistantService {
                 "recommendations", List.of("AI service is currently offline; review deployments, alerts, and SLOs directly."),
                 "engineModel", "Offline"
         );
+    }
+
+    /** Internal scheduler path for platform-wide drift monitoring (redacted samples only, never exposed to users). */
+    public Map<String, Object> checkGlobalDriftForScheduler() {
+        User systemAdmin = new User();
+        com.opspilot.entity.Role adminRole = new com.opspilot.entity.Role();
+        adminRole.setRoleName("ADMIN");
+        systemAdmin.setRoles(java.util.Set.of(adminRole));
+        return checkDrift(null, null, systemAdmin);
     }
 
     public Map<String, Object> checkDrift(Long projectId, List<String> customSamples, User currentUser) {

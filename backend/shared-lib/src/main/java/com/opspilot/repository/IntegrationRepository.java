@@ -15,4 +15,10 @@ public interface IntegrationRepository extends JpaRepository<Integration, Long> 
     java.util.Optional<Integration> findByIngestTokenHash(String ingestTokenHash);
 
     List<Integration> findByStatus(com.opspilot.enums.IntegrationStatus status);
+
+    @org.springframework.data.jpa.repository.Query(
+            "SELECT i FROM Integration i JOIN FETCH i.project " +
+            "WHERE i.provider = com.opspilot.enums.ProviderType.KUBERNETES " +
+            "AND i.status = com.opspilot.enums.IntegrationStatus.CONNECTED")
+    List<Integration> findActiveKubernetesIntegrationsWithProject();
 }

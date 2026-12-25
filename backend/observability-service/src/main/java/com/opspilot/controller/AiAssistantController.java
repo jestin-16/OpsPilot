@@ -61,6 +61,9 @@ public class AiAssistantController {
     @SuppressWarnings("unchecked")
     public ResponseEntity<Map<String, Object>> classifyBatch(@RequestBody Map<String, Object> body) {
         Object raw = body != null ? body.get("logMessages") : null;
+        if (raw instanceof List<?> messages && messages.size() > AiAssistantService.CLASSIFICATION_BATCH_LIMIT) {
+            return ResponseEntity.badRequest().body(Map.of("message", "At most 100 log messages per batch"));
+        }
         List<String> logMessages = raw instanceof List<?> list
                 ? list.stream().map(item -> item != null ? item.toString() : "").toList()
                 : List.of();

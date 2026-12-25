@@ -13,6 +13,8 @@ public interface PipelineRunRepository extends JpaRepository<PipelineRunEntity, 
     void deleteByProject_Id(Long projectId);
     java.util.Optional<PipelineRunEntity> findByExternalRunId(String externalRunId);
     java.util.Optional<PipelineRunEntity> findFirstBySource_IdAndExternalRunId(Long sourceId, String externalRunId);
+    java.util.Optional<PipelineRunEntity> findFirstByProject_IdAndEventTypeAndRepoUrlAndExternalRunIdOrderByRunIdDesc(
+            Long projectId, String eventType, String repoUrl, String externalRunId);
     java.util.Optional<PipelineRunEntity> findFirstBySource_IdOrderByCreatedAtDesc(Long sourceId);
 
     // Scoped list for non-privileged users (ProjectScope.visibleProjectIds).

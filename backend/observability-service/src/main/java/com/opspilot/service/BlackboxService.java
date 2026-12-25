@@ -1,13 +1,24 @@
 package com.opspilot.service;
 
+import com.opspilot.entity.NotificationEntity;
+import com.opspilot.security.credential.CredentialMasker;
 import com.opspilot.util.PublicUrls;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestTemplate;
 import org.springframework.http.*;
 
 import java.net.InetAddress;
+import java.net.URI;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import org.xbill.DNS.Lookup;
 import org.xbill.DNS.Type;
 import org.xbill.DNS.Record;
@@ -25,10 +36,22 @@ import org.springframework.beans.factory.annotation.Value;
 @Service
 public class BlackboxService {
 
+    private static final Logger log = LoggerFactory.getLogger(BlackboxService.class);
+
     private final RestTemplate restTemplate;
 
-    private final RestTemplate blackboxRestTemplate;
+    private RestTemplate blackboxRestTemplate;
     private final RestTemplate externalRestTemplate;
+    private final Map<String, Instant> lastFailureNoticeAt = new ConcurrentHashMap<>();
+    private Clock clock = Clock.systemUTC();
+
+    @Value("${opspilot.blackbox.alert-cooldown-minutes:15}")
+    private long alertCooldownMinutes = 15L;
+
+    @Autowired(required = false)
+    private ErrorNotificationAiService errorNotificationAiService;
+
+    private boolean runAuxEnrichment = true;
 
     public BlackboxService() {
         this.restTemplate = new RestTemplate();
@@ -41,6 +64,26 @@ public class BlackboxService {
         extFactory.setConnectTimeout(3000);
         extFactory.setReadTimeout(3000);
         this.externalRestTemplate = new RestTemplate(extFactory);
+    }
+
+    void setBlackboxRestTemplate(RestTemplate blackboxRestTemplate) {
+        this.blackboxRestTemplate = blackboxRestTemplate;
+    }
+
+    void setErrorNotificationAiService(ErrorNotificationAiService errorNotificationAiService) {
+        this.errorNotificationAiService = errorNotificationAiService;
+    }
+
+    void setClock(Clock clock) {
+        this.clock = clock;
+    }
+
+    void setAlertCooldownMinutes(long alertCooldownMinutes) {
+        this.alertCooldownMinutes = alertCooldownMinutes;
+    }
+
+    void setRunAuxEnrichment(boolean runAuxEnrichment) {
+        this.runAuxEnrichment = runAuxEnrichment;
     }
     private static final String GEOIP_URL    = "http://ip-api.com/json/";
 
@@ -55,19 +98,33 @@ public class BlackboxService {
 
     @SuppressWarnings("unchecked")
     public Map<String, Object> probeUrl(String url) {
+        return probeUrl(url, null, null);
+    }
+
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> probeUrl(String url, Long projectId, String projectName) {
         // Public internet targets only: this endpoint fetches whatever URL it is given.
         PublicUrls.requirePublic(url);
         Map<String, Object> result = new LinkedHashMap<>();
 
         // 1. Blackbox Exporter — raw Prometheus text
         String prometheusText = fetchBlackbox(url);
-        if (prometheusText != null) {
+        if (prometheusText != null && !prometheusText.isBlank()) {
             parseBlackboxMetrics(prometheusText, result);
         } else {
             result.put("success",     0.0);
+            result.put("probeSuccess", 0.0);
             result.put("httpStatus",  0.0);
             result.put("duration",    0.0);
             result.put("statusLabel", "UNREACHABLE");
+            result.put("measurementsAvailable", true);
+            maybeNotifyProbeFailure(projectId, projectName, url, result);
+            return result;
+        }
+
+        maybeNotifyProbeFailure(projectId, projectName, url, result);
+
+        if (!runAuxEnrichment) {
             return result;
         }
 
@@ -133,7 +190,8 @@ public class BlackboxService {
 
     private String fetchBlackbox(String url) {
         try {
-            String probeUrl = blackboxUrl + "?module=http_2xx&target=" + url;
+            String encoded = URLEncoder.encode(url, StandardCharsets.UTF_8);
+            String probeUrl = blackboxUrl + "?module=http_2xx&target=" + encoded;
             ResponseEntity<String> resp = blackboxRestTemplate.getForEntity(probeUrl, String.class);
             return resp.getBody();
         } catch (Exception e) {
@@ -142,6 +200,20 @@ public class BlackboxService {
     }
 
     private void parseBlackboxMetrics(String text, Map<String, Object> out) {
+        boolean hasHttpStatus = hasMetric(text, "probe_http_status_code ");
+        boolean hasProbeSuccess = hasMetric(text, "probe_success ");
+        boolean measurementsAvailable = hasHttpStatus || hasProbeSuccess;
+        out.put("measurementsAvailable", measurementsAvailable);
+
+        if (!measurementsAvailable) {
+            out.put("success", 0.0);
+            out.put("probeSuccess", 0.0);
+            out.put("httpStatus", 0.0);
+            out.put("duration", 0.0);
+            out.put("statusLabel", "UNAVAILABLE");
+            return;
+        }
+
         double httpStatus    = metric(text, "probe_http_status_code ");
         double duration      = metric(text, "probe_duration_seconds ");
         double dnsSeconds    = metric(text, "probe_dns_lookup_time_seconds ");
@@ -301,6 +373,96 @@ public class BlackboxService {
     }
 
     // ── Parsing helpers ────────────────────────────────────────────────────────
+
+    private boolean hasMetric(String text, String prefix) {
+        for (String line : text.split("\n")) {
+            if (line.startsWith(prefix) && !line.startsWith("#")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void maybeNotifyProbeFailure(Long projectId, String projectName, String rawUrl, Map<String, Object> result) {
+        if (projectId == null || errorNotificationAiService == null) {
+            return;
+        }
+        if (!Boolean.TRUE.equals(result.get("measurementsAvailable"))) {
+            return;
+        }
+        double httpStatus = result.get("httpStatus") instanceof Number n ? n.doubleValue() : 0.0;
+        double success = result.get("success") instanceof Number n ? n.doubleValue() : 0.0;
+        boolean unreachable = success == 0.0 || httpStatus == 0.0;
+        boolean serverError = httpStatus >= 500.0;
+        if (!unreachable && !serverError) {
+            return;
+        }
+
+        String safeTarget = safeTargetIdentity(rawUrl);
+        String key = projectId + "|" + safeTarget;
+        Instant now = Instant.now(clock);
+        Duration cooldown = Duration.ofMinutes(Math.max(1L, alertCooldownMinutes));
+        boolean[] allowed = {false};
+        lastFailureNoticeAt.compute(key, (k, previous) -> {
+            if (previous == null || !previous.plus(cooldown).isAfter(now)) {
+                allowed[0] = true;
+                return now;
+            }
+            return previous;
+        });
+        if (!allowed[0]) {
+            return;
+        }
+
+        String statusText = unreachable
+                ? "UNREACHABLE"
+                : "HTTP " + (int) httpStatus;
+        double durationMs = result.get("duration") instanceof Number n ? n.doubleValue() * 1000.0 : 0.0;
+        String message = String.format(
+                "Blackbox probe failure for %s: %s (observed duration: %.0f ms).",
+                safeTarget, statusText, durationMs);
+
+        NotificationEntity notif = new NotificationEntity();
+        notif.setProjectId(projectId);
+        notif.setType("SYSTEM_ALERT");
+        notif.setSourceType("BLACKBOX");
+        notif.setTitle("Blackbox Probe Failure · " + statusText + " · " + safeTarget);
+        notif.setMessage(CredentialMasker.mask(message));
+        notif.setRead(false);
+        try {
+            errorNotificationAiService.enrichAndSaveNotification(notif, projectName, safeTarget, notif.getMessage());
+        } catch (Exception e) {
+            lastFailureNoticeAt.remove(key, now);
+            log.warn("Failed to persist Blackbox failure notification for project {} ({})",
+                    projectId, e.getClass().getSimpleName());
+        }
+    }
+
+    static String safeTargetIdentity(String rawUrl) {
+        if (rawUrl == null || rawUrl.isBlank()) {
+            return "unknown-target";
+        }
+        try {
+            URI uri = URI.create(rawUrl.trim());
+            String scheme = uri.getScheme() != null ? uri.getScheme().toLowerCase(Locale.ROOT) : "https";
+            String host = uri.getHost() != null ? uri.getHost().toLowerCase(Locale.ROOT) : "unknown-host";
+            int port = uri.getPort();
+            String path = uri.getRawPath();
+            if (path == null || path.isBlank()) {
+                path = "/";
+            }
+            String safe = scheme + "://" + host + (port > 0 ? ":" + port : "") + path;
+            return CredentialMasker.mask(safe);
+        } catch (IllegalArgumentException e) {
+            String stripped = rawUrl.trim();
+            int q = stripped.indexOf('?');
+            if (q >= 0) stripped = stripped.substring(0, q);
+            int h = stripped.indexOf('#');
+            if (h >= 0) stripped = stripped.substring(0, h);
+            stripped = stripped.replaceAll("://[^/@]+@", "://");
+            return CredentialMasker.mask(stripped);
+        }
+    }
 
     private double metric(String text, String prefix) {
         for (String line : text.split("\n")) {

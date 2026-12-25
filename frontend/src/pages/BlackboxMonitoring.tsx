@@ -157,6 +157,7 @@ export const BlackboxMonitoring: React.FC = () => {
   const [serviceStatus, setServiceStatus] = useState<'ready' | 'starting' | 'error'>('ready');
   const [serviceError, setServiceError]   = useState<{ title: string; detail: string } | null>(null);
   const logEndRef = useRef<HTMLDivElement>(null);
+  const previousProjectRef = useRef<number | null | undefined>(currentProjectId);
 
   useEffect(() => {
     if (!probing) return;
@@ -184,7 +185,7 @@ export const BlackboxMonitoring: React.FC = () => {
       if (!active) return;
       const ts = new Date().toLocaleTimeString('en-US', { hour12: false });
       try {
-        const data: ProbeResult = await api.probeUrl(url, controller.signal);
+        const data: ProbeResult = await api.probeUrl(url, controller.signal, currentProjectId);
         if (!active) return;
         setServiceStatus('ready'); // React skips the render when it is already 'ready'
         setServiceError(null);
@@ -278,7 +279,16 @@ export const BlackboxMonitoring: React.FC = () => {
       controller.abort();
       if (timeoutId) clearTimeout(timeoutId);
     };
-  }, [probing, url, refreshMs, addLog]);
+  }, [probing, url, refreshMs, currentProjectId, addLog]);
+
+  useEffect(() => {
+    if (previousProjectRef.current === currentProjectId) return;
+    previousProjectRef.current = currentProjectId;
+    setHistory([]);
+    setCurrent(null);
+    setServiceStatus('ready');
+    setServiceError(null);
+  }, [currentProjectId]);
 
   // Fix: Scroll behavior block: nearest prevents the whole page from jumping
   useEffect(() => {

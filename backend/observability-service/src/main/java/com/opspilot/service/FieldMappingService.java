@@ -10,6 +10,11 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
+import java.time.ZoneId;
+import java.time.format.DateTimeParseException;
 import java.util.Map;
 import java.util.Optional;
 
@@ -35,8 +40,6 @@ public class FieldMappingService {
             String logLevel = extractField(context, fieldMapping.get("logLevel"), "INFO");
             String sourceService = extractField(context, fieldMapping.get("sourceService"), defaultSourceService);
             
-            // Timestamp handling could be more complex, but we'll extract as string and let LogEntity set default to now() if missing
-            // In a full implementation, we'd parse the string to LocalDateTime.
             String timestampStr = extractField(context, fieldMapping.get("timestamp"), null);
 
             LogEntity log = new LogEntity();
@@ -44,13 +47,49 @@ public class FieldMappingService {
             log.setLogLevel(logLevel);
             log.setSourceService(sourceService);
             log.setProviderSource("generic-ingest");
-            // If timestampStr is valid, we'd parse it here. For now, rely on LogEntity's default constructor which sets it to now().
-            
+            LocalDateTime parsedTimestamp = parseTimestamp(timestampStr);
+            if (parsedTimestamp != null) {
+                log.setTimestamp(parsedTimestamp);
+            }
+
             return Optional.of(log);
 
         } catch (Exception e) {
-            logger.warn("Malformed payload or invalid field mapping. Payload: {}", rawPayload, e);
+            logger.warn("Malformed payload or invalid field mapping ({})", e.getClass().getSimpleName());
             return Optional.empty(); // Graceful handling of bad records
+        }
+    }
+
+    private static LocalDateTime parseTimestamp(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        String trimmed = raw.trim();
+        try {
+            double numeric = Double.parseDouble(trimmed);
+            if (Double.isFinite(numeric)) {
+                Instant instant = Math.abs(numeric) > 1e11
+                        ? Instant.ofEpochMilli((long) numeric)
+                        : Instant.ofEpochMilli((long) (numeric * 1000));
+                return LocalDateTime.ofInstant(instant, ZoneId.systemDefault());
+            }
+        } catch (NumberFormatException ignored) {
+            // Not a numeric epoch timestamp.
+        }
+        try {
+            return LocalDateTime.ofInstant(Instant.parse(trimmed), ZoneId.systemDefault());
+        } catch (DateTimeParseException ignored) {
+            // Try offset and local ISO formats.
+        }
+        try {
+            return LocalDateTime.ofInstant(OffsetDateTime.parse(trimmed).toInstant(), ZoneId.systemDefault());
+        } catch (DateTimeParseException ignored) {
+            // Try local ISO format.
+        }
+        try {
+            return LocalDateTime.parse(trimmed);
+        } catch (DateTimeParseException ignored) {
+            return null;
         }
     }
 
@@ -65,7 +104,7 @@ public class FieldMappingService {
             logger.warn("JSONPath {} not found in payload.", jsonPath);
             return defaultValue;
         } catch (Exception e) {
-            logger.warn("Error evaluating JSONPath {}: {}", jsonPath, e.getMessage());
+            logger.warn("Error evaluating JSONPath {} ({})", jsonPath, e.getClass().getSimpleName());
             return defaultValue;
         }
     }

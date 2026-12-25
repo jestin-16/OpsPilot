@@ -153,11 +153,13 @@ export const PipelineDetail: React.FC = () => {
               </Button>
             </Link>
           )}
-          <Link to={`/github?tab=actions&runId=${run.runId}`}>
-            <Button variant="secondary">
-              <GitBranch className="w-4 h-4 mr-2" /> Open in GitHub Activity
-            </Button>
-          </Link>
+          {!(run.eventType?.toLowerCase().includes('gitlab') || run.eventType?.toLowerCase().includes('jenkins') || run.repoUrl?.toLowerCase().includes('gitlab')) && (
+            <Link to={`/github?tab=actions&runId=${run.runId}`}>
+              <Button variant="secondary">
+                <GitBranch className="w-4 h-4 mr-2" /> Open in GitHub Activity
+              </Button>
+            </Link>
+          )}
           <Link to="/deployments">
             <Button variant="secondary">
               <ExternalLink className="w-4 h-4 mr-2" /> Open Deployments

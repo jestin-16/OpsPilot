@@ -16,7 +16,7 @@ public interface AlertRepository extends JpaRepository<Alert, Long> {
            "(:resource IS NULL AND a.resource IS NULL OR a.resource = :resource) AND " +
            "a.eventType = :eventType AND " +
            "a.status = :status " +
-           "ORDER BY a.createdAt DESC")
+           "ORDER BY CASE WHEN a.status = 'RESOLVED' THEN COALESCE(a.resolvedAt, a.createdAt) ELSE a.createdAt END DESC, a.id DESC")
     List<Alert> findMatchingAlerts(
             @Param("projectId") Long projectId,
             @Param("resource") String resource,

@@ -144,4 +144,27 @@ public class AlertEvaluatorTest {
 
         verify(alertRepository, times(1)).save(any(Alert.class));
     }
+
+    @Test
+    void testCooldown_DetectsRecentResolvedAlertRegardlessOfListPosition() {
+        when(alertRuleRepository.findByEnabledTrue()).thenReturn(Collections.singletonList(sampleRule));
+        when(alertRepository.findMatchingAlerts(any(), any(), any(), eq("ACTIVE"))).thenReturn(Collections.emptyList());
+
+        Alert olderResolvedNewerCreated = new Alert();
+        olderResolvedNewerCreated.setStatus("RESOLVED");
+        olderResolvedNewerCreated.setCreatedAt(LocalDateTime.now().minusMinutes(1));
+        olderResolvedNewerCreated.setResolvedAt(LocalDateTime.now().minusMinutes(30));
+
+        Alert recentResolvedOlderCreated = new Alert();
+        recentResolvedOlderCreated.setStatus("RESOLVED");
+        recentResolvedOlderCreated.setCreatedAt(LocalDateTime.now().minusHours(2));
+        recentResolvedOlderCreated.setResolvedAt(LocalDateTime.now().minusMinutes(2));
+
+        when(alertRepository.findMatchingAlerts(any(), any(), any(), eq("RESOLVED")))
+                .thenReturn(List.of(olderResolvedNewerCreated, recentResolvedOlderCreated));
+
+        alertEvaluator.onEvent(sampleEvent);
+
+        verify(alertRepository, never()).save(any(Alert.class));
+    }
 }

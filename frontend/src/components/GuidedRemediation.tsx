@@ -1,7 +1,13 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type RefObject } from 'react'
 import { api, type RemediationExecutionRecord, type RemediationRunbook } from '../services/api'
 
-export function GuidedRemediation({ incidentId }: { incidentId: number }) {
+export function GuidedRemediation({
+  incidentId,
+  headingRef,
+}: {
+  incidentId: number
+  headingRef?: RefObject<HTMLHeadingElement | null>
+}) {
   const [runbooks, setRunbooks] = useState<RemediationRunbook[]>([])
   const [history, setHistory] = useState<RemediationExecutionRecord[]>([])
   const [selectedId, setSelectedId] = useState('')
@@ -64,8 +70,10 @@ export function GuidedRemediation({ incidentId }: { incidentId: number }) {
     }
   }
 
-  return <section className="space-y-3 rounded-xl border border-op-border p-4 text-sm">
-    <h4 className="font-semibold">Guided remediation &amp; runbook rescue</h4>
+  return <section className="space-y-3 rounded-xl border border-op-border p-4 text-sm" aria-labelledby="guided-remediation-heading">
+    <h4 ref={headingRef} id="guided-remediation-heading" tabIndex={-1} className="font-semibold focus:outline-none focus:ring-2 focus:ring-op-accent rounded">
+      Guided remediation &amp; runbook rescue
+    </h4>
     <p className="text-xs text-op-muted">
       Select a matched runbook, review expected impact and required role, and explicitly approve execution. All actions are recorded in the audit log.
     </p>

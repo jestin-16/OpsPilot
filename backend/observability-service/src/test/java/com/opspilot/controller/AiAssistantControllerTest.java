@@ -109,6 +109,15 @@ class AiAssistantControllerTest {
     }
 
     @Test
+    void rejectsBatchesThatWouldLoseResults() throws Exception {
+        String messages = String.join(",", java.util.Collections.nCopies(101, "\"log\""));
+        mvc.perform(post("/api/v1/ai/classify/batch")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"logMessages\":[" + messages + "]}"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     void healthAndModelInfoEndpointsWork() throws Exception {
         when(aiService.getAiHealth()).thenReturn(Map.of("status", "UP", "ready", true));
         when(aiService.getModelInfo()).thenReturn(Map.of("accuracy", "99.57%", "classes", 15));

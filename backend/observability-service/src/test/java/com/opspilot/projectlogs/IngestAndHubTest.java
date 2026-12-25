@@ -209,6 +209,23 @@ class IngestAndHubTest {
         verify(ai, never()).classify(anyString());
         assertEquals("KUBERNETES_OOM_KILLED", in.get(0).getMetadata().get("ai_category"));
         assertEquals("POSTGRESQL_DEADLOCK", in.get(1).getMetadata().get("ai_category"));
+        ArgumentCaptor<List<LogEntity>> stored = ArgumentCaptor.captor();
+        verify(logs).saveAll(stored.capture());
+        assertEquals("POSTGRESQL_DEADLOCK", LogMapper.toEntry(stored.getValue().get(1)).getMetadata().get("ai_category"));
+    }
+
+    @Test
+    void unavailableClassifierDoesNotAttachFaultMetadata() {
+        LogRepository logs = mock(LogRepository.class);
+        ProjectRepository projects = mock(ProjectRepository.class);
+        when(projects.getReferenceById(5L)).thenReturn(new Project());
+        when(logs.saveAll(anyList())).thenAnswer(i -> i.getArgument(0));
+        var ai = mock(com.opspilot.service.AiAssistantService.class);
+        when(ai.classify("crash")).thenReturn(Map.of("category", "UNCLASSIFIED", "confidence", 0.0));
+        var entry = LogEntry.of(ProviderType.APP_LOGS, "ERROR", "crash", Instant.now(), new java.util.HashMap<>());
+        new LogIngestService(logs, projects, new LogHub(), ai).ingest(5L, 9L, "demo", List.of(entry));
+        verify(ai).classify("crash");
+        assertNull(entry.getMetadata().get("ai_category"));
     }
 
     @Test

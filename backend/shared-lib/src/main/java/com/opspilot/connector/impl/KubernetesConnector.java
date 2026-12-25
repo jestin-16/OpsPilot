@@ -113,6 +113,100 @@ public class KubernetesConnector implements IntegrationConnector {
 
     public record ActionResult(String beforeState, String afterState, String message) { }
 
+    public record PodSnapshot(
+            String namespace,
+            String name,
+            String phase,
+            String failureReason,
+            String failureFingerprint,
+            int restartCount,
+            boolean healthy
+    ) { }
+
+    /** Bounded, read-only snapshot of pods in one explicit namespace for automated health detection. */
+    public List<PodSnapshot> fetchPodSnapshots(ConnectorConfig config, String namespace) {
+        if (namespace == null || namespace.isBlank()) {
+            throw new IllegalArgumentException("An explicit Kubernetes namespace is required");
+        }
+        String ns = namespace.trim();
+        try {
+            Api api = api(config);
+            String path = "/api/v1/namespaces/" + enc(ns) + "/pods?limit=500";
+            return parsePodSnapshots(JSON.readTree(api.get(path)), ns);
+        } catch (Exception e) {
+            throw new IllegalStateException(describe(e), e);
+        }
+    }
+
+    public static List<PodSnapshot> parsePodSnapshots(JsonNode podList, String defaultNamespace) {
+        List<PodSnapshot> out = new ArrayList<>();
+        if (podList == null || !podList.path("items").isArray()) {
+            return out;
+        }
+        for (JsonNode pod : podList.path("items")) {
+            JsonNode meta = pod.path("metadata");
+            JsonNode status = pod.path("status");
+            String name = meta.path("name").asText("");
+            if (name.isBlank()) continue;
+            String ns = meta.path("namespace").asText(defaultNamespace);
+            String phase = status.path("phase").asText("Unknown");
+
+            int restarts = 0;
+            String failureReason = null;
+            String failureFingerprint = null;
+            boolean anyUnhealthyContainer = false;
+
+            for (String field : new String[]{"initContainerStatuses", "containerStatuses"}) {
+                JsonNode statuses = status.path(field);
+                if (!statuses.isArray()) continue;
+                for (JsonNode cs : statuses) {
+                    restarts += cs.path("restartCount").asInt(0);
+                    boolean ready = cs.path("ready").asBoolean(false);
+                    JsonNode state = cs.path("state");
+                    boolean running = state.has("running") && !state.path("running").isNull();
+                    String waitingReason = state.path("waiting").path("reason").asText("");
+                    String terminatedReason = state.path("terminated").path("reason").asText("");
+                    String terminatedFinishedAt = state.path("terminated").path("finishedAt").asText("");
+                    String lastTerminatedReason = cs.path("lastState").path("terminated").path("reason").asText("");
+                    String lastFinishedAt = cs.path("lastState").path("terminated").path("finishedAt").asText("");
+
+                    if ("CrashLoopBackOff".equalsIgnoreCase(waitingReason)) {
+                        anyUnhealthyContainer = true;
+                        failureReason = "CrashLoopBackOff";
+                        failureFingerprint = "CrashLoopBackOff|" + (lastFinishedAt.isBlank() ? restarts : lastFinishedAt);
+                    } else if ("OOMKilled".equalsIgnoreCase(terminatedReason)) {
+                        anyUnhealthyContainer = true;
+                        if (failureReason == null) {
+                            failureReason = "OOMKilled";
+                            failureFingerprint = "OOMKilled|" + (terminatedFinishedAt.isBlank() ? restarts : terminatedFinishedAt);
+                        }
+                    } else if ("OOMKilled".equalsIgnoreCase(lastTerminatedReason) && !(running && ready)) {
+                        // Only flag lastState OOMKilled when the container is NOT currently running and ready.
+                        anyUnhealthyContainer = true;
+                        if (failureReason == null) {
+                            failureReason = "OOMKilled";
+                            failureFingerprint = "OOMKilled|" + (lastFinishedAt.isBlank() ? restarts : lastFinishedAt);
+                        }
+                    } else if (!waitingReason.isBlank() && !ready) {
+                        anyUnhealthyContainer = true;
+                    }
+                }
+            }
+
+            if (failureReason == null && "Failed".equalsIgnoreCase(phase)) {
+                String podReason = status.path("reason").asText("");
+                String startedAt = status.path("startTime").asText("");
+                failureReason = "Failed";
+                failureFingerprint = "Failed|" + podReason + "|" + startedAt;
+            }
+
+            boolean healthy = failureReason == null && !anyUnhealthyContainer
+                    && ("Running".equalsIgnoreCase(phase) || "Succeeded".equalsIgnoreCase(phase));
+            out.add(new PodSnapshot(ns, name, phase, failureReason, failureFingerprint, restarts, healthy));
+        }
+        return out;
+    }
+
     public ActionResult deletePod(ConnectorConfig config, String namespace, String podName) {
         if (podName == null || podName.isBlank()) {
             throw new IllegalArgumentException("Pod name is required");

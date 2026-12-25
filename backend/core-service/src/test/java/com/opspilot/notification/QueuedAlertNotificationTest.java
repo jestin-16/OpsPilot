@@ -55,4 +55,56 @@ class QueuedAlertNotificationTest {
         when(inbox.deliver("Memory alert", policy, alert)).thenReturn(false);
         assertThrows(IllegalStateException.class, () -> dispatcher.processInboxAlert(alert));
     }
+
+    @Test
+    void enforcesMinimumSeverityWithNormalizationAndBackwardCompatibility() throws Exception {
+        when(inbox.deliver(any(), eq(policy), any())).thenReturn(true);
+        policy.setMinimumSeverity("WARNING");
+
+        for (String low : List.of("INFO", "info", "LOW", "debug")) {
+            alert.setId(alert.getId() + 1);
+            alert.setSeverity(low);
+            dispatcher.processInboxAlert(alert);
+        }
+        verify(inbox, never()).deliver(any(), any(), any());
+
+        for (String qualifying : List.of("WARNING", "warn", "MEDIUM", "HIGH", "ERROR", "CRITICAL", "FATAL", "CUSTOM_UNKNOWN")) {
+            alert.setId(alert.getId() + 1);
+            alert.setSeverity(qualifying);
+            dispatcher.processInboxAlert(alert);
+        }
+        alert.setId(alert.getId() + 1);
+        alert.setSeverity(null);
+        dispatcher.processInboxAlert(alert);
+
+        verify(inbox, times(9)).deliver(any(), eq(policy), any());
+    }
+
+    @Test
+    void retryFailedDeliveries_skipsInAppToPreventUnscopedDuplicates() throws Exception {
+        com.opspilot.entity.NotificationDelivery inAppFailed = new com.opspilot.entity.NotificationDelivery();
+        inAppFailed.setPolicyId(3L);
+        inAppFailed.setEventId("alert-99");
+        inAppFailed.setChannel("IN_APP");
+        inAppFailed.setStatus("FAILED");
+        inAppFailed.setRetryCount(1);
+        inAppFailed.setMessage("Scoped alert");
+
+        com.opspilot.entity.NotificationDelivery emailFailed = new com.opspilot.entity.NotificationDelivery();
+        emailFailed.setPolicyId(3L);
+        emailFailed.setEventId("alert-99");
+        emailFailed.setChannel("EMAIL");
+        emailFailed.setStatus("FAILED");
+        emailFailed.setRetryCount(1);
+        emailFailed.setMessage("Scoped alert");
+
+        when(deliveries.findByStatusAndRetryCountLessThan("FAILED", 3)).thenReturn(List.of(inAppFailed, emailFailed));
+        when(policies.findById(3L)).thenReturn(java.util.Optional.of(policy));
+        when(email.deliver(any(), eq(policy), isNull())).thenReturn(true);
+
+        dispatcher.retryFailedDeliveries();
+
+        verify(inbox, never()).deliver(any(), any(), any());
+        verify(email, times(1)).deliver("Scoped alert", policy, null);
+    }
 }

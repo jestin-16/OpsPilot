@@ -98,4 +98,63 @@ class PipelineAiAnalysisServiceTest {
         verify(notificationRepository, never()).save(any());
         verify(pipelineRunRepository, never()).save(any());
     }
+
+    @Test
+    void gitlabFailureUsesLabeledFallbackRedactsSecretsAndStoresInternalRunId() {
+        PipelineRunEntity run = new PipelineRunEntity(
+                project, "gitlab_pipeline", "release", "deadbeef1234",
+                "deploy api token=secret-commit-tok", "alice", "FAILED"
+        );
+        run.setRunId(142L);
+        run.setExternalRunId("999001");
+        run.setWorkflowName("GitLab Pipeline");
+        run.setBuildLogs("ERROR: 401 unauthorized password=super-secret-pass");
+
+        when(pipelineRunRepository.save(any())).thenAnswer(i -> i.getArgument(0));
+        when(notificationRepository.existsByPipelineRunIdAndType(142L, PipelineAiAnalysisService.NOTIFICATION_TYPE_AI_DIAGNOSIS))
+                .thenReturn(false);
+        when(incidentRepository.findByProject_IdOrderByCreatedAtDesc(10L)).thenReturn(List.of());
+
+        PipelineRunEntity analyzed = service.analyzeAndNotify(run);
+
+        assertEquals("CI_PERMISSION_AUTH_ERROR", analyzed.getAiErrorCategory());
+        assertTrue(analyzed.getAiRootCause().startsWith("[Fallback — AI unavailable] "));
+        assertFalse(analyzed.getAiRootCause().contains("super-secret-pass"));
+        assertFalse(analyzed.getAiRootCause().contains("secret-commit-tok"));
+
+        ArgumentCaptor<NotificationEntity> notifCap = ArgumentCaptor.forClass(NotificationEntity.class);
+        verify(notificationRepository).save(notifCap.capture());
+        NotificationEntity notif = notifCap.getValue();
+        assertEquals("GITLAB_CI", notif.getSourceType());
+        assertEquals(142L, notif.getPipelineRunId());
+        assertEquals(10L, notif.getProjectId());
+        assertEquals(project.getOwner(), notif.getUser());
+        assertTrue(notif.getAiExplanation().startsWith("[Fallback — AI unavailable] "));
+        assertFalse(notif.getMessage().contains("super-secret-pass"));
+        assertFalse(notif.getAiExplanation().contains("super-secret-pass"));
+    }
+
+    @Test
+    void unreachableOrTimedOutAiEndpointFallsBackCleanlyWithoutDuplicating() {
+        // Point to an unroutable local closed port / blackhole timeout via a non-responding URL;
+        // loopback port 1 fails fast cleanly and exercises the exception fallback branch.
+        ReflectionTestUtils.setField(service, "aiServiceUrl", "http://127.0.0.1:1");
+        PipelineRunEntity run = new PipelineRunEntity(
+                project, "workflow_run", "main", "cafebabe", "fix", "bob", "TIMED_OUT"
+        );
+        run.setRunId(205L);
+        run.setBuildLogs("Step timed out api_key=sk-live-abc");
+
+        when(pipelineRunRepository.save(any())).thenAnswer(i -> i.getArgument(0));
+        when(notificationRepository.existsByPipelineRunIdAndType(205L, PipelineAiAnalysisService.NOTIFICATION_TYPE_AI_DIAGNOSIS))
+                .thenReturn(false, true);
+        when(incidentRepository.findByProject_IdOrderByCreatedAtDesc(10L)).thenReturn(List.of());
+
+        PipelineRunEntity first = service.analyzeAndNotify(run);
+        assertTrue(first.getAiRootCause().startsWith("[Fallback — AI unavailable] "));
+        assertFalse(first.getAiRootCause().contains("sk-live-abc"));
+
+        service.analyzeAndNotify(first);
+        verify(notificationRepository, times(1)).save(any());
+    }
 }

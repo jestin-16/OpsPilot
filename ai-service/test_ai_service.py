@@ -159,6 +159,11 @@ class TestFastApiEndpoints:
         assert "slo_error_budgets" in cap["feature_map"]
         assert "capacity_aws_cost_optimization" in cap["feature_map"]
         assert "deployment_risk_assessment" in cap["feature_map"]
+        routes = {route.path for route in app.routes}
+        for feature in cap["feature_map"].values():
+            assert feature["endpoints"] and set(feature["endpoints"]) <= routes
+            if isinstance(feature["classes"], list):
+                assert set(feature["classes"]) <= set(cap["classes"])
 
     def test_model_info_endpoint(self, client):
         res = client.get("/api/v1/ai/model-info")
@@ -169,7 +174,44 @@ class TestFastApiEndpoints:
         assert data["features_mapped"] == len(FEATURE_MODEL_MAP)
         assert data["macro_f1"] >= 85.0
         assert data["remediation_model"] == "AIOpsSeq2SeqTransformer"
-        assert "Zero" in data["privacy"]
+        assert "Log classification" in data["privacy"]
+        metrics = client.get("/api/v1/ai/metrics").json()
+        test_size = metrics["dataset_stats"]["test_samples"]
+        assert f"{test_size:,} held-out logs" in data["accuracy"]
+
+    def test_classification_batch_contract(self, client):
+        path = "/api/v1/ai/classify/batch"
+        messages = ["HikariPool-1 - Start completed.", "INFO TLS handshake completed",
+                    "ERROR TLS handshake failed", "password authentication failed", ""] * 20
+        result = client.post(path, json={"logMessages": messages})
+        assert result.status_code == 200
+        assert [item["category"] for item in result.json()["results"]] == [
+            "NORMAL_TELEMETRY", "NORMAL_TELEMETRY", "NETWORK_CONNECTION_FAILURE",
+            "AUTHENTICATION_FAILURE", "UNCLASSIFIED",
+        ] * 20
+        assert client.post(path, json={"logMessages": messages + ["extra"]}).status_code == 422
+
+    def test_missing_models_do_not_report_healthy_logs(self, client, tmp_path, monkeypatch):
+        monkeypatch.setattr("service.engine", OpsPilotAiEngine(models_dir=str(tmp_path)))
+        assert client.get("/api/v1/ai/health").json()["ready"] is False
+        result = client.post("/api/v1/ai/classify/batch", json={"logMessages": ["FATAL crash", "OK"]})
+        assert result.json()["results"] == [
+            {"category": "UNCLASSIFIED", "severity": "UNKNOWN", "confidence": 0.0}
+        ] * 2
+
+        risk = client.post("/api/v1/ai/assess-risk", json={"logs": ["FATAL crash"]}).json()
+        assert risk["riskLevel"] == "UNKNOWN"
+        assert risk["dominantCategory"] == "UNCLASSIFIED"
+        chat = client.post("/api/v1/ai/chat", json={"prompt": "diagnose", "evidence": ["FATAL"]})
+        assert "unavailable" in chat.json()["reply"]
+
+    def test_empty_risk_and_benign_diagnosis(self, client):
+        assert client.post("/api/v1/ai/assess-risk", json={}).json()["riskLevel"] == "UNKNOWN"
+        response = client.post("/api/v1/ai/diagnose", json={
+            "errorLogs": [{"message": "INFO TLS handshake completed"}]
+        }).json()
+        assert "No fault identified" in response["rootCause"]
+        assert "rollback" not in response["suggestedRemediation"].lower()
 
     def test_classify_endpoint(self, client):
         res = client.post("/api/v1/ai/classify", json={

@@ -10,6 +10,7 @@ import com.opspilot.entity.User;
 import com.opspilot.repository.IncidentRepository;
 import com.opspilot.repository.NotificationRepository;
 import com.opspilot.repository.PipelineRunRepository;
+import com.opspilot.security.credential.CredentialMasker;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -90,11 +91,11 @@ public class PipelineAiAnalysisService {
                 payload.put("provider", resolveSourceType(run));
                 payload.put("branch", run.getBranch());
                 payload.put("commitSha", run.getCommitSha());
-                payload.put("commitMessage", run.getCommitMessage());
+                payload.put("commitMessage", CredentialMasker.mask(run.getCommitMessage()));
                 payload.put("author", run.getAuthor());
                 payload.put("status", run.getStatus());
                 payload.put("exitCode", run.getExitCode());
-                payload.put("logs", truncateLogsForAi(run.getBuildLogs()));
+                payload.put("logs", CredentialMasker.mask(truncateLogsForAi(run.getBuildLogs())));
 
                 String url = aiServiceUrl.replaceAll("/+$", "") + "/api/v1/ai/analyze-pipeline";
                 HttpRequest req = HttpRequest.newBuilder()
@@ -112,7 +113,12 @@ public class PipelineAiAnalysisService {
                     String rectify = root.path("howToRectify").asText("");
                     String summary = root.path("summary").asText("");
                     if (!how.isBlank() && !rectify.isBlank()) {
-                        return new AnalysisResult(cat, how, rectify, summary);
+                        return new AnalysisResult(
+                                cat,
+                                CredentialMasker.mask(how),
+                                CredentialMasker.mask(rectify),
+                                CredentialMasker.mask(summary)
+                        );
                     }
                 }
             } catch (Exception e) {
@@ -123,7 +129,7 @@ public class PipelineAiAnalysisService {
     }
 
     AnalysisResult deterministicFallback(PipelineRunEntity run) {
-        String logs = run.getBuildLogs() != null ? run.getBuildLogs() : "";
+        String logs = CredentialMasker.mask(run.getBuildLogs() != null ? run.getBuildLogs() : "");
         String lower = logs.toLowerCase(Locale.ROOT);
         String branch = run.getBranch() != null ? run.getBranch() : "main";
         String sha = run.getCommitSha() != null && run.getCommitSha().length() >= 7
@@ -190,7 +196,8 @@ public class PipelineAiAnalysisService {
 
         String summary = "[" + category + "] " + workflow + " failed on " + branch + " (" + sha + ")"
                 + (firstErrorLine.isEmpty() ? "" : ": " + firstErrorLine);
-        return new AnalysisResult(category, how, rectify, truncate(summary, 950));
+        String labeledHow = "[Fallback — AI unavailable] " + CredentialMasker.mask(how);
+        return new AnalysisResult(category, labeledHow, CredentialMasker.mask(rectify), CredentialMasker.mask(truncate(summary, 950)));
     }
 
     private void ensureNotification(PipelineRunEntity run) {
@@ -222,9 +229,9 @@ public class PipelineAiAnalysisService {
             String msg = result.summary() != null && !result.summary().isBlank()
                     ? result.summary()
                     : repoLabel + " (" + run.getBranch() + ") failed in " + workflow + " — AI diagnosis ready.";
-            notif.setMessage(truncate(msg, 1000));
-            notif.setAiExplanation(result.howItOccurred());
-            notif.setAiRemediation(result.howToRectify());
+            notif.setMessage(CredentialMasker.mask(truncate(msg, 1000)));
+            notif.setAiExplanation(CredentialMasker.mask(result.howItOccurred()));
+            notif.setAiRemediation(CredentialMasker.mask(result.howToRectify()));
             notif.setPipelineRunId(run.getRunId());
             notif.setProjectId(project != null ? project.getId() : null);
             notif.setSourceType(resolveSourceType(run));

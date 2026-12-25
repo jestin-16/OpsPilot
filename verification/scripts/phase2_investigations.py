@@ -180,8 +180,10 @@ def verify(stack, directory):
         "OPSPILOT_AI_SERVICE_URL": ai_url or "http://127.0.0.1:1",
     }
     core = start_service(stack, directory, "core-service", env)
-    assert sql("SELECT count(*) FROM flyway_schema_history WHERE success AND version::int BETWEEN 1 AND 34") == "34"
-    print("PostgreSQL migrations V1–V34 passed")
+    assert sql("SELECT count(*) FROM flyway_schema_history WHERE success AND version::int BETWEEN 1 AND 35") == "35"
+    assert sql("SELECT threshold FROM alert_rules WHERE project_id IS NULL AND event_type='HIGH_CPU'") == "85"
+    assert sql("SELECT threshold FROM alert_rules WHERE project_id IS NULL AND event_type='HIGH_MEMORY'") == "536870912"
+    print("PostgreSQL migrations V1–V35 and V35 calibrated thresholds passed")
     owner = register(core, "phase2@example.com")
     outsider = register(core, "other@example.com")
     sql((HERE / "phase2-telemetry.sql").read_text())
@@ -325,9 +327,9 @@ def verify(stack, directory):
     assert "AmazonEC2: $150.00 USD" in cost_ai["summary"], cost_ai
     if ai_url:
         ai_health = api(obs, "/ai/health", owner)
-        assert ai_health["ready"] is True and ai_health["classes"] == 15, ai_health
+        assert ai_health["ready"] is True and ai_health["classes"] == 22, ai_health
         ai_info = api(obs, "/ai/model-info", owner)
-        assert "%" in ai_info["accuracy"] and ai_info["classes"] == 15, ai_info
+        assert "%" in ai_info["accuracy"] and ai_info["classes"] == 22, ai_info
         ai_metrics = api(obs, "/ai/metrics", owner)
         assert ai_metrics["ready"] is True and ai_metrics["test_accuracy"] >= 95.0, ai_metrics
         api(obs, "/ai/drift-check", outsider, {"projectId": 1}, expected=403)

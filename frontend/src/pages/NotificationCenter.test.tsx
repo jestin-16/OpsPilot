@@ -135,4 +135,353 @@ describe('NotificationCenter Page', () => {
     fireEvent.click(screen.getByRole('button',{name:'Grouped by incident'}));
     expect(screen.queryByRole('combobox',{name:/linked notifications/})).toBeNull();
   });
+
+  it('routes a DOCKER notification with contradictory CI/Kubernetes text to Docker tab and destination', async () => {
+    vi.mocked(api.getNotifications).mockResolvedValue([{
+      notificationId: 20,
+      projectId: 42,
+      incidentId: 9,
+      title: 'CONTAINER EXITED · web',
+      message: 'GitHub pipeline restarted a pod',
+      type: 'SYSTEM_ALERT',
+      sourceType: 'DOCKER',
+      createdAt: '2026-12-10T12:00:00Z',
+      read: false,
+    }]);
+
+    render(<MemoryRouter><NotificationCenter /></MemoryRouter>);
+    const dockerTab = await screen.findByRole('tab', { name: /Docker/i });
+    expect(dockerTab).toHaveTextContent('1');
+    expect(screen.getByRole('tab', { name: /CI\/CD & Git/i })).toHaveTextContent('0');
+    expect(screen.getByRole('tab', { name: /Kubernetes/i })).toHaveTextContent('0');
+
+    fireEvent.click(dockerTab);
+    expect(screen.getByRole('heading', { name: 'CONTAINER EXITED · web' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Open Docker Containers/i })).toHaveAttribute('href', '/docker');
+    expect(screen.getByRole('link', { name: /Investigate incident #9/i })).toHaveAttribute('href', '/incidents?incident=9&project=42');
+    expect(screen.getByRole('link', { name: /View project timeline/i })).toHaveAttribute('href', '/operations?project=42');
+  });
+
+  it.each([
+    {
+      sourceType: 'GITHUB_ACTIONS',
+      type: 'SYSTEM_ALERT',
+      message: 'Container exited 137 on pod worker with blackbox probe failure',
+      pipelineRunId: 55,
+      projectId: 42,
+      tab: /CI\/CD & Git/i,
+      linkName: /Inspect Workflow Logs/i,
+      href: '/github?tab=actions&runId=55',
+    },
+    {
+      sourceType: 'GITLAB_CI',
+      type: 'SYSTEM_ALERT',
+      message: 'Container exited 137 on pod worker',
+      pipelineRunId: undefined,
+      projectId: 42,
+      tab: /CI\/CD & Git/i,
+      linkName: /Open Pipelines/i,
+      href: '/pipelines',
+    },
+    {
+      sourceType: 'JENKINS',
+      type: 'SYSTEM_ALERT',
+      message: 'Deployment rollout failed in docker',
+      pipelineRunId: undefined,
+      projectId: 42,
+      tab: /CI\/CD & Git/i,
+      linkName: /Open Pipelines/i,
+      href: '/pipelines',
+    },
+    {
+      sourceType: 'PULL_REQUEST',
+      type: 'PULL_REQUEST',
+      message: 'Docker pod crash fix PR opened',
+      pipelineRunId: undefined,
+      projectId: 42,
+      tab: /CI\/CD & Git/i,
+      linkName: /Open GitHub Activity/i,
+      href: '/github',
+    },
+    {
+      sourceType: 'KUBERNETES',
+      type: 'SYSTEM_ALERT',
+      message: 'GitHub pipeline restarted container with blackbox error',
+      pipelineRunId: undefined,
+      projectId: 42,
+      tab: /Kubernetes/i,
+      linkName: /Open Kubernetes Workloads/i,
+      href: '/kubernetes',
+    },
+    {
+      sourceType: 'DOCKER',
+      type: 'METRIC_ANOMALY',
+      message: 'GitHub pipeline restarted a pod',
+      pipelineRunId: undefined,
+      projectId: 42,
+      tab: /Docker/i,
+      linkName: /Open Docker Containers/i,
+      href: '/docker',
+    },
+    {
+      sourceType: 'BLACKBOX',
+      type: 'SYSTEM_ALERT',
+      message: 'GitHub pipeline restarted a pod',
+      pipelineRunId: undefined,
+      projectId: 42,
+      tab: /Probes/i,
+      linkName: /Open Blackbox Probes/i,
+      href: '/blackbox',
+    },
+    {
+      sourceType: 'SYSTEM_LOGS',
+      type: 'SYSTEM_ALERT',
+      message: 'Incident: GitHub pipeline restarted a pod',
+      pipelineRunId: undefined,
+      projectId: 42,
+      tab: /Logs & Alerts/i,
+      linkName: /Open System Logs/i,
+      href: '/logs',
+    },
+    {
+      sourceType: 'INCIDENT',
+      type: 'INCIDENT_OPENED',
+      message: 'GitHub pipeline restarted a pod',
+      pipelineRunId: undefined,
+      projectId: 42,
+      tab: /Logs & Alerts/i,
+      linkName: /Open Incident Management/i,
+      href: '/incidents',
+    },
+    {
+      sourceType: 'PROMETHEUS',
+      type: 'SYSTEM_ALERT',
+      message: 'GitHub pipeline restarted a pod',
+      pipelineRunId: undefined,
+      projectId: 5,
+      tab: /Metrics/i,
+      linkName: /Inspect metric context/i,
+      href: '/operations?project=5',
+    },
+    {
+      sourceType: 'SLO',
+      type: 'SLO_BREACH',
+      message: 'GitHub pipeline restarted a pod',
+      pipelineRunId: undefined,
+      projectId: 5,
+      tab: /Metrics/i,
+      linkName: /Inspect metric context/i,
+      href: '/operations?project=5',
+    },
+    {
+      sourceType: 'DEPLOYMENT',
+      type: 'SYSTEM_ALERT',
+      message: 'GitHub pipeline restarted a pod',
+      pipelineRunId: undefined,
+      projectId: 42,
+      tab: /Deployments/i,
+      linkName: /Open Deployments/i,
+      href: '/deployments',
+    },
+  ])('routes recognized sourceType $sourceType by source, ignoring contradictory text', async ({
+    sourceType, type, message, pipelineRunId, projectId, tab, linkName, href,
+  }) => {
+    vi.mocked(api.getNotifications).mockResolvedValue([{
+      notificationId: 30,
+      projectId,
+      incidentId: 9,
+      pipelineRunId,
+      title: 'Alert for ' + sourceType,
+      message,
+      type,
+      sourceType,
+      createdAt: '2026-12-10T12:00:00Z',
+      read: false,
+    }]);
+
+    render(<MemoryRouter><NotificationCenter /></MemoryRouter>);
+    const targetTab = await screen.findByRole('tab', { name: tab });
+    expect(targetTab).toHaveTextContent('1');
+    fireEvent.click(targetTab);
+    expect(screen.getByRole('link', { name: linkName })).toHaveAttribute('href', href);
+    expect(screen.getByRole('link', { name: /Investigate incident #9/i })).toHaveAttribute(
+      'href',
+      `/incidents?incident=9&project=${projectId}`,
+    );
+  });
+
+  it.each([
+    {
+      label: 'missing sourceType',
+      sourceType: undefined,
+      message: 'Container exited 137',
+      pipelineRunId: undefined,
+      tab: /Docker/i,
+      linkName: /Open Docker Containers/i,
+      href: '/docker',
+    },
+    {
+      label: 'unknown sourceType',
+      sourceType: 'LEGACY_CUSTOM',
+      message: 'GitHub pipeline failed',
+      pipelineRunId: 77,
+      tab: /CI\/CD & Git/i,
+      linkName: /Inspect Workflow Logs/i,
+      href: '/github?tab=actions&runId=77',
+    },
+  ])('preserves legacy inference when $label', async ({
+    sourceType, message, pipelineRunId, tab, linkName, href,
+  }) => {
+    vi.mocked(api.getNotifications).mockResolvedValue([{
+      notificationId: 40,
+      pipelineRunId,
+      message,
+      type: 'SYSTEM_ALERT',
+      sourceType,
+      createdAt: '2026-12-10T12:00:00Z',
+      read: false,
+    }]);
+
+    render(<MemoryRouter><NotificationCenter /></MemoryRouter>);
+    const targetTab = await screen.findByRole('tab', { name: tab });
+    expect(targetTab).toHaveTextContent('1');
+    fireEvent.click(targetTab);
+    expect(screen.getByRole('link', { name: linkName })).toHaveAttribute('href', href);
+  });
+
+  it.each([
+    {
+      sourceType: 'GITLAB_CI',
+      message: 'GitHub workflow failed inside mirror',
+      pipelineRunId: 142,
+      linkName: /Inspect Pipeline Run/i,
+      href: '/pipelines/142',
+    },
+    {
+      sourceType: 'GITLAB',
+      message: 'Pipeline failed on main',
+      pipelineRunId: undefined,
+      linkName: /Open Pipelines/i,
+      href: '/pipelines',
+    },
+    {
+      sourceType: 'GITHUB_ACTIONS',
+      message: 'GitLab mirror note in log',
+      pipelineRunId: 77,
+      linkName: /Inspect Workflow Logs/i,
+      href: '/github?tab=actions&runId=77',
+    },
+    {
+      sourceType: 'JENKINS',
+      message: 'Jenkins build #12 failed',
+      pipelineRunId: 301,
+      linkName: /Inspect Pipeline Run/i,
+      href: '/pipelines/301',
+    },
+  ])('routes $sourceType on CI/CD tab to the provider-appropriate internal run view', async ({
+    sourceType, message, pipelineRunId, linkName, href,
+  }) => {
+    vi.mocked(api.getNotifications).mockResolvedValue([{
+      notificationId: 91,
+      projectId: 10,
+      pipelineRunId,
+      title: 'Pipeline Failure · ' + sourceType,
+      message,
+      type: 'PIPELINE_AI_DIAGNOSIS',
+      sourceType,
+      createdAt: '2026-12-10T12:00:00Z',
+      read: false,
+    }]);
+
+    render(<MemoryRouter><NotificationCenter /></MemoryRouter>);
+    const tab = await screen.findByRole('tab', { name: /CI\/CD & Git/i });
+    expect(tab).toHaveTextContent('1');
+    fireEvent.click(tab);
+    expect(screen.getByRole('link', { name: linkName })).toHaveAttribute('href', href);
+  });
+
+  it.each([
+    {
+      sourceType: 'BLACKBOX',
+      projectId: 42,
+      incidentId: 14,
+      tab: /Probes/i,
+      linkName: /Open Blackbox Probes/i,
+      href: '/blackbox',
+    },
+    {
+      sourceType: 'PROMETHEUS',
+      projectId: 42,
+      incidentId: undefined,
+      tab: /Metrics/i,
+      linkName: /Inspect metric context/i,
+      href: '/operations?project=42',
+    },
+  ])('routes SLO_BREACH with sourceType=$sourceType to its matching view', async ({
+    sourceType, projectId, incidentId, tab, linkName, href,
+  }) => {
+    vi.mocked(api.getNotifications).mockResolvedValue([{
+      notificationId: 120,
+      projectId,
+      incidentId,
+      title: 'SLO Breach · Checkout Availability (AVAILABILITY)',
+      message: 'observed 98.500 % vs target 99.900 %',
+      type: 'SLO_BREACH',
+      sourceType,
+      createdAt: '2026-12-24T06:00:00Z',
+      read: false,
+    }]);
+
+    render(<MemoryRouter><NotificationCenter /></MemoryRouter>);
+    const targetTab = await screen.findByRole('tab', { name: tab });
+    expect(targetTab).toHaveTextContent('1');
+    fireEvent.click(targetTab);
+    expect(screen.getByRole('link', { name: linkName })).toHaveAttribute('href', href);
+    if (incidentId != null) {
+      expect(screen.getByRole('link', { name: /Investigate incident #14/i }))
+        .toHaveAttribute('href', '/incidents?incident=14&project=42');
+      expect(screen.getByRole('link', { name: /Open Guided Remediation/i }))
+        .toHaveAttribute('href', '/incidents?incident=14&project=42&section=remediation');
+      expect(screen.getByRole('button', { name: /Fix with AI Copilot/i })).toBeInTheDocument();
+    } else {
+      expect(screen.queryByRole('link', { name: /Investigate incident/i })).not.toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: /Open Guided Remediation/i })).not.toBeInTheDocument();
+    }
+  });
+
+  it('ignores a stale poll response that started before AI Rescue refresh finished', async () => {
+    const baseItem = {
+      notificationId: 77,
+      projectId: 10,
+      title: 'Alert · webhook:7',
+      message: 'Repeated errors',
+      type: 'SYSTEM_ALERT',
+      sourceType: 'SYSTEM_LOGS',
+      createdAt: '2026-12-24T06:00:00Z',
+      read: false,
+    };
+    let resolveStalePoll!: (rows: typeof baseItem[]) => void;
+    vi.mocked(api.getNotifications)
+      .mockResolvedValueOnce([baseItem])
+      .mockImplementationOnce(() => new Promise((resolve) => { resolveStalePoll = resolve; }));
+    vi.mocked(api.analyzeNotification).mockResolvedValueOnce({
+      ...baseItem,
+      aiExplanation: 'Fresh AI root cause',
+      aiRemediation: 'Fresh AI rescue plan',
+    });
+
+    render(<MemoryRouter><NotificationCenter /></MemoryRouter>);
+    await screen.findByText('Alert · webhook:7');
+
+    // Kick off a slow refresh poll before running AI Rescue.
+    fireEvent.click(screen.getByRole('button', { name: /^Refresh$/i }));
+    fireEvent.click(screen.getAllByRole('button', { name: /Generate AI Rescue/i })[0]);
+    await screen.findByText('Fresh AI root cause');
+
+    // Late stale poll resolves without AI fields and must not clobber the newer AI Rescue output.
+    resolveStalePoll([baseItem]);
+    await waitFor(() => expect(screen.getByText('Fresh AI root cause')).toBeInTheDocument());
+    expect(screen.getByText('Fresh AI rescue plan')).toBeInTheDocument();
+    expect(api.getNotifications).toHaveBeenCalledTimes(2);
+  });
 });

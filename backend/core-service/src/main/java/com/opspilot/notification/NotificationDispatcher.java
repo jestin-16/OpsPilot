@@ -16,6 +16,7 @@ import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Collectors;
 
@@ -51,7 +52,8 @@ public class NotificationDispatcher implements EventSubscriber {
         if (incident == null || incident.getProject() == null) return;
         List<NotificationPolicy> policies = policyRepository.findByEnabledTrue();
         for (NotificationPolicy policy : policies) {
-            if (policy.getProjectId() == null || policy.getProjectId().equals(incident.getProject().getId())) {
+            if ((policy.getProjectId() == null || policy.getProjectId().equals(incident.getProject().getId()))
+                    && meetsMinimumSeverity(policy.getMinimumSeverity(), incident.getSeverity())) {
                 dispatchToChannels(policy, "incident-" + incident.getId(),
                         "🚨 Incident #" + incident.getId() + " [" + incident.getSeverity() + "]: " + incident.getTitle(), incident, false);
             }
@@ -76,7 +78,32 @@ public class NotificationDispatcher implements EventSubscriber {
     private boolean matches(NotificationPolicy policy, Alert alert) {
         if (policy.getProjectId() != null && !policy.getProjectId().equals(alert.getProjectId())) return false;
         if (policy.getEventType() != null && !policy.getEventType().equals(alert.getEventType())) return false;
-        return true;
+        return meetsMinimumSeverity(policy.getMinimumSeverity(), alert.getSeverity());
+    }
+
+    static boolean meetsMinimumSeverity(String minimumSeverity, String actualSeverity) {
+        if (minimumSeverity == null || minimumSeverity.isBlank()) return true;
+        if (actualSeverity == null || actualSeverity.isBlank()) return true;
+        int minRank = severityRank(minimumSeverity);
+        int actualRank = severityRank(actualSeverity);
+        // Unknown labels fail open for backward compatibility rather than dropping alerts silently.
+        if (minRank == 0 || actualRank == 0) {
+            log.debug("Unrecognized severity level in policy check (min='{}', actual='{}')", minimumSeverity, actualSeverity);
+            return true;
+        }
+        return actualRank >= minRank;
+    }
+
+    static int severityRank(String severity) {
+        if (severity == null || severity.isBlank()) return 0;
+        return switch (severity.trim().toUpperCase(Locale.ROOT)) {
+            case "TRACE", "DEBUG", "INFO" -> 1;
+            case "LOW" -> 2;
+            case "WARN", "WARNING", "MEDIUM" -> 3;
+            case "ERROR", "HIGH" -> 4;
+            case "CRITICAL", "FATAL", "SEVERE" -> 5;
+            default -> 0;
+        };
     }
 
     private void dispatchToChannels(NotificationPolicy policy, String eventId, String message, Object context, boolean inboxOnly) {
@@ -158,6 +185,11 @@ public class NotificationDispatcher implements EventSubscriber {
     public void retryFailedDeliveries() {
         List<NotificationDelivery> failedDeliveries = deliveryRepository.findByStatusAndRetryCountLessThan("FAILED", 3);
         for (NotificationDelivery delivery : failedDeliveries) {
+            // IN_APP retries require Alert/Incident context; retrying with null creates duplicate unscoped notices.
+            // Queued alerts are already retried transactionally by AlertCorrelationQueue.
+            if (ChannelType.IN_APP.name().equals(delivery.getChannel())) {
+                continue;
+            }
             // Re-fetch policy for retry context
             NotificationPolicy policy = policyRepository.findById(delivery.getPolicyId()).orElse(null);
             if (policy != null) {

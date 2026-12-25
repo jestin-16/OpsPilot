@@ -62,6 +62,16 @@ class AiAssistantServiceTest {
     private User stranger;
     private Deployment deployment;
 
+    @Test
+    void offlineClassificationPreservesOrderWithoutClaimingHealth() {
+        Map<String, Object> unknown = Map.of("category", "UNCLASSIFIED", "severity", "UNKNOWN", "confidence", 0.0);
+        assertEquals(unknown, service.classify("FATAL crash"));
+        assertEquals(List.of(unknown, unknown), service.classifyBatch(List.of("error", "ok")).get("results"));
+        assertEquals(0, service.getAiHealth().get("classes"));
+        assertThrows(IllegalArgumentException.class, () ->
+                service.classifyBatch(java.util.Collections.nCopies(101, "error")));
+    }
+
     @BeforeEach
     void setUp() {
         ReflectionTestUtils.setField(service, "deploymentRepository", deployments);

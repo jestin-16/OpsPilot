@@ -1,16 +1,8 @@
-import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, ArrowUpRight, Box, Check, ChevronRight, GitBranch, RotateCcw, Server, Terminal } from 'lucide-react';
-import { hero, SAMPLE_RELEASE } from '../lib/landingDemo';
-import { OpsPilotMark } from './OpsPilotLogo';
+import { ArrowRight, ArrowUpRight } from 'lucide-react';
+import { hero } from '../lib/landingDemo';
 import { LandingEmblem } from './LandingEmblem';
 import '../styles/hero.css';
-
-const stages = [
-  { label: hero.connect, icon: GitBranch, detail: SAMPLE_RELEASE.commit, href: '#architecture' },
-  { label: hero.deploy, icon: Box, detail: SAMPLE_RELEASE.version, href: '#platform-preview' },
-  { label: hero.observe, icon: Server, detail: hero.pods, href: '#observability' },
-];
 
 export function LandingHero() {
   return (
@@ -35,42 +27,5 @@ export function LandingHero() {
         </div>
       </div>
     </section>
-  );
-}
-
-export function ReleasePreview({ onDeploy }: { onDeploy?: () => void }) {
-  const [run, setRun] = useState(0);
-  return (
-    <div className="op-release" data-motion>
-      <div className="op-release-header">
-        <OpsPilotMark size={24} />
-        <strong>{SAMPLE_RELEASE.service}</strong>
-        <ChevronRight size={14} aria-hidden="true" />
-        <span>{hero.production}</span>
-        <small>{hero.sample}</small>
-      </div>
-      <nav className="op-hero-workflow" key={run} aria-label={hero.workflow}>
-        {stages.map(({ icon: Icon, label, detail, href }) => (
-          <a key={label} href={href} aria-label={label} aria-describedby={`release-${label}`}
-            onClick={href === '#platform-preview' ? onDeploy : undefined}>
-            <span className="op-stage-icon" aria-hidden="true">
-              <Icon size={23} strokeWidth={1.6} />
-              <span><Check size={11} strokeWidth={3} /></span>
-            </span>
-            <strong>{label}</strong>
-            <code id={`release-${label}`}>{detail}</code>
-          </a>
-        ))}
-      </nav>
-      <div className="op-release-output">
-        <Terminal size={16} aria-hidden="true" />
-        <div key={run} className="op-release-messages">
-          {hero.output.map((line, index) => <span key={line} aria-hidden={index < hero.output.length - 1}>{line}</span>)}
-        </div>
-        <button type="button" onClick={() => setRun(value => value + 1)} aria-label={hero.replayLabel}>
-          <RotateCcw size={14} aria-hidden="true" /> <span>{hero.replay}</span>
-        </button>
-      </div>
-    </div>
   );
 }

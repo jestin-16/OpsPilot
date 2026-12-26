@@ -1,48 +1,17 @@
 /* Shared typography and spacing below the hero. */
-.landing-section:not(.story), .landing-closing, .op-footer {
-  --page-width: 1120px;
-  --section-space: clamp(68px, 7.6vw, 108px);
-  --radius: 20px;
-  --surface: var(--panel);
-  --grid: radial-gradient(color-mix(in srgb, var(--ink) 12%, transparent) .85px, transparent 1px) center / 13px 13px;
+.landing-section:not(.story), .landing-closing {
+  --page-width: 1060px;
+  --section-space: clamp(52px, 6.5vw, 88px);
 }
-[data-light] :is(.landing-section,.landing-closing,.op-footer) { --surface: var(--inset); }
 .landing-section { padding-block: var(--section-space); }
 .landing-section:focus-visible, .landing-root:focus-visible { outline: none; }
-.landing-section:focus-visible :is(.section-label, #teams-title) { color: var(--ink); }
-.landing-section h2, .landing-closing h2, .role-examples p {
+.landing-closing:focus-visible { outline: none; }
+.landing-section h2, .landing-closing h2 {
   font: 500 clamp(36px, 4.3vw, 56px)/1.06 var(--display);
   letter-spacing: -.038em;
   text-wrap: balance;
 }
-.section-label, .lp-teams h2 {
-  display: flex; gap: 12px; align-items: center; margin-bottom: 22px;
-  color: var(--positive); font: 500 11px/1.4 var(--mono); text-transform: uppercase; letter-spacing: .1em;
-}
-.section-label::before, .lp-teams h2::before {
-  content: ''; width: 4px; height: 4px; margin: -6px 6px 0 0; background: currentColor;
-  box-shadow: 6px 0 currentColor, 0 6px currentColor, 6px 6px color-mix(in srgb, currentColor 35%, transparent);
-}
-.lp-description, .landing-section-intro p {
-  color: var(--muted); font-size: clamp(16px, 1.5vw, 18px); line-height: 1.6; margin-top: 18px; text-wrap: pretty;
-}
-.landing-section-intro {
-  display: grid; grid-template-columns: 1.25fr 1fr; gap: 48px; align-items: end; margin-bottom: 46px;
-}
-.landing-section-intro p { margin: 0 0 4px; max-width: 46ch; }
 .lp-split { display: grid; grid-template-columns: minmax(0,2fr) minmax(0,3fr); align-items: center; gap: clamp(38px, 6vw, 96px); }
-.role-options { display: flex; gap: clamp(16px, 2vw, 30px); }
-.role-options button {
-  padding-block: 10px; color: var(--muted); position: relative;
-  font: 500 14px/1.5 var(--body);
-}
-.role-options button::after, .platform-option::after {
-  content: ''; position: absolute; height: 2px; bottom: -1px; inset-inline: 0;
-  background: var(--positive); transform: scaleX(0); transform-origin: left; transition: transform .45s var(--ease);
-}
-:is(.role-options,.platform-options) button[aria-pressed=true]::after { transform: scaleX(1); }
-:is(.role-options,.platform-options) button:is(:hover,[aria-pressed=true]) { color: var(--positive); }
-
 /* The server stack travels into the second column as the story is revealed. */
 .story-pin { grid-template-columns: repeat(2, minmax(0,1fr)); gap: clamp(44px, 6vw, 96px); }
 .landing-root:not([data-story-pinned]) .story-pin { grid-template-columns: 1fr; max-width: 640px; }
@@ -58,56 +27,78 @@
 
 @media (max-width: 920px) {
   .landing-root .story-pin { max-width: 640px; }
+  .lp-split { grid-template-columns: minmax(0,1fr); max-width: 680px; gap: 38px; }
 }
 
-/* Grouping controls */
-.lp-slider { display: grid; grid-template-columns: 1fr auto; margin-top: 30px; padding-block: 18px; border-top: 1px solid var(--rule); font-size: 15px; font-weight: 500; }
-.lp-slider output { font: 500 14px var(--mono); color: var(--positive); }
-.lp-slider input { grid-column: 1 / -1; width: 100%; cursor: pointer; height: 24px; accent-color: var(--positive); margin-top: 12px; }
-.source-dot { display: inline-block; width: 7px; height: 7px; margin-right: 10px; background: var(--negative); }
-.source-switch:nth-of-type(2) .source-dot { background: var(--info); }
-.source-switch:nth-of-type(3) .source-dot { background: var(--positive); }
-.source-switch[aria-checked=false] .source-dot { background: var(--rule); }
-.alert-plot { min-width: 0; }
-.alert-plot dl, .lp-teams dl { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0,1fr); text-align: center; }
-.alert-plot dl { padding-top: 30px; }
-.alert-plot dl div, .lp-teams dl div { display: flex; flex-direction: column-reverse; justify-content: flex-end; padding-inline: 8px; gap: 6px; }
-.alert-plot dl div + div, .lp-teams dl div + div { border-left: 1px solid var(--rule); }
-.alert-plot dt, .lp-teams dt { font-size: 14px; color: var(--muted); line-height: 1.35; }
-.alert-plot dd, .lp-teams dd { font: 500 clamp(34px,3.4vw,46px)/1 var(--display); font-variant-numeric: lining-nums tabular-nums; letter-spacing: -.03em; }
-.alert-plot dl div:last-child dd { color: var(--positive); }
-
-/* Team examples, FAQ and closing */
-.team-layout { display: grid; grid-template-columns: 2fr 3fr; gap: 6%; align-items: center; padding-block: 0 56px; }
-.role-art { width: 100%; max-height: 340px; }
-.role-options { margin-top: 24px; width: fit-content; border-bottom: 1px solid var(--rule); }
-.role-glyph { animation: lp-rise .65s var(--ease); }
-.role-examples { display: grid; align-items: center; }
-.role-examples p[aria-hidden=true] { pointer-events: none; user-select: none; }
-.role-examples p { grid-area: 1 / 1; font-size: clamp(28px, 3.1vw, 42px); line-height: 1.16; letter-spacing: -.025em; text-wrap: pretty; }
-.lp-teams, .lp-faq { border-top: 1px solid var(--rule); }
-.lp-teams dl { border-top: 1px solid var(--rule); padding-top: 44px; }
-.lp-teams dd { font-size: clamp(44px, 5vw, 70px); }
-.lp-faq { align-items: start; }
-.lp-faq h2 { max-width: 13ch; }
-.landing-closing { position: relative; isolation: isolate; min-height: clamp(480px, 66svh, 720px); display: grid; align-items: center; padding-block: var(--section-space); text-align: center; border-top: 1px solid var(--rule); }
-.landing-closing h2 { font-size: clamp(44px, 5.4vw, 78px); max-width: 15ch; margin: auto; }
-.landing-closing p { max-width: 42ch; margin-inline: auto; text-wrap: balance; }
-
-@media (max-width: 920px) {
-  .lp-split { grid-template-columns: minmax(0,1fr); max-width: 680px; gap: 38px; }
-  .team-layout { padding-bottom: 36px; gap: 4%; }
+.landing-section:not(.story) h2, .landing-closing h2 {
+  font-size: clamp(34px, 3.85vw, 48px);
+  line-height: 1.1;
+}
+.lp-art { display: block; height: auto; pointer-events: none; }
+.platform-features h3, .lp-teams dt, .lp-integrations dt {
+  font: 500 clamp(24px, 2.2vw, 28px)/1.15 var(--display);
+  letter-spacing: -.025em;
+}
+.platform-features p, .lp-teams dd, .lp-integrations p, .lp-integrations dd, .faq-item p, .landing-closing p {
+  color: var(--muted);
+  margin-top: 10px;
+  text-wrap: pretty;
+}
+.lp-incident > .landing-container, .lp-teams, .lp-faq {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: clamp(44px, 8vw, 112px);
+  align-items: start;
+}
+.lp-teams { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: center; }
+.lp-teams .lp-art { width: min(100%, 340px); margin: auto; }
+.lp-teams h2 { max-width: 17ch; }
+.lp-teams dl { margin-top: 32px; display: grid; gap: 22px; }
+.lp-teams dd { margin-top: 4px; max-width: 46ch; text-wrap: balance; }
+.lp-integrations { text-align: center; }
+.lp-integrations p { max-width: 50ch; margin: 16px auto 0; text-wrap: balance; }
+.lp-integrations dl {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 32px 16px;
+  margin-top: clamp(32px, 4vw, 52px);
+}
+.lp-integrations dt { margin-bottom: 16px; }
+.lp-integrations svg { margin: 0 auto 16px; color: var(--accent); }
+.lp-integrations dd { margin-top: 6px; }
+.faq-item button {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+  padding-block: 14px;
+  gap: 16px;
+  text-align: left;
+  font-size: clamp(16px, 1.5vw, 18px);
+  font-weight: 500;
+  letter-spacing: -.02em;
+}
+.lp-faq > div { margin-block: -14px; }
+.faq-item button:hover, .faq-item button[aria-expanded=true] { color: var(--accent); }
+.faq-item svg { flex: none; transition: transform .2s; }
+.faq-item button[aria-expanded=true] svg { transform: rotate(45deg); }
+.faq-item p { margin: 0; padding: 0 36px 14px 0; }
+.landing-closing .lp-art { width: 72px; margin: 0 auto 24px; }
+.landing-closing { text-align: center; padding-block: var(--section-space); }
+.landing-closing p { margin-top: 16px; text-wrap: balance; }
+.landing-closing .op-hero-actions { margin-top: 26px; align-items: center; }
+@media (max-width: 820px) {
+  .lp-incident > .landing-container, .lp-teams, .lp-faq { grid-template-columns: minmax(0, 1fr); gap: 32px; max-width: 560px; }
+  .lp-teams .lp-art { width: 204px; }
+  .lp-teams h2 { max-width: none; }
+  .lp-integrations { max-width: 560px; }
+  .lp-integrations dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 760px) {
-  .landing-section-intro { display: block; margin-bottom: 32px; }
-  .landing-section-intro p { margin-top: 14px; }
-  .section-label, .lp-teams h2 { margin-bottom: 16px; }
-  .team-layout { display: block; }
-  .role-art { height: 195px; margin-bottom: 24px; }
-  .lp-teams dl { padding-top: 36px; }
-  .alert-plot dt, .lp-teams dt { font-size: 12px; }
-}
-@media (max-width: 639px) {
-  .role-examples p { font-size: 26px; }
-  .alert-plot dl { padding-block: 18px; }
+  .platform-features p { margin-top: 6px; }
+  .landing-section:not(.story) :is(p, dd) { font-size: 15px; }
+  .lp-integrations dt { font-size: clamp(20px, 5.8vw, 24px); margin-bottom: 10px; }
+  .lp-integrations svg { margin-bottom: 12px; }
+  .landing-closing .lp-art { width: 48px; }
 }

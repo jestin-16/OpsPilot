@@ -30,7 +30,28 @@
     <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Newsreader:opsz,wght@60,400;60,500&family=Plus+Jakarta+Sans:wght@400;500;600&family=Outfit:wght@300;400;500;600;700;800&family=Playfair+Display:ital,wght@1,400;1,600&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
   </head>
   <body class="bg-slate-50 text-slate-900 font-sans antialiased min-h-screen selection:bg-indigo-500/30 selection:text-indigo-900">
-    <div id="root"></div>
+    <div id="root">
+      <script>
+        // Match the landing background while the app loads. React replaces this placeholder.
+        if (location.pathname === '/') {
+          let theme = 'dark';
+          try {
+            for (const key of ['opspilot-theme', 'opspilot-landing-theme', 'opspilot-workspace-theme']) {
+              const value = localStorage.getItem(key);
+              if (value === 'dark' || value === 'light') {
+                theme = value;
+                break;
+              }
+            }
+          } catch { /* Storage may be disabled. */ }
+          const paper = theme === 'light' ? '#faf9f6' : '#0f0f0e';
+          document.querySelector('meta[name="theme-color"]').content = paper;
+          const placeholder = document.createElement('div');
+          placeholder.style.cssText = 'min-height:100vh;background:' + paper;
+          document.getElementById('root').append(placeholder);
+        }
+      </script>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

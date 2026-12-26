@@ -26,127 +26,15 @@
   color: var(--muted);
 }
 .op-hero-actions { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; margin-top: 32px; }
-.op-release {
-  border-radius: var(--radius);
-  border: 1px solid var(--rule);
-  background: var(--inset);
-  box-shadow: 0 0 0 7px var(--panel);
-  overflow: hidden;
-}
-.op-release-header, .op-release-output {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 0 16px;
-  color: var(--muted);
-  font-size: 13px;
-}
-.op-release-header { min-height: 56px; border-bottom: 1px solid var(--rule); }
-.op-release-header strong { color: var(--ink); font-weight: 600; }
-.op-release-header > svg:first-child { color: var(--ink); }
-.op-release-header small { margin-left: auto; font-size: 12px; }
-.op-hero-workflow {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  padding: 28px 4% 26px;
-  background-image: radial-gradient(var(--rule) .8px, transparent .9px);
-  background-size: 16px 16px;
-}
-.op-hero-workflow a {
-  --delay: 0s;
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-}
-.op-hero-workflow a:nth-child(2) { --delay: 1.1s; }
-.op-hero-workflow a:nth-child(3) { --delay: 2.2s; }
-.op-hero-workflow a:not(:last-child)::before,
-.op-hero-workflow a:not(:last-child)::after {
-  content: '';
-  height: 1px;
-  position: absolute;
-  top: 26px;
-  left: calc(50% + 34px);
-  width: calc(100% - 68px);
-  background: var(--rule);
-}
-.op-hero-workflow a:not(:last-child)::after { background: var(--accent); transform-origin: left; }
-.op-stage-icon {
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: 52px;
-  height: 52px;
-  border: 1px solid var(--rule);
-  border-radius: 13px;
-  background: var(--raised);
-  box-shadow: 0 2px 4px #0000000a, 0 5px 10px #00000004;
-  transition: transform .2s, border-color .2s;
-}
-.op-stage-icon span {
-  position: absolute;
-  bottom: -5px;
-  right: -5px;
-  width: 20px;
-  height: 20px;
-  background: var(--accent);
-  color: var(--canvas);
-  border-radius: 50%;
-  border: 2px solid var(--inset);
-  display: grid;
-  place-items: center;
-}
-.op-hero-workflow a:is(:hover, :focus-visible) .op-stage-icon { transform: translateY(-3px); border-color: var(--accent); }
-.op-hero-workflow strong { font-size: 15px; letter-spacing: -.02em; margin-top: 12px; font-weight: 600; }
-.op-hero-workflow code { color: var(--muted); font-size: 12px; margin-top: 2px; }
-.op-release-output { background: var(--panel); border-top: 1px solid var(--rule); min-height: 50px; }
-.op-release-messages { text-align: left; display: grid; font: 11px/1.45 var(--mono); color: var(--ink); }
-.op-release-messages span { grid-area: 1 / 1; }
-.op-release-messages span:not(:last-child) { opacity: 0; }
-.op-release-output button { display: inline-flex; align-items: center; margin-left: auto; min-height: 40px; gap: 7px; font-size: 12px; }
-.op-release-output button:hover { color: var(--accent); }
-@media (prefers-reduced-motion: no-preference) {
-  [data-revealed] .op-stage-icon span { animation: op-complete .3s calc(var(--delay) + .65s) backwards; }
-  [data-revealed] .op-hero-workflow a::after { animation: landing-draw .6s calc(var(--delay) + .86s) backwards; }
-  [data-revealed] .op-release-messages span { animation: op-message 1.1s steps(1) forwards; }
-  [data-revealed] .op-release-messages span:nth-child(2) { animation-delay: 1.1s; }
-  [data-revealed] .op-release-messages span:nth-child(3) { animation-delay: 2.2s; }
-  [data-revealed] .op-release-messages span:last-child { animation: op-intro .25s 3.3s backwards; }
-}
-@keyframes op-intro { from { opacity: 0; transform: translateY(12px); } }
-@keyframes op-message { from { opacity: 1; } to { opacity: 0; } }
-@keyframes op-complete { from { transform: scale(0); } 70% { transform: scale(1.16); } }
-@media (prefers-reduced-motion: reduce) {
-  .op-release-output button, .op-release-messages span:not(:last-child) { display: none; }
-}
 @media (max-width: 980px) {
   .op-hero-intro { min-height: calc(100svh - 68px - clamp(36px, 7svh, 72px)); }
 }
 @media (max-width: 760px) {
   .op-hero-description { font-size: 16px; margin-top: 22px; max-width: 430px; }
   .op-hero-actions { margin-top: 25px; }
-  .op-release-header, .op-release-output { padding-inline: 14px; gap: 7px; font-size: 12px; }
-  .op-release-header small { font-size: 10px; }
-  .op-release-header > svg:first-child { width: 20px; }
-  .op-hero-workflow { padding: 22px 4px; }
-  .op-stage-icon { height: 42px; width: 42px; border-radius: 11px; }
-  .op-stage-icon > svg { width: 20px; }
-  .op-hero-workflow a:not(:last-child)::before, .op-hero-workflow a:not(:last-child)::after {
-    top: 21px; left: calc(50% + 27px); width: calc(100% - 54px);
-  }
-  .op-hero-workflow strong { font-size: 13px; }
-  .op-hero-workflow code { font-size: 10px; }
-  .op-release-messages { font-size: 10px; }
-  .op-release-output button { min-width: 36px; justify-content: center; }
-  .op-release-output button span { display: none; }
-  .op-release-output > svg { flex-shrink: 0; }
 }
 @media (max-width: 639px) {
   .op-hero-section { text-align: left; }
   .op-hero-description { margin-inline: 0; text-wrap: pretty; }
   .op-hero-actions { flex-direction: column; align-items: stretch; }
-}
-@media (max-width: 480px) {
-  .op-release-header > :is(svg:nth-child(3), span) { display: none; }
 }

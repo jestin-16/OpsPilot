@@ -3,16 +3,16 @@ import { Link } from 'react-router-dom';
 import { ArrowRight, ArrowUpRight, ChevronDown } from 'lucide-react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ease, useStaticMotion } from '../hooks/useLandingMotion';
-import { brand, links, nav, logs, settings } from '../lib/landingDemo';
+import { brand, links, nav, platform } from '../lib/landingDemo';
 import { OpsPilotLogo } from './OpsPilotLogo';
 import { LandingPixels } from './LandingPixels';
 
 const menus = {
-  '#architecture': [['Workspace preview', '#platform-preview'], [settings.label, '#controls']],
-  '#platform': [[logs.label, '#observability'], nav[2]],
+  '#architecture': [['Platform overview', '#platform'], ['Incident response', '#incident']],
+  '#platform': [...platform.features.map(({ title, id }) => [title, '#' + id] as const), ['Integrations', '#integrations']],
 } as const;
 
-const mobileNav = [nav[0], nav[1], [logs.label, '#observability'], [settings.label, '#controls'], ...nav.slice(2)] as const;
+const mobileNav = [...nav.slice(0, 2), ['Incident response', '#incident'], nav[2], ['Integrations', '#integrations'], nav[3]] as const;
 
 export function LandingNav() {
   const reduced = useStaticMotion();
@@ -38,8 +38,11 @@ export function LandingNav() {
     const update = () => {
       setScrolled(window.scrollY > 12);
       const marker = window.innerHeight * .3;
-      const active = sections.findLast(section => section && section.getBoundingClientRect().top <= marker);
-      setCurrent(active && active.getBoundingClientRect().bottom > marker ? '#' + active.id : '#home');
+      const active = sections.find(section => {
+        const rect = section?.getBoundingClientRect();
+        return rect && rect.top <= marker && rect.bottom > marker;
+      });
+      setCurrent(active ? '#' + active.id : '#home');
     };
     update();
     window.addEventListener('scroll', update, { passive: true });
@@ -85,7 +88,7 @@ export function LandingNav() {
         {nav.map(([label, hash]) => {
           const items = hash === '#architecture' || hash === '#platform' ? menus[hash] : null;
           const open = dropdown === hash;
-          const active = current === hash || (items?.some(([, href]) => current === href) && !nav.some(([, href]) => current === href));
+          const active = current === hash || (hash === '#platform' && (current === '#incident' || current === '#integrations'));
           const id = hash.slice(1);
           if (!items) return <a key={hash} href={hash} onPointerEnter={() => select(null)}
             aria-current={active ? 'location' : undefined}>{label}</a>;

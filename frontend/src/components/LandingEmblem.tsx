@@ -56,7 +56,6 @@ export function LandingEmblem() {
       const gap = size * (.46 + turn * .06 + Math.sin(time * .9) * .013);
       const { ink, light, sparks } = palette;
       // The LEDs sit on dark panels even when the surrounding page is light.
-      const ledColor = light ? '#0fc48e' : palette.green;
       const sparkDensity = light ? .007 : .015;
       const panelHeight = size * .18;
       const center = cy - size * .085 + Math.sin(time * .9) * 4;
@@ -148,7 +147,7 @@ export function LandingEmblem() {
           // On paper the top plates catch light and the logo and vents hold ink.
           const shade = light ? 1.1 - .82 * tone : tone;
           ctx.globalAlpha = led || spark ? .99 : Math.min(1, shade * (.8 + .2 * seed + .07 * wave));
-          ctx.fillStyle = led ? ledColor : spark ? sparks[i % sparks.length] : ink;
+          ctx.fillStyle = led ? palette.green : spark ? sparks[i % sparks.length] : ink;
           scale = led ? .9 : light && tone < .1 ? .89 : .76;
         } else {
           if (!moving && presence <= .01 && seed > .085) continue;

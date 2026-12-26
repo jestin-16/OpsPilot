@@ -98,11 +98,10 @@ export function useLandingMotion(rootRef: RefObject<HTMLElement | null>) {
     const destination = pinned
       ? window.scrollY + target.getBoundingClientRect().bottom - window.innerHeight
       : target;
-    // A hash can be resolved before Lenis measures the mounted route.
-    if (immediate) scroller.current.resize();
+    // Sync after native focus scrolling or a change in the FAQ height.
+    scroller.current.resize();
     scroller.current.scrollTo(destination, {
       immediate, onComplete: focus,
-      ...(target.id === 'platform-preview' && { duration: .95 }),
     });
   }, []);
   useLayoutEffect(() => {
@@ -134,27 +133,8 @@ export function useLandingMotion(rootRef: RefObject<HTMLElement | null>) {
     };
     updatePin();
     canPin.addEventListener('change', updatePin);
-    const observer = new IntersectionObserver(entries => {
-      for (const entry of entries) {
-        if (entry.intersectionRatio < .2) continue;
-        observer.unobserve(entry.target);
-        const el = entry.target as HTMLElement;
-        // A line can wrap differently after the fonts load or on narrow screens.
-        let line = -1, previous = -1;
-        el.querySelectorAll<HTMLElement>('.reveal-word').forEach(word => {
-          if (word.offsetTop !== previous) { previous = word.offsetTop; line++; }
-          word.style.setProperty('--line', String(line));
-        });
-        el.dataset.revealed = '';
-      }
-    }, { threshold: .2 });
-    root.querySelectorAll<HTMLElement>('[data-motion]:not([data-revealed])').forEach(el => {
-      if (el.dataset.motionOrder) el.style.setProperty('--order', el.dataset.motionOrder);
-      observer.observe(el);
-    });
     return () => {
       delete root.dataset.motionEnabled;
-      observer.disconnect();
       canPin.removeEventListener('change', updatePin);
       cleanupStory?.();
       delete root.dataset.storyPinned;

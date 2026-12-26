@@ -1,20 +1,22 @@
 /* The landing page and its canvases share a palette for each appearance. */
 .landing-root {
   --canvas: #0f0f0e;
-  --panel: #1c1c1a;
-  --inset: #141413;
-  --raised: #292926;
-  --ink: #f6f3eb;
-  --muted: #bfbdb5;
-  --rule: #3b3b36;
-  --accent: #ffb576;
-  --positive: #65d6a5;
+  --panel: #1b1d1a;
+  --raised: #2a2d29;
+  --ink: #f1f0e9;
+  --muted: #bcbfb6;
+  --rule: #41443e;
+  --accent: #73dfb5;
+  --led: #55e8b2;
+  --art-light: #555b56;
+  --art-shade: #999f97;
+  --art-screen: #13251e;
+  --art-signal: #007353;
   --negative: #ff917e;
   --info: #80baff;
   --gold: #ffc65b;
   --pink: #ff8bb2;
-  --shadow: 0 8px 22px -14px #0009;
-  --tint: color-mix(in srgb, var(--accent) 9%, transparent);
+  --shadow: 0 18px 54px -16px #000b;
   --display: 'Newsreader', Georgia, 'Times New Roman', serif;
   --body: 'Geist', system-ui, sans-serif;
   --mono: 'JetBrains Mono', monospace;
@@ -37,22 +39,37 @@
 .landing-root[data-light] {
   --canvas: #faf9f6;
   --panel: #efeee9;
-  --inset: #ffffff;
   --raised: #e5e3dc;
   --rule: #d3d1c8;
   --ink: #1b1c19;
-  --muted: #565850;
-  --accent: #943d0b;
-  --positive: #006b50;
+  --muted: #51554c;
+  --accent: #00684e;
+  --led: #12bd8a;
+  --art-light: #c8cac3;
+  --art-shade: #81867e;
+  --art-screen: #152822;
+  --art-signal: #00936d;
   --negative: #9e2922;
   --info: #15579e;
   --gold: #a45a02;
   --pink: #ae2454;
-  --shadow: 0 8px 22px -14px #39352938;
+  --shadow: 0 18px 54px -16px #262b2429;
   color-scheme: light;
 }
-html:has(.landing-root) { scroll-padding-top: 80px; scroll-behavior: auto; background: #0f0f0e; }
-html:has(.landing-root[data-light]) { background: #faf9f6; color-scheme: light; }
+html:has(.landing-root) {
+  scroll-padding-top: 80px;
+  scroll-behavior: auto;
+  color-scheme: dark;
+  background: #0f0f0e;
+  --scroll-thumb: #64685f;
+}
+html:has(.landing-root[data-light]) {
+  color-scheme: light;
+  background: #faf9f6;
+  --scroll-thumb: #969a91;
+}
+html:has(.landing-root)::-webkit-scrollbar-thumb,
+.landing-mobile-menu::-webkit-scrollbar-thumb { background: var(--scroll-thumb); }
 .landing-root ::selection { color: var(--canvas); background: var(--accent); }
 .landing-root button, .landing-root summary { cursor: pointer; }
 .landing-root :focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
@@ -61,19 +78,20 @@ html:has(.landing-root[data-light]) { background: #faf9f6; color-scheme: light; 
 .landing-skip-link { position: fixed; z-index: 20; left: 12px; top: -100px; padding: 12px 16px; background: var(--panel); }
 .landing-skip-link:focus { top: 10px; }
 .landing-nav {
-  transition: background-color .3s, backdrop-filter .3s, border-color .3s;
+  transition: backdrop-filter .3s;
   position: sticky;
   top: 0;
   z-index: 10;
   background: var(--canvas);
 }
-.landing-nav.is-scrolled { background: color-mix(in srgb,var(--canvas) 80%,transparent); backdrop-filter: blur(24px); }
+.landing-nav.is-scrolled { background: color-mix(in srgb, var(--canvas) 90%, transparent); backdrop-filter: blur(24px); }
 .landing-nav-inner { width: min(1440px, 100% - 2 * var(--pad)); display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; height: 76px; }
 .landing-nav-brand, .op-footer-logo { display: inline-flex; align-items: center; gap: 9px; width: fit-content; font-size: 22px; font-weight: 600; letter-spacing: -.055em; }
 .landing-nav-links, .landing-nav-actions { display: flex; align-items: center; gap: clamp(20px, 2.5vw, 42px); }
 .landing-nav-actions { justify-content: flex-end; gap: 10px; }
 .landing-nav-links > a, .landing-nav-links button { color: var(--muted); font-size: 15px; padding-block: 12px; }
-.landing-nav-links :is(button,a):is([aria-current], :hover), .landing-mobile-menu a[aria-current] { color: var(--ink); }
+.landing-nav-links :is(button,a):hover { color: var(--ink); }
+.landing-nav-links [aria-current], .landing-mobile-menu a[aria-current] { color: var(--accent); }
 .landing-nav-launch, .landing-nav-signin, .op-hero-primary, .op-hero-secondary {
   display: inline-flex;
   align-items: center;
@@ -87,7 +105,6 @@ html:has(.landing-root[data-light]) { background: #faf9f6; color-scheme: light; 
   font-size: 14px;
   font-weight: 600;
   white-space: nowrap;
-  transition: background .2s, color .2s;
 }
 .landing-nav-launch, .landing-nav-signin { min-height: 44px; padding-inline: 20px; }
 .landing-nav-signin, .op-hero-secondary { background: var(--raised); color: var(--ink); }

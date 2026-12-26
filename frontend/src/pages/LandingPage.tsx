@@ -1,25 +1,23 @@
-﻿import { useEffect, useRef, useState } from 'react';
+﻿import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { ArrowRight, ArrowUpRight, Moon, Sun } from 'lucide-react';
+import { ArrowUpRight, Moon, Sun } from 'lucide-react';
+import { LandingIllustration } from '../components/LandingIllustrations';
 import { LandingHero } from '../components/LandingHero';
 import { LandingFooter } from '../components/LandingFooter';
-import { PlatformSection, type CapabilityId } from '../components/PlatformSection';
-import { ObservabilitySection } from '../components/ObservabilitySection';
+import { PlatformSection } from '../components/PlatformSection';
 import { LandingNav } from '../components/LandingNav';
 import { LandingPixels } from '../components/LandingPixels';
-import { RevealTitle } from '../components/LandingMotion';
 import { useOpsPilotTheme } from '../lib/theme';
 import { useLandingMotion } from '../hooks/useLandingMotion';
-import { AlertControls, TeamExamples, Questions } from '../components/LandingExtras';
-import { links, positioning, closing } from '../lib/landingDemo';
+import { ObservabilitySection } from '../components/ObservabilitySection';
+import { Integrations, TeamExamples, Questions } from '../components/LandingExtras';
+import { hero, links, positioning, closing } from '../lib/landingDemo';
 import '../styles/landing.css';
 import '../styles/landing-composition.css';
-import '../styles/landing-editorial.css';
 import '../styles/landing-motion.css';
 
 export function LandingPage() {
   const { hash } = useLocation();
-  const [capability, setCapability] = useState<CapabilityId>('deployments');
   const [theme, setTheme] = useOpsPilotTheme();
   const light = theme === 'light';
   const ThemeIcon = light ? Moon : Sun;
@@ -28,7 +26,7 @@ export function LandingPage() {
   const rootRef = useRef<HTMLDivElement>(null);
   const navigate = useLandingMotion(rootRef);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
     if (!meta || !rootRef.current) return;
     const previous = meta.content;
@@ -79,9 +77,9 @@ export function LandingPage() {
                 )}</span>
               </h2>
               <ol className="landing-workflow-steps">
-                {positioning.steps.map(([title, description, view]) => (
+                {positioning.steps.map(([title, description, href]) => (
                   <li key={title}>
-                    <a href={view ? '#platform-preview' : '#observability'} onClick={() => { if (view) setCapability(view); }}>
+                    <a href={href}>
                       <strong>{title}.</strong> {description}
                     </a>
                   </li>
@@ -91,19 +89,18 @@ export function LandingPage() {
             <div className="story-target" aria-hidden="true" />
           </div>
         </section>
-        <PlatformSection selected={capability} onSelect={setCapability} navigate={navigate} />
-        <ObservabilitySection onDeploy={() => setCapability('deployments')} />
-        <AlertControls />
+        <PlatformSection />
+        <ObservabilitySection />
         <TeamExamples />
+        <Integrations />
         <Questions />
-        <section className="landing-closing" aria-labelledby="closing-title">
-          <LandingPixels pattern="closing" />
-          <div className="landing-container landing-closing-inner">
-            <RevealTitle id="closing-title">{closing}</RevealTitle>
-            <p className="lp-description" data-motion>Connect a repository to follow your first deployment in OpsPilot.</p>
-            <div className="op-hero-actions" data-motion>
-              <Link to="/signup" className="op-hero-primary">{links.create} <ArrowUpRight size={16} aria-hidden="true" /></Link>
-              <Link to="/dashboard" className="op-hero-secondary">{links.console} <ArrowRight size={15} aria-hidden="true" /></Link>
+        <section id="get-started" className="landing-closing" aria-labelledby="closing-title">
+          <div className="landing-container">
+            <LandingIllustration name="rocket" />
+            <h2 id="closing-title">{closing}</h2>
+            <p>Connect a repository and follow your first deployment in OpsPilot.</p>
+            <div className="op-hero-actions">
+              <Link to="/signup" className="op-hero-primary">{hero.start} <ArrowUpRight size={16} aria-hidden="true" /></Link>
             </div>
           </div>
         </section>

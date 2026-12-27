@@ -111,6 +111,8 @@ public class KubernetesPodHealthMonitor {
         if (!kubernetesEnabled || !podCheckEnabled) {
             return;
         }
+        Instant staleCutoff = Instant.now(clock).minus(Duration.ofMinutes(Math.max(1L, dedupCooldownMinutes) * 2L));
+        observedFailures.entrySet().removeIf(entry -> entry.getValue().observedAt().isBefore(staleCutoff));
         List<AlertRule> rules = alertRuleRepository.findByEnabledTrue().stream()
                 .filter(r -> RULE_POD_CRASHED.equals(r.getEventType()))
                 .toList();

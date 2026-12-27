@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect, useCallback, useContext } from 'react';
+import { Link } from 'react-router-dom';
 import { Sparkles, X, Send, Copy, Check, Terminal, Shield, RotateCcw, Cpu, Wrench } from 'lucide-react';
 import {
   api,
@@ -8,6 +9,7 @@ import {
   type AiDiagnosisResponse,
   type AiHistoryItem,
 } from '../services/api';
+import { errorMessage } from '../services/projectApi';
 import { useLatestRequest } from '../hooks/useLatestRequest';
 import { OPEN_COPILOT_EVENT, TOGGLE_COPILOT_EVENT, type OpenCopilotDetail } from '../lib/copilotEvents';
 import { RichInlineText } from './git/PipelineLogInspector';
@@ -35,11 +37,15 @@ interface Message {
   timestamp: string;
 }
 
+function isSafeInternalPath(path: string): boolean {
+  return path.startsWith('/') && !path.startsWith('//') && !path.includes('\\');
+}
+
 function buildMessageLinks(msg: Message): AiDeepLink[] {
   const seen = new Set<string>();
   const out: AiDeepLink[] = [];
   const add = (label: string, path: string) => {
-    if (!path || seen.has(path)) return;
+    if (!path || !isSafeInternalPath(path) || seen.has(path)) return;
     seen.add(path);
     out.push({ label, path });
   };
@@ -136,11 +142,16 @@ export const AiCopilotDrawer: React.FC<AiCopilotDrawerProps> = ({ hideFloatingTr
   const [aiHealth, setAiHealth] = useState<Awaited<ReturnType<typeof api.getAiHealth>> | null>();
   const [aiModelInfo, setAiModelInfo] = useState<Awaited<ReturnType<typeof api.getAiModelInfo>> | null>(null);
   const [featureMap, setFeatureMap] = useState<Awaited<ReturnType<typeof api.getAiCapabilities>>['feature_map']>({});
+  const [capabilitiesState, setCapabilitiesState] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
   const [showModelDetails, setShowModelDetails] = useState(false);
 
   const projectCtx = useContext(ProjectContext);
   const startQuery = useLatestRequest();
+  const conversationGenRef = useRef(0);
+  const runningProposalsRef = useRef<Set<string>>(new Set());
   const resetConversation = useCallback(() => {
+    conversationGenRef.current += 1;
+    runningProposalsRef.current.clear();
     startQuery();
     setMessages([INITIAL_WELCOME]);
     setLoading(false);
@@ -253,12 +264,16 @@ export const AiCopilotDrawer: React.FC<AiCopilotDrawerProps> = ({ hideFloatingTr
 
   const handleApproveProposal = useCallback(async (proposal: AiActionProposal) => {
     const pid = proposal.proposalId;
+    if (runningProposalsRef.current.has(pid)) return;
+    const gen = conversationGenRef.current;
+    runningProposalsRef.current.add(pid);
     setProposalStates((prev) => ({ ...prev, [pid]: { status: 'running' } }));
     try {
       const payload = proposal.payload ?? {};
       const incidentId = proposal.incidentId ?? (typeof payload.incidentId === 'number' ? payload.incidentId : undefined);
       if (proposal.actionKind === 'RUN_INVESTIGATION' && incidentId != null) {
         const report = await api.investigate(incidentId);
+        if (conversationGenRef.current !== gen) return;
         setProposalStates((prev) => ({
           ...prev,
           [pid]: { status: 'done', message: `Investigation saved: ${report.finding || 'Completed'}` },
@@ -266,6 +281,17 @@ export const AiCopilotDrawer: React.FC<AiCopilotDrawerProps> = ({ hideFloatingTr
         return;
       }
       if (proposal.actionKind === 'EXECUTE_REMEDIATION' && incidentId != null) {
+        const runbookId = typeof payload.runbookId === 'string' && payload.runbookId.trim() ? payload.runbookId.trim() : '';
+        const actionType = typeof payload.actionType === 'string' && payload.actionType.trim() ? payload.actionType.trim() : '';
+        const targetProvider = typeof payload.targetProvider === 'string' && payload.targetProvider.trim() ? payload.targetProvider.trim() : '';
+        const targetResource = typeof payload.targetResource === 'string' && payload.targetResource.trim() ? payload.targetResource.trim() : '';
+        if (!actionType || !targetProvider || !targetResource) {
+          setProposalStates((prev) => ({
+            ...prev,
+            [pid]: { status: 'error', message: 'Proposal is missing required remediation target details.' },
+          }));
+          return;
+        }
         const rawParams = payload.parameters;
         const parameters: Record<string, string> = {};
         if (rawParams && typeof rawParams === 'object') {
@@ -275,12 +301,13 @@ export const AiCopilotDrawer: React.FC<AiCopilotDrawerProps> = ({ hideFloatingTr
         }
         const record = await api.executeRemediation(incidentId, {
           approved: true,
-          runbookId: String(payload.runbookId || 'MANUAL-ACTION'),
-          actionType: String(payload.actionType || 'K8S_RESTART_POD'),
-          targetProvider: String(payload.targetProvider || 'KUBERNETES'),
-          targetResource: String(payload.targetResource || 'workload-pod'),
+          runbookId: runbookId || 'MANUAL-ACTION',
+          actionType,
+          targetProvider,
+          targetResource,
           parameters,
         });
+        if (conversationGenRef.current !== gen) return;
         setProposalStates((prev) => ({
           ...prev,
           [pid]: { status: 'done', message: `${record.status}: ${record.outcomeMessage}` },
@@ -291,18 +318,23 @@ export const AiCopilotDrawer: React.FC<AiCopilotDrawerProps> = ({ hideFloatingTr
         ...prev,
         [pid]: { status: 'error', message: 'Unsupported action proposal payload.' },
       }));
-    } catch {
+    } catch (err) {
+      if (conversationGenRef.current !== gen) return;
       setProposalStates((prev) => ({
         ...prev,
-        [pid]: { status: 'error', message: 'Action failed or permission denied.' },
+        [pid]: { status: 'error', message: errorMessage(err, 'Action failed or permission denied.') },
       }));
+    } finally {
+      runningProposalsRef.current.delete(pid);
     }
   }, []);
 
   useEffect(() => {
     if (isOpen) {
       inputRef.current?.focus();
-      messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+      const prefersReducedMotion = typeof window.matchMedia === 'function'
+        && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      messagesEndRef.current?.scrollIntoView({ behavior: prefersReducedMotion ? 'auto' : 'smooth' });
     }
   }, [isOpen, messages]);
 
@@ -313,6 +345,10 @@ export const AiCopilotDrawer: React.FC<AiCopilotDrawerProps> = ({ hideFloatingTr
     setAiHealth(undefined);
     setAiModelInfo(null);
     const refresh = async () => {
+      if (typeof document !== 'undefined' && document.hidden) {
+        timer = setTimeout(refresh, 30_000);
+        return;
+      }
       const [health, info] = await Promise.all([
         Promise.resolve(api.getAiHealth()).catch(() => null),
         Promise.resolve(api.getAiModelInfo()).catch(() => null),
@@ -332,10 +368,15 @@ export const AiCopilotDrawer: React.FC<AiCopilotDrawerProps> = ({ hideFloatingTr
   useEffect(() => {
     if (!isOpen || !showModelDetails || !aiHealth?.ready) return;
     let active = true;
+    setCapabilitiesState('loading');
     setFeatureMap({});
     api.getAiCapabilities().then(data => {
-      if (active) setFeatureMap(data.feature_map ?? {});
-    }).catch(() => { /* Model details remain usable without a capability map. */ });
+      if (!active) return;
+      setFeatureMap(data.feature_map ?? {});
+      setCapabilitiesState('ready');
+    }).catch(() => {
+      if (active) setCapabilitiesState('error');
+    });
     return () => { active = false; };
   }, [isOpen, showModelDetails, aiHealth?.ready, aiHealth?.engine_mode]);
 
@@ -489,10 +530,20 @@ export const AiCopilotDrawer: React.FC<AiCopilotDrawerProps> = ({ hideFloatingTr
                   <span className="truncate font-semibold">{aiModelInfo.model_name}</span>
                   <span>{aiModelInfo.device}</span>
                 </div>
-                <p className="truncate">{aiModelInfo.architecture}</p>
+                <p className="truncate" title={aiModelInfo.architecture}>{aiModelInfo.architecture}</p>
                 <p className="font-mono text-[10px] text-op-sage">
                   {aiModelInfo.accuracy} · {aiModelInfo.privacy}
                 </p>
+                {aiHealth?.ready && capabilitiesState === 'error' && (
+                  <p className="text-[10.5px] text-amber-700 dark:text-amber-300">
+                    Capability feature map unavailable.
+                  </p>
+                )}
+                {aiHealth?.ready && capabilitiesState === 'ready' && Object.keys(featureMap).length === 0 && (
+                  <p className="text-[10.5px] text-op-muted">
+                    No mapped features reported by service.
+                  </p>
+                )}
                 {aiHealth?.ready && Object.keys(featureMap).length > 0 && (
                   <details>
                     <summary className="cursor-pointer font-medium text-op-fg">
@@ -596,9 +647,9 @@ export const AiCopilotDrawer: React.FC<AiCopilotDrawerProps> = ({ hideFloatingTr
                         return (
                           <div className="mt-2.5 flex flex-wrap gap-3 text-xs font-semibold underline">
                             {links.map((link) => (
-                              <a key={link.path} href={link.path} className="text-op-accent hover:opacity-80">
+                              <Link key={link.path} to={link.path} className="text-op-accent hover:opacity-80">
                                 {link.label}
-                              </a>
+                              </Link>
                             ))}
                           </div>
                         );

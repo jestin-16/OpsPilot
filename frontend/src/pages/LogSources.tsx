@@ -46,7 +46,8 @@ export const LogSources: React.FC = () => {
   const [environment, setEnvironment] = useState('production');
   const [selectedProjectId, setSelectedProjectId] = useState<string>('');
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [formErrors, setFormErrors] = useState<{ project?: string; name?: string; environment?: string }>({});
+  const [formErrors, setFormErrors] = useState<{ project?: string; name?: string; environment?: string; submit?: string }>({});
+  const [actionError, setActionError] = useState('');
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   // Keyboard navigation & body scroll locking for modals
@@ -128,7 +129,7 @@ export const LogSources: React.FC = () => {
       setSelectedConfigSource(newSource);
       setIsConfigModalOpen(true);
     } catch (err) {
-      alert(errorMessage(err, 'Failed to create log source'));
+      setFormErrors(prev => ({ ...prev, submit: errorMessage(err, 'Failed to create log source') }));
     } finally {
       setIsSubmitting(false);
     }
@@ -140,21 +141,23 @@ export const LogSources: React.FC = () => {
       confirmText: 'Delete Host' 
     })) return;
 
+    setActionError('');
     try {
       await api.deleteDockerSource(id);
       fetchSources();
     } catch (err) {
-      alert(errorMessage(err, 'Failed to delete log source'));
+      setActionError(errorMessage(err, 'Failed to delete log source'));
     }
   };
 
   const handleViewConfig = async (id: string) => {
+    setActionError('');
     try {
       const data = await api.getDockerSourceAgentConfig(id);
       setSelectedConfigSource(data);
       setIsConfigModalOpen(true);
     } catch (err) {
-      alert(errorMessage(err, 'Failed to load agent config'));
+      setActionError(errorMessage(err, 'Failed to load agent config'));
     }
   };
 
@@ -164,13 +167,13 @@ export const LogSources: React.FC = () => {
     <SidebarLayout>
       <div className="p-6 sm:p-8 max-w-[1240px] mx-auto space-y-8 animate-fade-in-up">
         {/* Page Header */}
-        <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-4 pb-2 border-b border-slate-100">
+        <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-4 pb-2 border-b border-op-border">
           <div className="flex-[1_1_auto] sm:basis-96 space-y-1">
             <div className="flex items-center gap-3">
               {projectId && (
                 <Link 
                   to="/projects" 
-                  className="p-2 bg-slate-100 hover:bg-slate-200 rounded-xl text-slate-600 transition-colors shadow-xs"
+                  className="p-2 bg-op-raised hover:bg-op-border rounded-xl text-op-muted transition-colors shadow-xs"
                   title="Back to projects"
                 >
                   <ArrowLeft className="w-4 h-4" />
@@ -181,13 +184,13 @@ export const LogSources: React.FC = () => {
                   <Terminal className="w-5 h-5 text-op-accent-fg" />
                 </div>
                 <div>
-                  <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-slate-900">
+                  <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-op-fg">
                     Host Log Sources
                   </h1>
                 </div>
               </div>
             </div>
-            <p className="text-sm font-medium text-slate-500 max-w-2xl">
+            <p className="text-sm font-medium text-op-muted max-w-2xl">
               {projectId 
                 ? `Manage Docker host telemetry sources streaming into Project #${projectId}`
                 : "Manage Docker daemon agents streaming real-time container logs & metrics across your infrastructure"}
@@ -195,10 +198,10 @@ export const LogSources: React.FC = () => {
           </div>
 
           <div className="flex items-center gap-3">
-            <div className="hidden md:flex whitespace-nowrap items-center gap-2 px-3.5 py-1.5 bg-slate-50 border border-slate-200/80 rounded-xl text-xs font-bold text-slate-600">
+            <div className="hidden md:flex whitespace-nowrap items-center gap-2 px-3.5 py-1.5 bg-op-raised border border-op-border rounded-xl text-xs font-bold text-op-muted">
               <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
               <span>{activeCount} Active</span>
-              <span className="text-slate-300">•</span>
+              <span className="text-op-subtle">•</span>
               <span>{sources.length} Total Hosts</span>
             </div>
 
@@ -215,25 +218,32 @@ export const LogSources: React.FC = () => {
           </div>
         </div>
 
+        {actionError && (
+          <div role="alert" className="flex items-center justify-between gap-3 rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm font-semibold text-rose-700 dark:text-rose-300">
+            <span>{actionError}</span>
+            <button type="button" onClick={() => setActionError('')} aria-label="Dismiss error" className="rounded-lg p-1 hover:bg-rose-500/20 cursor-pointer"><X className="w-4 h-4" /></button>
+          </div>
+        )}
+
         {/* Content Section */}
         {loading ? (
           <div className="py-20 text-center">
-            <div className="inline-block p-4 rounded-2xl bg-slate-50 border border-slate-100 animate-pulse">
-              <Activity className="w-8 h-8 text-slate-400 animate-spin mx-auto" />
+            <div className="inline-block p-4 rounded-2xl bg-op-raised border border-op-border animate-pulse">
+              <Activity className="w-8 h-8 text-op-muted animate-spin mx-auto" />
             </div>
-            <p className="text-sm font-bold text-slate-500 mt-3">Discovering host sources...</p>
+            <p className="text-sm font-bold text-op-muted mt-3">Discovering host sources...</p>
           </div>
         ) : loadError ? (
-          <div role="alert" className="p-6 text-sm text-rose-600">
+          <div role="alert" className="p-6 text-sm text-rose-600 dark:text-rose-400">
             {loadError} <button className="underline" onClick={fetchSources}>Retry</button>
           </div>
         ) : sources.length === 0 ? (
-          <div className="text-center py-20 px-6 border-2 border-dashed border-slate-200/90 rounded-3xl bg-slate-50/50 max-w-2xl mx-auto">
-            <div className="w-16 h-16 rounded-2xl bg-indigo-50 border border-indigo-100 text-indigo-600 flex items-center justify-center mx-auto mb-4 shadow-sm">
+          <div className="text-center py-20 px-6 border-2 border-dashed border-op-border rounded-3xl bg-op-raised/40 max-w-2xl mx-auto">
+            <div className="w-16 h-16 rounded-2xl bg-indigo-500/10 border border-indigo-500/20 text-indigo-600 dark:text-indigo-400 flex items-center justify-center mx-auto mb-4 shadow-sm">
               <Server className="w-8 h-8" />
             </div>
-            <h3 className="text-lg font-bold text-slate-900">No Docker hosts connected</h3>
-            <p className="text-sm text-slate-500 mt-2 max-w-md mx-auto leading-relaxed">
+            <h3 className="text-lg font-bold text-op-fg">No Docker hosts connected</h3>
+            <p className="text-sm text-op-muted mt-2 max-w-md mx-auto leading-relaxed">
               Connect Linux or macOS Docker daemons using a lightweight Alloy container to start streaming logs and real-time observability data.
             </p>
             <button
@@ -252,21 +262,21 @@ export const LogSources: React.FC = () => {
             {sources.map(source => (
               <div 
                 key={source.id} 
-                className="group relative bg-op-surface border border-slate-200/80 rounded-2xl p-6 shadow-sm hover:shadow-xl hover:border-slate-300 transition-all duration-300 flex flex-col justify-between"
+                className="group relative bg-op-surface border border-op-border rounded-2xl p-6 shadow-sm hover:shadow-xl hover:border-op-accent/40 transition-all duration-300 flex flex-col justify-between"
               >
                 <div>
                   {/* Top Bar: Icon, Name, Actions */}
                   <div className="flex flex-wrap items-start justify-between gap-3 mb-4">
                     <div className="flex min-w-0 items-center gap-3">
-                      <div className="w-10 h-10 rounded-xl bg-slate-100 group-hover:bg-indigo-50 text-slate-700 group-hover:text-indigo-600 flex items-center justify-center transition-colors shadow-xs">
+                      <div className="w-10 h-10 rounded-xl bg-op-raised group-hover:bg-indigo-500/15 text-op-fg group-hover:text-indigo-600 dark:group-hover:text-indigo-400 flex items-center justify-center transition-colors shadow-xs">
                         <Server className="w-5 h-5" />
                       </div>
                       <div className="min-w-0">
-                        <h3 className="text-base font-bold text-slate-900 truncate" title={source.name}>
+                        <h3 className="text-base font-bold text-op-fg truncate" title={source.name}>
                           {source.name}
                         </h3>
                         <div className="flex items-center gap-2 mt-0.5">
-                          <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
+                          <span className="text-[10px] font-extrabold uppercase tracking-wider text-op-muted">
                             {source.environment}
                           </span>
                         </div>
@@ -277,14 +287,16 @@ export const LogSources: React.FC = () => {
                       <button 
                         onClick={() => handleViewConfig(source.id)} 
                         title="View agent setup configuration"
-                        className="p-2 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors cursor-pointer"
+                        aria-label={`View agent config for ${source.name}`}
+                        className="p-2 text-op-muted hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-500/15 rounded-lg transition-colors cursor-pointer"
                       >
                         <Eye className="w-4 h-4" />
                       </button>
                       <button 
                         onClick={() => handleDelete(source.id, source.name)} 
                         title="Delete host"
-                        className="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
+                        aria-label={`Delete ${source.name}`}
+                        className="p-2 text-op-muted hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-500/15 rounded-lg transition-colors cursor-pointer"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
@@ -294,19 +306,19 @@ export const LogSources: React.FC = () => {
                   {/* Status Badge */}
                   <div className="mb-4">
                     {source.status === 'ACTIVE' && (
-                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-black uppercase tracking-wider">
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 text-[10px] font-black uppercase tracking-wider">
                         <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
                         Active Stream
                       </span>
                     )}
                     {source.status === 'WAITING' && (
-                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-50 text-amber-700 border border-amber-200 text-[10px] font-black uppercase tracking-wider">
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 text-[10px] font-black uppercase tracking-wider">
                         <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
                         Waiting for Agent
                       </span>
                     )}
                     {source.status === 'STALE' && (
-                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-rose-50 text-rose-700 border border-rose-200 text-[10px] font-black uppercase tracking-wider">
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-500/30 text-[10px] font-black uppercase tracking-wider">
                         <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
                         Offline / Stale
                       </span>
@@ -314,22 +326,22 @@ export const LogSources: React.FC = () => {
                   </div>
 
                   {/* Metadata List */}
-                  <div className="space-y-2 text-xs font-semibold text-slate-600 bg-slate-50/70 p-3.5 rounded-xl border border-slate-100 mb-4">
+                  <div className="space-y-2 text-xs font-semibold text-op-muted bg-op-raised/60 p-3.5 rounded-xl border border-op-border mb-4">
                     <div className="flex justify-between items-center">
-                      <span className="text-slate-400 text-[11px] uppercase tracking-wider font-bold">Token Prefix</span>
-                      <span className="font-mono bg-op-surface px-2 py-0.5 rounded border border-slate-200 text-slate-700 text-[11px]">
+                      <span className="text-op-subtle text-[11px] uppercase tracking-wider font-bold">Token Prefix</span>
+                      <span className="font-mono bg-op-surface px-2 py-0.5 rounded border border-op-border text-op-fg text-[11px]">
                         {source.tokenPrefix ? `${source.tokenPrefix}…` : '—'}
                       </span>
                     </div>
                     <div className="flex justify-between items-center">
-                      <span className="text-slate-400 text-[11px] uppercase tracking-wider font-bold">Created</span>
-                      <span className="text-slate-700 text-[11px]">
+                      <span className="text-op-subtle text-[11px] uppercase tracking-wider font-bold">Created</span>
+                      <span className="text-op-fg text-[11px]">
                         {formatSourceTime(source.createdAt, true)}
                       </span>
                     </div>
                     <div className="flex justify-between items-center">
-                      <span className="text-slate-400 text-[11px] uppercase tracking-wider font-bold">Last Ping</span>
-                      <span className="text-slate-700 text-[11px]">
+                      <span className="text-op-subtle text-[11px] uppercase tracking-wider font-bold">Last Ping</span>
+                      <span className="text-op-fg text-[11px]">
                         {formatSourceTime(source.lastSeenAt)}
                       </span>
                     </div>
@@ -339,7 +351,7 @@ export const LogSources: React.FC = () => {
                 {/* Footer Action */}
                 <button
                   onClick={() => handleViewConfig(source.id)}
-                  className="w-full py-2 px-3 bg-slate-100 hover:bg-op-accent text-slate-700 hover:text-op-accent-fg rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-2 shadow-2xs"
+                  className="w-full py-2 px-3 bg-op-raised hover:bg-op-accent text-op-fg hover:text-op-accent-fg rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-2 shadow-2xs"
                 >
                   <Terminal className="w-3.5 h-3.5" />
                   <span>Agent Configuration</span>
@@ -367,18 +379,18 @@ export const LogSources: React.FC = () => {
             />
 
             {/* Modal Card */}
-            <div className="relative z-10 w-full max-w-lg bg-op-surface rounded-3xl shadow-[0_24px_70px_rgba(15,23,42,0.3)] border border-slate-100 max-h-[90dvh] overflow-y-auto animate-fade-in-up">
+            <div className="relative z-10 w-full max-w-lg bg-op-surface rounded-3xl shadow-[0_24px_70px_rgba(15,23,42,0.3)] border border-op-border max-h-[90dvh] overflow-y-auto animate-fade-in-up">
               {/* Header */}
-              <div className="bg-gradient-to-b from-slate-50/80 to-white px-7 pt-7 pb-5 border-b border-slate-100 flex items-start justify-between">
+              <div className="bg-op-raised/60 px-7 pt-7 pb-5 border-b border-op-border flex items-start justify-between">
                 <div className="flex items-center gap-3.5">
                   <div className="w-11 h-11 rounded-2xl bg-gradient-to-tr from-indigo-600 to-blue-500 text-white flex items-center justify-center shadow-lg shadow-indigo-500/25 shrink-0">
                     <Server className="w-5 h-5" />
                   </div>
                   <div>
-                    <h2 id="register-docker-host-title" className="text-xl font-black text-slate-900 tracking-tight">
+                    <h2 id="register-docker-host-title" className="text-xl font-black text-op-fg tracking-tight">
                       Register Docker Host
                     </h2>
-                    <p className="text-xs text-slate-500 font-medium mt-0.5">
+                    <p className="text-xs text-op-muted font-medium mt-0.5">
                       Stream logs and telemetry from a Docker instance into OpsPilot
                     </p>
                   </div>
@@ -388,7 +400,7 @@ export const LogSources: React.FC = () => {
                   type="button"
                   onClick={() => setIsModalOpen(false)}
                   aria-label="Close dialog"
-                  className="p-2 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
+                  className="p-2 text-op-muted hover:text-op-fg hover:bg-op-raised rounded-xl transition-colors cursor-pointer"
                 >
                   <X className="w-5 h-5" />
                 </button>
@@ -396,16 +408,22 @@ export const LogSources: React.FC = () => {
 
               {/* Form with non-native custom validation */}
               <form onSubmit={handleSave} noValidate className="p-7 space-y-6">
-                {formErrors.environment && <p role="alert" className="text-sm text-rose-600">{formErrors.environment}</p>}
+                {formErrors.submit && (
+                  <p role="alert" className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-3.5 py-2.5 text-xs font-bold text-rose-700 dark:text-rose-300 flex items-center gap-2">
+                    <AlertCircle className="w-4 h-4 shrink-0" />
+                    <span>{formErrors.submit}</span>
+                  </p>
+                )}
+                {formErrors.environment && <p role="alert" className="text-sm text-rose-600 dark:text-rose-400">{formErrors.environment}</p>}
                 {/* Project Selector (if not scoped) */}
                 {!projectId && (
                   <div className="space-y-2">
                     <div className="flex items-center justify-between">
-                      <label className="text-xs font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
+                      <label className="text-xs font-bold text-op-fg uppercase tracking-wider flex items-center gap-1.5">
                         <span>Target Project</span>
                         <span className="text-rose-500">*</span>
                       </label>
-                      <span className="text-[11px] text-slate-400 font-medium">Select workspace</span>
+                      <span className="text-[11px] text-op-subtle font-medium">Select workspace</span>
                     </div>
 
                     <div className="relative">
@@ -417,10 +435,10 @@ export const LogSources: React.FC = () => {
                             setFormErrors(prev => ({ ...prev, project: undefined }));
                           }
                         }}
-                        className={`w-full appearance-none px-4 py-3 bg-slate-50 border rounded-xl text-sm font-semibold text-slate-800 transition-all outline-none cursor-pointer pr-10 ${
+                        className={`w-full appearance-none px-4 py-3 bg-op-raised border rounded-xl text-sm font-semibold text-op-fg transition-all outline-none cursor-pointer pr-10 ${
                           formErrors.project 
-                            ? 'border-rose-400 bg-rose-50/30 focus:ring-4 focus:ring-rose-100' 
-                            : 'border-slate-200 focus:bg-op-surface focus:border-slate-900 focus:ring-4 focus:ring-slate-900/10'
+                            ? 'border-rose-400 bg-rose-500/10 focus:ring-4 focus:ring-rose-500/15' 
+                            : 'border-op-border focus:bg-op-surface focus:border-op-accent focus:ring-4 focus:ring-op-accent/10'
                         }`}
                       >
                         <option value="">Select a project...</option>
@@ -430,11 +448,11 @@ export const LogSources: React.FC = () => {
                           </option>
                         ))}
                       </select>
-                      <ChevronDown className="w-4 h-4 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <ChevronDown className="w-4 h-4 text-op-muted absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                     </div>
 
                     {formErrors.project && (
-                      <p className="text-xs font-bold text-rose-600 flex items-center gap-1.5 mt-1 animate-fade-in-up">
+                      <p className="text-xs font-bold text-rose-600 dark:text-rose-400 flex items-center gap-1.5 mt-1 animate-fade-in-up">
                         <AlertCircle className="w-3.5 h-3.5 shrink-0" />
                         <span>{formErrors.project}</span>
                       </p>
@@ -445,11 +463,11 @@ export const LogSources: React.FC = () => {
                 {/* Host Name Input */}
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
-                    <label className="text-xs font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
+                    <label className="text-xs font-bold text-op-fg uppercase tracking-wider flex items-center gap-1.5">
                       <span>Host Identifier</span>
                       <span className="text-rose-500">*</span>
                     </label>
-                    <span className="text-[11px] text-slate-400 font-medium">Unique host identifier</span>
+                    <span className="text-[11px] text-op-subtle font-medium">Unique host identifier</span>
                   </div>
 
                   <input
@@ -462,15 +480,15 @@ export const LogSources: React.FC = () => {
                       }
                     }}
                     placeholder="e.g. prod-db-server or worker-node-01"
-                    className={`w-full px-4 py-3 bg-slate-50 border rounded-xl text-sm font-semibold text-slate-800 transition-all outline-none ${
+                    className={`w-full px-4 py-3 bg-op-raised border rounded-xl text-sm font-semibold text-op-fg transition-all outline-none placeholder:text-op-subtle ${
                       formErrors.name 
-                        ? 'border-rose-400 bg-rose-50/30 focus:ring-4 focus:ring-rose-100' 
-                        : 'border-slate-200 focus:bg-op-surface focus:border-slate-900 focus:ring-4 focus:ring-slate-900/10'
+                        ? 'border-rose-400 bg-rose-500/10 focus:ring-4 focus:ring-rose-500/15' 
+                        : 'border-op-border focus:bg-op-surface focus:border-op-accent focus:ring-4 focus:ring-op-accent/10'
                     }`}
                   />
 
                   {formErrors.name && (
-                    <p className="text-xs font-bold text-rose-600 flex items-center gap-1.5 mt-1 animate-fade-in-up">
+                    <p className="text-xs font-bold text-rose-600 dark:text-rose-400 flex items-center gap-1.5 mt-1 animate-fade-in-up">
                       <AlertCircle className="w-3.5 h-3.5 shrink-0" />
                       <span>{formErrors.name}</span>
                     </p>
@@ -479,7 +497,7 @@ export const LogSources: React.FC = () => {
 
                 {/* Environment Selector with preset chips */}
                 <div className="space-y-2.5">
-                  <label className="text-xs font-bold text-slate-700 uppercase tracking-wider">
+                  <label className="text-xs font-bold text-op-fg uppercase tracking-wider">
                     Deployment Environment
                   </label>
 
@@ -494,7 +512,7 @@ export const LogSources: React.FC = () => {
                           className={`py-2 px-3 rounded-xl text-xs font-bold border transition-all cursor-pointer text-center ${
                             isActive 
                               ? `${preset.activeClass} border-transparent shadow-md` 
-                              : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
+                              : 'bg-op-raised border-op-border text-op-muted hover:bg-op-surface'
                           }`}
                         >
                           {preset.label}
@@ -508,16 +526,16 @@ export const LogSources: React.FC = () => {
                     value={environment}
                     onChange={e => setEnvironment(e.target.value)}
                     placeholder="or type custom environment..."
-                    className="w-full px-4 py-2 bg-slate-50/50 border border-slate-200 rounded-xl text-xs font-medium text-slate-700 focus:bg-op-surface focus:border-slate-900 outline-none"
+                    className="w-full px-4 py-2 bg-op-raised/60 border border-op-border rounded-xl text-xs font-medium text-op-fg focus:bg-op-surface focus:border-op-accent outline-none"
                   />
                 </div>
 
                 {/* Footer Buttons */}
-                <div className="flex items-center justify-end gap-3 pt-5 border-t border-slate-100">
+                <div className="flex items-center justify-end gap-3 pt-5 border-t border-op-border">
                   <button
                     type="button"
                     onClick={() => setIsModalOpen(false)}
-                    className="px-5 py-2.5 bg-op-surface border border-slate-200 text-slate-700 font-bold text-sm rounded-xl hover:bg-slate-50 hover:border-slate-300 transition-colors cursor-pointer"
+                    className="px-5 py-2.5 bg-op-surface border border-op-border text-op-fg font-bold text-sm rounded-xl hover:bg-op-raised transition-colors cursor-pointer"
                   >
                     Cancel
                   </button>
@@ -563,18 +581,18 @@ export const LogSources: React.FC = () => {
             />
 
             {/* Modal Card */}
-            <div className="relative z-10 w-full max-w-3xl bg-op-surface rounded-3xl shadow-[0_24px_70px_rgba(15,23,42,0.3)] border border-slate-100 overflow-hidden max-h-[90vh] flex flex-col animate-fade-in-up">
+            <div className="relative z-10 w-full max-w-3xl bg-op-surface rounded-3xl shadow-[0_24px_70px_rgba(15,23,42,0.3)] border border-op-border overflow-hidden max-h-[90vh] flex flex-col animate-fade-in-up">
               {/* Header */}
-              <div className="bg-gradient-to-b from-slate-50/80 to-white px-7 pt-7 pb-5 border-b border-slate-100 flex items-start justify-between shrink-0">
+              <div className="bg-op-raised/60 px-7 pt-7 pb-5 border-b border-op-border flex items-start justify-between shrink-0">
                 <div className="flex items-center gap-3.5">
                   <div className="w-11 h-11 rounded-2xl bg-gradient-to-tr from-emerald-600 to-teal-500 text-white flex items-center justify-center shadow-lg shadow-emerald-500/25 shrink-0">
                     <Terminal className="w-5 h-5" />
                   </div>
                   <div>
-                    <h2 id="agent-config-title" className="text-xl font-black text-slate-900 tracking-tight">
+                    <h2 id="agent-config-title" className="text-xl font-black text-op-fg tracking-tight">
                       Agent Configuration
                     </h2>
-                    <p className="text-xs text-slate-500 font-medium mt-0.5">
+                    <p className="text-xs text-op-muted font-medium mt-0.5">
                       Follow these steps on your host machine to start forwarding logs & metrics
                     </p>
                   </div>
@@ -584,7 +602,7 @@ export const LogSources: React.FC = () => {
                   type="button"
                   onClick={() => setIsConfigModalOpen(false)}
                   aria-label="Close configuration"
-                  className="p-2 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
+                  className="p-2 text-op-muted hover:text-op-fg hover:bg-op-raised rounded-xl transition-colors cursor-pointer"
                 >
                   <X className="w-5 h-5" />
                 </button>
@@ -594,25 +612,25 @@ export const LogSources: React.FC = () => {
               <div className="p-7 overflow-y-auto space-y-6">
                 {/* Token Alert Banner (if newly created) */}
                 {selectedConfigSource.token && (
-                  <div className="p-4 bg-amber-50/80 border border-amber-200 rounded-2xl text-amber-900 shadow-xs">
+                  <div className="p-4 bg-amber-500/10 border border-amber-500/30 rounded-2xl text-amber-900 dark:text-amber-200 shadow-xs">
                     <div className="flex items-start gap-3">
-                      <div className="p-2 rounded-xl bg-amber-100 text-amber-700 shrink-0">
+                      <div className="p-2 rounded-xl bg-amber-500/20 text-amber-700 dark:text-amber-300 shrink-0">
                         <Key className="w-4 h-4" />
                       </div>
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-2">
-                          <strong className="text-xs uppercase tracking-wider font-extrabold text-amber-800">
+                          <strong className="text-xs uppercase tracking-wider font-extrabold text-amber-800 dark:text-amber-300">
                             One-Time Ingest Token
                           </strong>
-                          <span className="text-[10px] bg-amber-200/70 text-amber-900 px-2 py-0.2 rounded-full font-bold">
+                          <span className="text-[10px] bg-amber-500/20 text-amber-900 dark:text-amber-200 px-2 py-0.5 rounded-full font-bold">
                             Save securely
                           </span>
                         </div>
-                        <p className="text-xs text-amber-800 mt-1">
+                        <p className="text-xs text-amber-800 dark:text-amber-200 mt-1">
                           This token authenticates your Alloy agent with OpsPilot. It will not be shown again.
                         </p>
                         <div className="mt-2.5 flex items-center gap-2">
-                          <code className="px-3 py-1.5 bg-op-surface border border-amber-200 rounded-xl font-mono text-xs text-amber-900 font-bold select-all flex-1 truncate">
+                          <code className="px-3 py-1.5 bg-op-surface border border-amber-500/30 rounded-xl font-mono text-xs text-amber-900 dark:text-amber-200 font-bold select-all flex-1 truncate">
                             {selectedConfigSource.token}
                           </code>
                           <button
@@ -643,21 +661,21 @@ export const LogSources: React.FC = () => {
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
                       <span className="w-6 h-6 rounded-full bg-op-accent text-op-accent-fg text-xs font-black flex items-center justify-center">1</span>
-                      <h3 className="text-sm font-bold text-slate-800">Create <code>config.alloy</code></h3>
+                      <h3 className="text-sm font-bold text-op-fg">Create <code>config.alloy</code></h3>
                     </div>
                     <button
                       type="button"
                       onClick={() => handleCopy(selectedConfigSource.agentConfig || '', 'alloy')}
-                      className="px-3 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-lg flex items-center gap-1.5 transition-colors cursor-pointer"
+                      className="px-3 py-1 bg-op-raised hover:bg-op-border text-op-fg text-xs font-bold rounded-lg flex items-center gap-1.5 transition-colors cursor-pointer"
                     >
                       {copiedKey === 'alloy' ? (
                         <>
-                          <Check className="w-3.5 h-3.5 text-emerald-600" />
-                          <span className="text-emerald-700">Copied!</span>
+                          <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                          <span className="text-emerald-700 dark:text-emerald-300">Copied!</span>
                         </>
                       ) : (
                         <>
-                          <Copy className="w-3.5 h-3.5 text-slate-500" />
+                          <Copy className="w-3.5 h-3.5 text-op-muted" />
                           <span>Copy Config</span>
                         </>
                       )}
@@ -679,21 +697,21 @@ export const LogSources: React.FC = () => {
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
                       <span className="w-6 h-6 rounded-full bg-op-accent text-op-accent-fg text-xs font-black flex items-center justify-center">2</span>
-                      <h3 className="text-sm font-bold text-slate-800">Start with <code>docker-compose.yml</code></h3>
+                      <h3 className="text-sm font-bold text-op-fg">Start with <code>docker-compose.yml</code></h3>
                     </div>
                     <button
                       type="button"
                       onClick={() => handleCopy(selectedConfigSource.dockerComposeSnippet || '', 'compose')}
-                      className="px-3 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-lg flex items-center gap-1.5 transition-colors cursor-pointer"
+                      className="px-3 py-1 bg-op-raised hover:bg-op-border text-op-fg text-xs font-bold rounded-lg flex items-center gap-1.5 transition-colors cursor-pointer"
                     >
                       {copiedKey === 'compose' ? (
                         <>
-                          <Check className="w-3.5 h-3.5 text-emerald-600" />
-                          <span className="text-emerald-700">Copied!</span>
+                          <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                          <span className="text-emerald-700 dark:text-emerald-300">Copied!</span>
                         </>
                       ) : (
                         <>
-                          <Copy className="w-3.5 h-3.5 text-slate-500" />
+                          <Copy className="w-3.5 h-3.5 text-op-muted" />
                           <span>Copy Compose</span>
                         </>
                       )}
@@ -712,7 +730,7 @@ export const LogSources: React.FC = () => {
               </div>
 
               {/* Footer */}
-              <div className="px-7 py-4 bg-slate-50 border-t border-slate-100 flex items-center justify-end shrink-0">
+              <div className="px-7 py-4 bg-op-raised/60 border-t border-op-border flex items-center justify-end shrink-0">
                 <button
                   type="button"
                   onClick={() => setIsConfigModalOpen(false)}

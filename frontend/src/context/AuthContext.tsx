@@ -5,6 +5,7 @@ interface AuthContextType {
   user: { id: number; name: string; email: string; roles: string[] } | null;
   token: string | null;
   login: (data: AuthResponse) => void;
+  updateUser?: (user: { id: number; name: string; email: string; roles: string[] }) => void;
   logout: () => Promise<void>;
   isAuthenticated: boolean;
   isSessionLoading: boolean;

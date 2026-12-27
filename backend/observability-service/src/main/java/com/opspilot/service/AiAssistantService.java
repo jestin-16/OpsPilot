@@ -997,11 +997,82 @@ public class AiAssistantService {
             throw new ForbiddenException("Authentication is required");
         }
         Map<String, Object> safeBody = new HashMap<>(requestBody != null ? requestBody : Map.of());
+        Long authorizedProjectId = null;
+        Project authorizedProject = null;
         if (safeBody.get("projectId") != null) {
+            long projectId;
             try {
-                projectAccess.require(Long.parseLong(safeBody.get("projectId").toString()), currentUser);
-            } catch (NumberFormatException ignored) {}
+                projectId = Long.parseLong(safeBody.get("projectId").toString());
+            } catch (NumberFormatException ex) {
+                throw new IllegalArgumentException("Invalid projectId");
+            }
+            authorizedProject = projectAccess.require(projectId, currentUser);
+            authorizedProjectId = projectId;
+            safeBody.putIfAbsent("projectName", authorizedProject.getProjectName());
         }
+
+        List<String> gaps = new ArrayList<>();
+        int observedLogsCount = 0;
+        String latestLogAt = null;
+        if (authorizedProjectId != null && db != null) {
+            LocalDateTime since = LocalDateTime.now().minusHours(24);
+            List<Map<String, Object>> logRows = CopilotEvidenceSupport.queryQuietly(db, """
+                    SELECT message, timestamp FROM logs
+                    WHERE project_id = ? AND timestamp >= ?
+                      AND UPPER(COALESCE(log_level, '')) IN ('ERROR', 'FATAL', 'CRITICAL', 'WARN', 'WARNING')
+                    ORDER BY timestamp DESC LIMIT 20
+                    """, new Object[]{authorizedProjectId, Timestamp.valueOf(since)}, (rs, n) -> {
+                Map<String, Object> m = new HashMap<>();
+                m.put("message", rs.getString(1));
+                m.put("timestamp", rs.getTimestamp(2) != null ? rs.getTimestamp(2).toInstant().toString() : null);
+                return m;
+            });
+            List<String> redactedLogs = new ArrayList<>();
+            for (Map<String, Object> row : logRows) {
+                Object rawMsg = row.get("message");
+                if (rawMsg != null && !rawMsg.toString().isBlank()) {
+                    redactedLogs.add(CopilotEvidenceSupport.redactSecrets(rawMsg.toString()));
+                }
+                if (latestLogAt == null && row.get("timestamp") != null) {
+                    latestLogAt = row.get("timestamp").toString();
+                }
+            }
+            observedLogsCount = redactedLogs.size();
+            if (!redactedLogs.isEmpty()) {
+                safeBody.put("logs", redactedLogs);
+            } else {
+                gaps.add("No warning/error logs observed in the last 24h");
+            }
+
+            List<Integer> openInc = CopilotEvidenceSupport.queryQuietly(db,
+                    "SELECT COUNT(*) FROM incidents WHERE project_id = ? AND status IN ('OPEN', 'INVESTIGATING')",
+                    new Object[]{authorizedProjectId}, (rs, n) -> rs.getInt(1));
+            if (!openInc.isEmpty()) safeBody.put("openIncidents", openInc.get(0));
+            else gaps.add("Open incident count unavailable");
+
+            List<Integer> activeAlerts = CopilotEvidenceSupport.queryQuietly(db,
+                    "SELECT COUNT(*) FROM alerts WHERE project_id = ? AND UPPER(status) NOT IN ('CLOSED', 'RESOLVED')",
+                    new Object[]{authorizedProjectId}, (rs, n) -> rs.getInt(1));
+            if (!activeAlerts.isEmpty()) safeBody.put("activeAlerts", activeAlerts.get(0));
+            else gaps.add("Active alert count unavailable");
+
+            List<Integer> failedRuns = CopilotEvidenceSupport.queryQuietly(db,
+                    "SELECT COUNT(*) FROM pipeline_runs WHERE project_id = ? AND created_at >= ? AND UPPER(status) IN ('FAILED', 'FAILURE', 'ERROR')",
+                    new Object[]{authorizedProjectId, Timestamp.valueOf(since)}, (rs, n) -> rs.getInt(1));
+            if (!failedRuns.isEmpty()) safeBody.put("recentFailedPipelines", failedRuns.get(0));
+            else gaps.add("Recent pipeline failure count unavailable");
+        } else if (authorizedProjectId != null) {
+            gaps.add("Database telemetry unavailable; only caller-supplied fields were evaluated");
+        }
+
+        Map<String, Object> evidenceMeta = new HashMap<>();
+        evidenceMeta.put("source", authorizedProjectId != null && db != null ? "server_observed" : "caller_supplied");
+        if (authorizedProjectId != null) evidenceMeta.put("projectId", authorizedProjectId);
+        evidenceMeta.put("observedLogsCount", observedLogsCount);
+        evidenceMeta.put("latestLogAt", latestLogAt);
+        evidenceMeta.put("gaps", gaps);
+        evidenceMeta.put("collectedAt", java.time.Instant.now().toString());
+
         if (aiServiceUrl != null && !aiServiceUrl.isBlank()) {
             String url = aiServiceUrl.replaceAll("/+$", "") + "/api/v1/ai/assess-risk";
             try {
@@ -1020,18 +1091,22 @@ public class AiAssistantService {
                         .build();
                 HttpResponse<String> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
                 if (resp.statusCode() == 200) {
-                    return objectMapper.readValue(resp.body(), Map.class);
+                    @SuppressWarnings("unchecked")
+                    Map<String, Object> result = new HashMap<>(objectMapper.readValue(resp.body(), Map.class));
+                    result.put("evidenceMeta", evidenceMeta);
+                    return result;
                 }
             } catch (Exception ignored) {}
         }
-        return Map.of(
-                "riskScore", 0,
-                "riskLevel", "UNKNOWN",
-                "dominantCategory", "UNCLASSIFIED",
-                "topSignals", List.of(),
-                "recommendations", List.of("AI service is currently offline; review deployments, alerts, and SLOs directly."),
-                "engineModel", "Offline"
-        );
+        Map<String, Object> offline = new HashMap<>();
+        offline.put("riskScore", 0);
+        offline.put("riskLevel", "UNKNOWN");
+        offline.put("dominantCategory", "UNCLASSIFIED");
+        offline.put("topSignals", List.of());
+        offline.put("recommendations", List.of("AI service is currently offline; review deployments, alerts, and SLOs directly."));
+        offline.put("engineModel", "Offline");
+        offline.put("evidenceMeta", evidenceMeta);
+        return offline;
     }
 
     /** Internal scheduler path for platform-wide drift monitoring (redacted samples only, never exposed to users). */
@@ -1327,12 +1402,22 @@ public class AiAssistantService {
             ));
         }
         if (joined.contains("open") || joined.contains("investigating")) {
-            if (joined.contains("oom") || joined.contains("crashloop") || joined.contains("pod")) {
+            String observedService = null;
+            if (db != null && projectId != null) {
+                List<String> svcRows = CopilotEvidenceSupport.queryQuietly(db,
+                        "SELECT affected_service FROM incidents WHERE id = ? AND project_id = ?",
+                        new Object[]{incidentId, projectId},
+                        (rs, n) -> rs.getString(1));
+                if (!svcRows.isEmpty() && svcRows.get(0) != null && !svcRows.get(0).isBlank()) {
+                    observedService = svcRows.get(0).trim();
+                }
+            }
+            if (observedService != null && (joined.contains("oom") || joined.contains("crashloop") || joined.contains("pod"))) {
                 out.add(new ActionProposal(
                         "remediate-" + incidentId + "-K8S_POD_RESTART",
                         "EXECUTE_REMEDIATION",
                         "Restart Failing Pod (Incident #" + incidentId + ")",
-                        "Execute `K8S_RESTART_POD` via KUBERNETES. Requires explicit human approval.",
+                        "Execute `K8S_RESTART_POD` via KUBERNETES on `" + observedService + "`. Requires explicit human approval.",
                         projectId,
                         incidentId,
                         null,
@@ -1341,7 +1426,7 @@ public class AiAssistantService {
                                 "runbookId", "K8S_POD_RESTART",
                                 "actionType", "K8S_RESTART_POD",
                                 "targetProvider", "KUBERNETES",
-                                "targetResource", "workload-pod"
+                                "targetResource", observedService
                         ),
                         true
                 ));

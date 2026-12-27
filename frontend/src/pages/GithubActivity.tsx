@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useProject } from '../context/ProjectContext';
 import { SidebarLayout } from '../components/SidebarLayout';
@@ -94,13 +94,14 @@ export const GithubActivity: React.FC = () => {
   const [selectedPull, setSelectedPull] = useState<PullRequestLog | null>(null);
   const [selectedRunId, setSelectedRunId] = useState<number | null>(initialRunId);
 
+  const loadSeqRef = useRef(0);
+
   useEffect(() => {
-    if (currentProjectId != null) {
-      setProjectId(currentProjectId);
-    }
+    setProjectId(currentProjectId ?? -1);
   }, [currentProjectId]);
 
   const loadData = useCallback(async () => {
+    const seq = ++loadSeqRef.current;
     setLoading(true);
     setError('');
     try {
@@ -113,6 +114,7 @@ export const GithubActivity: React.FC = () => {
         api.getAllDeployments().catch(() => []),
         api.getNotifications().catch(() => []),
       ]);
+      if (seq !== loadSeqRef.current) return;
       setCommits(commitsData);
       setPulls(pullsData);
       setProjects((prev) => (prev.length === 0 ? projectsData : prev));
@@ -126,9 +128,13 @@ export const GithubActivity: React.FC = () => {
         )
       );
     } catch (err) {
-      setError(errorMessage(err, 'Failed to load GitHub activity'));
+      if (seq === loadSeqRef.current) {
+        setError(errorMessage(err, 'Failed to load GitHub activity'));
+      }
     } finally {
-      setLoading(false);
+      if (seq === loadSeqRef.current) {
+        setLoading(false);
+      }
     }
   }, [projectId]);
 

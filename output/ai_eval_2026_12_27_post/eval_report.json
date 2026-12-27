@@ -1,0 +1,1823 @@
+{
+  "generated_at": "2026-12-27T22:00:25+0530",
+  "seed": 42,
+  "engine_mode": "ONNX-INT8",
+  "temperature": 0.75,
+  "classes_count": 22,
+  "caveat": "heldout_test_split.jsonl and ood_feature_benchmark.jsonl are project-curated/generated datasets, not live held-out production logs. Metrics reflect benchmark consistency, not production accuracy.",
+  "leakage_audit": {
+    "master_rows": 12267,
+    "heldout_rows": 1534,
+    "ood_rows": 47,
+    "train_template_count": 7377,
+    "heldout_template_count": 1197,
+    "template_overlap_train_vs_heldout": 259,
+    "template_overlap_pct_of_heldout": 21.64,
+    "ood_exact_in_master": 0,
+    "ood_template_in_train": 4,
+    "source_label_overlap": [
+      "unknown"
+    ]
+  },
+  "heldout_eval": {
+    "dataset": "heldout_test_split.jsonl",
+    "count": 1534,
+    "fp32_max_logit_diff": 2.9e-06,
+    "int8_max_logit_diff": 0.10161,
+    "runtimes": {
+      "pytorch_fp32": {
+        "ece_before_temp": 0.03157,
+        "ece_after_temp": 0.00759,
+        "without_signature_override": {
+          "total": 1534,
+          "accuracy": 0.9915,
+          "macro_f1": 0.9941,
+          "normal_total": 345,
+          "normal_false_positives": 5,
+          "normal_fp_rate": 0.0145,
+          "abstentions": 0,
+          "per_class": {
+            "AUTHENTICATION_FAILURE": {
+              "support": 141,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "BLACKBOX_PROBE_FAILURE": {
+              "support": 47,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "CAPACITY_COST_ANOMALY": {
+              "support": 47,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "CI_BUILD_TEST_FAILURE": {
+              "support": 47,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "CI_PIPELINE_GOVERNANCE_FAILURE": {
+              "support": 48,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "CONFIG_FILE_ERROR": {
+              "support": 52,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "DOCKER_RUNTIME_FAILURE": {
+              "support": 48,
+              "precision": 0.9796,
+              "recall": 1.0,
+              "f1": 0.9897
+            },
+            "GENERAL_ERROR": {
+              "support": 67,
+              "precision": 0.9385,
+              "recall": 0.9104,
+              "f1": 0.9242
+            },
+            "KUBERNETES_CRASHLOOP_BACKOFF": {
+              "support": 47,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "KUBERNETES_OOM_KILLED": {
+              "support": 48,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "METRIC_ANOMALY_SPIKE": {
+              "support": 48,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "NETWORK_CONNECTION_FAILURE": {
+              "support": 61,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "NGINX_UPSTREAM_REFUSED": {
+              "support": 47,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "NODEJS_UNHANDLED_REJECTION": {
+              "support": 47,
+              "precision": 0.9792,
+              "recall": 1.0,
+              "f1": 0.9895
+            },
+            "NORMAL_TELEMETRY": {
+              "support": 345,
+              "precision": 0.9855,
+              "recall": 0.9855,
+              "f1": 0.9855
+            },
+            "POSTGRESQL_DEADLOCK": {
+              "support": 48,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "RESOURCE_EXHAUSTION": {
+              "support": 47,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "SERVICE_CRASH": {
+              "support": 48,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "SLO_ERROR_BUDGET_BREACH": {
+              "support": 48,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "SPRING_BOOT_FLYWAY_MISMATCH": {
+              "support": 47,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "SPRING_BOOT_HIKARICP": {
+              "support": 47,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "WARNING_ANOMALY": {
+              "support": 109,
+              "precision": 0.9817,
+              "recall": 0.9817,
+              "f1": 0.9817
+            }
+          }
+        },
+        "with_signature_override": {
+          "total": 1534,
+          "accuracy": 0.9915,
+          "macro_f1": 0.9941,
+          "normal_total": 345,
+          "normal_false_positives": 5,
+          "normal_fp_rate": 0.0145,
+          "abstentions": 0,
+          "per_class": {
+            "AUTHENTICATION_FAILURE": {
+              "support": 141,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "BLACKBOX_PROBE_FAILURE": {
+              "support": 47,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "CAPACITY_COST_ANOMALY": {
+              "support": 47,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "CI_BUILD_TEST_FAILURE": {
+              "support": 47,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "CI_PIPELINE_GOVERNANCE_FAILURE": {
+              "support": 48,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "CONFIG_FILE_ERROR": {
+              "support": 52,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "DOCKER_RUNTIME_FAILURE": {
+              "support": 48,
+              "precision": 0.9796,
+              "recall": 1.0,
+              "f1": 0.9897
+            },
+            "GENERAL_ERROR": {
+              "support": 67,
+              "precision": 0.9385,
+              "recall": 0.9104,
+              "f1": 0.9242
+            },
+            "KUBERNETES_CRASHLOOP_BACKOFF": {
+              "support": 47,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "KUBERNETES_OOM_KILLED": {
+              "support": 48,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "METRIC_ANOMALY_SPIKE": {
+              "support": 48,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "NETWORK_CONNECTION_FAILURE": {
+              "support": 61,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "NGINX_UPSTREAM_REFUSED": {
+              "support": 47,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "NODEJS_UNHANDLED_REJECTION": {
+              "support": 47,
+              "precision": 0.9792,
+              "recall": 1.0,
+              "f1": 0.9895
+            },
+            "NORMAL_TELEMETRY": {
+              "support": 345,
+              "precision": 0.9855,
+              "recall": 0.9855,
+              "f1": 0.9855
+            },
+            "POSTGRESQL_DEADLOCK": {
+              "support": 48,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "RESOURCE_EXHAUSTION": {
+              "support": 47,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "SERVICE_CRASH": {
+              "support": 48,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "SLO_ERROR_BUDGET_BREACH": {
+              "support": 48,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "SPRING_BOOT_FLYWAY_MISMATCH": {
+              "support": 47,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "SPRING_BOOT_HIKARICP": {
+              "support": 47,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "WARNING_ANOMALY": {
+              "support": 109,
+              "precision": 0.9817,
+              "recall": 0.9817,
+              "f1": 0.9817
+            }
+          }
+        }
+      },
+      "onnx_fp32": {
+        "ece_before_temp": 0.03157,
+        "ece_after_temp": 0.00759,
+        "without_signature_override": {
+          "total": 1534,
+          "accuracy": 0.9915,
+          "macro_f1": 0.9941,
+          "normal_total": 345,
+          "normal_false_positives": 5,
+          "normal_fp_rate": 0.0145,
+          "abstentions": 0,
+          "per_class": {
+            "AUTHENTICATION_FAILURE": {
+              "support": 141,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "BLACKBOX_PROBE_FAILURE": {
+              "support": 47,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "CAPACITY_COST_ANOMALY": {
+              "support": 47,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "CI_BUILD_TEST_FAILURE": {
+              "support": 47,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "CI_PIPELINE_GOVERNANCE_FAILURE": {
+              "support": 48,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "CONFIG_FILE_ERROR": {
+              "support": 52,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "DOCKER_RUNTIME_FAILURE": {
+              "support": 48,
+              "precision": 0.9796,
+              "recall": 1.0,
+              "f1": 0.9897
+            },
+            "GENERAL_ERROR": {
+              "support": 67,
+              "precision": 0.9385,
+              "recall": 0.9104,
+              "f1": 0.9242
+            },
+            "KUBERNETES_CRASHLOOP_BACKOFF": {
+              "support": 47,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "KUBERNETES_OOM_KILLED": {
+              "support": 48,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "METRIC_ANOMALY_SPIKE": {
+              "support": 48,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "NETWORK_CONNECTION_FAILURE": {
+              "support": 61,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "NGINX_UPSTREAM_REFUSED": {
+              "support": 47,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "NODEJS_UNHANDLED_REJECTION": {
+              "support": 47,
+              "precision": 0.9792,
+              "recall": 1.0,
+              "f1": 0.9895
+            },
+            "NORMAL_TELEMETRY": {
+              "support": 345,
+              "precision": 0.9855,
+              "recall": 0.9855,
+              "f1": 0.9855
+            },
+            "POSTGRESQL_DEADLOCK": {
+              "support": 48,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "RESOURCE_EXHAUSTION": {
+              "support": 47,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "SERVICE_CRASH": {
+              "support": 48,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "SLO_ERROR_BUDGET_BREACH": {
+              "support": 48,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "SPRING_BOOT_FLYWAY_MISMATCH": {
+              "support": 47,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "SPRING_BOOT_HIKARICP": {
+              "support": 47,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "WARNING_ANOMALY": {
+              "support": 109,
+              "precision": 0.9817,
+              "recall": 0.9817,
+              "f1": 0.9817
+            }
+          }
+        },
+        "with_signature_override": {
+          "total": 1534,
+          "accuracy": 0.9915,
+          "macro_f1": 0.9941,
+          "normal_total": 345,
+          "normal_false_positives": 5,
+          "normal_fp_rate": 0.0145,
+          "abstentions": 0,
+          "per_class": {
+            "AUTHENTICATION_FAILURE": {
+              "support": 141,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "BLACKBOX_PROBE_FAILURE": {
+              "support": 47,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "CAPACITY_COST_ANOMALY": {
+              "support": 47,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "CI_BUILD_TEST_FAILURE": {
+              "support": 47,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "CI_PIPELINE_GOVERNANCE_FAILURE": {
+              "support": 48,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "CONFIG_FILE_ERROR": {
+              "support": 52,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "DOCKER_RUNTIME_FAILURE": {
+              "support": 48,
+              "precision": 0.9796,
+              "recall": 1.0,
+              "f1": 0.9897
+            },
+            "GENERAL_ERROR": {
+              "support": 67,
+              "precision": 0.9385,
+              "recall": 0.9104,
+              "f1": 0.9242
+            },
+            "KUBERNETES_CRASHLOOP_BACKOFF": {
+              "support": 47,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "KUBERNETES_OOM_KILLED": {
+              "support": 48,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "METRIC_ANOMALY_SPIKE": {
+              "support": 48,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "NETWORK_CONNECTION_FAILURE": {
+              "support": 61,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "NGINX_UPSTREAM_REFUSED": {
+              "support": 47,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "NODEJS_UNHANDLED_REJECTION": {
+              "support": 47,
+              "precision": 0.9792,
+              "recall": 1.0,
+              "f1": 0.9895
+            },
+            "NORMAL_TELEMETRY": {
+              "support": 345,
+              "precision": 0.9855,
+              "recall": 0.9855,
+              "f1": 0.9855
+            },
+            "POSTGRESQL_DEADLOCK": {
+              "support": 48,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "RESOURCE_EXHAUSTION": {
+              "support": 47,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "SERVICE_CRASH": {
+              "support": 48,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "SLO_ERROR_BUDGET_BREACH": {
+              "support": 48,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "SPRING_BOOT_FLYWAY_MISMATCH": {
+              "support": 47,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "SPRING_BOOT_HIKARICP": {
+              "support": 47,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "WARNING_ANOMALY": {
+              "support": 109,
+              "precision": 0.9817,
+              "recall": 0.9817,
+              "f1": 0.9817
+            }
+          }
+        }
+      },
+      "onnx_int8": {
+        "ece_before_temp": 0.03208,
+        "ece_after_temp": 0.00827,
+        "without_signature_override": {
+          "total": 1534,
+          "accuracy": 0.9909,
+          "macro_f1": 0.9938,
+          "normal_total": 345,
+          "normal_false_positives": 6,
+          "normal_fp_rate": 0.0174,
+          "abstentions": 0,
+          "per_class": {
+            "AUTHENTICATION_FAILURE": {
+              "support": 141,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "BLACKBOX_PROBE_FAILURE": {
+              "support": 47,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "CAPACITY_COST_ANOMALY": {
+              "support": 47,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "CI_BUILD_TEST_FAILURE": {
+              "support": 47,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "CI_PIPELINE_GOVERNANCE_FAILURE": {
+              "support": 48,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "CONFIG_FILE_ERROR": {
+              "support": 52,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "DOCKER_RUNTIME_FAILURE": {
+              "support": 48,
+              "precision": 0.9796,
+              "recall": 1.0,
+              "f1": 0.9897
+            },
+            "GENERAL_ERROR": {
+              "support": 67,
+              "precision": 0.9385,
+              "recall": 0.9104,
+              "f1": 0.9242
+            },
+            "KUBERNETES_CRASHLOOP_BACKOFF": {
+              "support": 47,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "KUBERNETES_OOM_KILLED": {
+              "support": 48,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "METRIC_ANOMALY_SPIKE": {
+              "support": 48,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "NETWORK_CONNECTION_FAILURE": {
+              "support": 61,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "NGINX_UPSTREAM_REFUSED": {
+              "support": 47,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "NODEJS_UNHANDLED_REJECTION": {
+              "support": 47,
+              "precision": 0.9792,
+              "recall": 1.0,
+              "f1": 0.9895
+            },
+            "NORMAL_TELEMETRY": {
+              "support": 345,
+              "precision": 0.9855,
+              "recall": 0.9826,
+              "f1": 0.984
+            },
+            "POSTGRESQL_DEADLOCK": {
+              "support": 48,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "RESOURCE_EXHAUSTION": {
+              "support": 47,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "SERVICE_CRASH": {
+              "support": 48,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "SLO_ERROR_BUDGET_BREACH": {
+              "support": 48,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "SPRING_BOOT_FLYWAY_MISMATCH": {
+              "support": 47,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "SPRING_BOOT_HIKARICP": {
+              "support": 47,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "WARNING_ANOMALY": {
+              "support": 109,
+              "precision": 0.9727,
+              "recall": 0.9817,
+              "f1": 0.9772
+            }
+          }
+        },
+        "with_signature_override": {
+          "total": 1534,
+          "accuracy": 0.9909,
+          "macro_f1": 0.9938,
+          "normal_total": 345,
+          "normal_false_positives": 6,
+          "normal_fp_rate": 0.0174,
+          "abstentions": 0,
+          "per_class": {
+            "AUTHENTICATION_FAILURE": {
+              "support": 141,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "BLACKBOX_PROBE_FAILURE": {
+              "support": 47,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "CAPACITY_COST_ANOMALY": {
+              "support": 47,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "CI_BUILD_TEST_FAILURE": {
+              "support": 47,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "CI_PIPELINE_GOVERNANCE_FAILURE": {
+              "support": 48,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "CONFIG_FILE_ERROR": {
+              "support": 52,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "DOCKER_RUNTIME_FAILURE": {
+              "support": 48,
+              "precision": 0.9796,
+              "recall": 1.0,
+              "f1": 0.9897
+            },
+            "GENERAL_ERROR": {
+              "support": 67,
+              "precision": 0.9385,
+              "recall": 0.9104,
+              "f1": 0.9242
+            },
+            "KUBERNETES_CRASHLOOP_BACKOFF": {
+              "support": 47,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "KUBERNETES_OOM_KILLED": {
+              "support": 48,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "METRIC_ANOMALY_SPIKE": {
+              "support": 48,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "NETWORK_CONNECTION_FAILURE": {
+              "support": 61,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "NGINX_UPSTREAM_REFUSED": {
+              "support": 47,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "NODEJS_UNHANDLED_REJECTION": {
+              "support": 47,
+              "precision": 0.9792,
+              "recall": 1.0,
+              "f1": 0.9895
+            },
+            "NORMAL_TELEMETRY": {
+              "support": 345,
+              "precision": 0.9855,
+              "recall": 0.9826,
+              "f1": 0.984
+            },
+            "POSTGRESQL_DEADLOCK": {
+              "support": 48,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "RESOURCE_EXHAUSTION": {
+              "support": 47,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "SERVICE_CRASH": {
+              "support": 48,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "SLO_ERROR_BUDGET_BREACH": {
+              "support": 48,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "SPRING_BOOT_FLYWAY_MISMATCH": {
+              "support": 47,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "SPRING_BOOT_HIKARICP": {
+              "support": 47,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "WARNING_ANOMALY": {
+              "support": 109,
+              "precision": 0.9727,
+              "recall": 0.9817,
+              "f1": 0.9772
+            }
+          }
+        }
+      }
+    },
+    "pt_vs_fp32_agreement": 1.0,
+    "pt_vs_int8_agreement": 0.99935
+  },
+  "ood_eval": {
+    "dataset": "ood_feature_benchmark.jsonl",
+    "count": 47,
+    "fp32_max_logit_diff": 1.4e-06,
+    "int8_max_logit_diff": 0.04265,
+    "runtimes": {
+      "pytorch_fp32": {
+        "ece_before_temp": 0.03598,
+        "ece_after_temp": 0.00566,
+        "without_signature_override": {
+          "total": 47,
+          "accuracy": 1.0,
+          "macro_f1": 1.0,
+          "normal_total": 12,
+          "normal_false_positives": 0,
+          "normal_fp_rate": 0.0,
+          "abstentions": 0,
+          "per_class": {
+            "AUTHENTICATION_FAILURE": {
+              "support": 2,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "BLACKBOX_PROBE_FAILURE": {
+              "support": 2,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "CAPACITY_COST_ANOMALY": {
+              "support": 1,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "CI_BUILD_TEST_FAILURE": {
+              "support": 3,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "CI_PIPELINE_GOVERNANCE_FAILURE": {
+              "support": 2,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "CONFIG_FILE_ERROR": {
+              "support": 2,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "DOCKER_RUNTIME_FAILURE": {
+              "support": 2,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "GENERAL_ERROR": {
+              "support": 0,
+              "precision": 0.0,
+              "recall": 0.0,
+              "f1": 0.0
+            },
+            "KUBERNETES_CRASHLOOP_BACKOFF": {
+              "support": 3,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "KUBERNETES_OOM_KILLED": {
+              "support": 2,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "METRIC_ANOMALY_SPIKE": {
+              "support": 1,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "NETWORK_CONNECTION_FAILURE": {
+              "support": 2,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "NGINX_UPSTREAM_REFUSED": {
+              "support": 1,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "NODEJS_UNHANDLED_REJECTION": {
+              "support": 2,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "NORMAL_TELEMETRY": {
+              "support": 12,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "POSTGRESQL_DEADLOCK": {
+              "support": 1,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "RESOURCE_EXHAUSTION": {
+              "support": 2,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "SERVICE_CRASH": {
+              "support": 2,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "SLO_ERROR_BUDGET_BREACH": {
+              "support": 1,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "SPRING_BOOT_FLYWAY_MISMATCH": {
+              "support": 1,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "SPRING_BOOT_HIKARICP": {
+              "support": 2,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "WARNING_ANOMALY": {
+              "support": 1,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            }
+          }
+        },
+        "with_signature_override": {
+          "total": 47,
+          "accuracy": 1.0,
+          "macro_f1": 1.0,
+          "normal_total": 12,
+          "normal_false_positives": 0,
+          "normal_fp_rate": 0.0,
+          "abstentions": 0,
+          "per_class": {
+            "AUTHENTICATION_FAILURE": {
+              "support": 2,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "BLACKBOX_PROBE_FAILURE": {
+              "support": 2,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "CAPACITY_COST_ANOMALY": {
+              "support": 1,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "CI_BUILD_TEST_FAILURE": {
+              "support": 3,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "CI_PIPELINE_GOVERNANCE_FAILURE": {
+              "support": 2,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "CONFIG_FILE_ERROR": {
+              "support": 2,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "DOCKER_RUNTIME_FAILURE": {
+              "support": 2,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "GENERAL_ERROR": {
+              "support": 0,
+              "precision": 0.0,
+              "recall": 0.0,
+              "f1": 0.0
+            },
+            "KUBERNETES_CRASHLOOP_BACKOFF": {
+              "support": 3,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "KUBERNETES_OOM_KILLED": {
+              "support": 2,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "METRIC_ANOMALY_SPIKE": {
+              "support": 1,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "NETWORK_CONNECTION_FAILURE": {
+              "support": 2,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "NGINX_UPSTREAM_REFUSED": {
+              "support": 1,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "NODEJS_UNHANDLED_REJECTION": {
+              "support": 2,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "NORMAL_TELEMETRY": {
+              "support": 12,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "POSTGRESQL_DEADLOCK": {
+              "support": 1,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "RESOURCE_EXHAUSTION": {
+              "support": 2,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "SERVICE_CRASH": {
+              "support": 2,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "SLO_ERROR_BUDGET_BREACH": {
+              "support": 1,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "SPRING_BOOT_FLYWAY_MISMATCH": {
+              "support": 1,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "SPRING_BOOT_HIKARICP": {
+              "support": 2,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "WARNING_ANOMALY": {
+              "support": 1,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            }
+          }
+        }
+      },
+      "onnx_fp32": {
+        "ece_before_temp": 0.03598,
+        "ece_after_temp": 0.00566,
+        "without_signature_override": {
+          "total": 47,
+          "accuracy": 1.0,
+          "macro_f1": 1.0,
+          "normal_total": 12,
+          "normal_false_positives": 0,
+          "normal_fp_rate": 0.0,
+          "abstentions": 0,
+          "per_class": {
+            "AUTHENTICATION_FAILURE": {
+              "support": 2,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "BLACKBOX_PROBE_FAILURE": {
+              "support": 2,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "CAPACITY_COST_ANOMALY": {
+              "support": 1,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "CI_BUILD_TEST_FAILURE": {
+              "support": 3,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "CI_PIPELINE_GOVERNANCE_FAILURE": {
+              "support": 2,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "CONFIG_FILE_ERROR": {
+              "support": 2,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "DOCKER_RUNTIME_FAILURE": {
+              "support": 2,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "GENERAL_ERROR": {
+              "support": 0,
+              "precision": 0.0,
+              "recall": 0.0,
+              "f1": 0.0
+            },
+            "KUBERNETES_CRASHLOOP_BACKOFF": {
+              "support": 3,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "KUBERNETES_OOM_KILLED": {
+              "support": 2,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "METRIC_ANOMALY_SPIKE": {
+              "support": 1,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "NETWORK_CONNECTION_FAILURE": {
+              "support": 2,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "NGINX_UPSTREAM_REFUSED": {
+              "support": 1,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "NODEJS_UNHANDLED_REJECTION": {
+              "support": 2,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "NORMAL_TELEMETRY": {
+              "support": 12,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "POSTGRESQL_DEADLOCK": {
+              "support": 1,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "RESOURCE_EXHAUSTION": {
+              "support": 2,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "SERVICE_CRASH": {
+              "support": 2,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "SLO_ERROR_BUDGET_BREACH": {
+              "support": 1,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "SPRING_BOOT_FLYWAY_MISMATCH": {
+              "support": 1,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "SPRING_BOOT_HIKARICP": {
+              "support": 2,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "WARNING_ANOMALY": {
+              "support": 1,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            }
+          }
+        },
+        "with_signature_override": {
+          "total": 47,
+          "accuracy": 1.0,
+          "macro_f1": 1.0,
+          "normal_total": 12,
+          "normal_false_positives": 0,
+          "normal_fp_rate": 0.0,
+          "abstentions": 0,
+          "per_class": {
+            "AUTHENTICATION_FAILURE": {
+              "support": 2,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "BLACKBOX_PROBE_FAILURE": {
+              "support": 2,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "CAPACITY_COST_ANOMALY": {
+              "support": 1,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "CI_BUILD_TEST_FAILURE": {
+              "support": 3,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "CI_PIPELINE_GOVERNANCE_FAILURE": {
+              "support": 2,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "CONFIG_FILE_ERROR": {
+              "support": 2,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "DOCKER_RUNTIME_FAILURE": {
+              "support": 2,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "GENERAL_ERROR": {
+              "support": 0,
+              "precision": 0.0,
+              "recall": 0.0,
+              "f1": 0.0
+            },
+            "KUBERNETES_CRASHLOOP_BACKOFF": {
+              "support": 3,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "KUBERNETES_OOM_KILLED": {
+              "support": 2,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "METRIC_ANOMALY_SPIKE": {
+              "support": 1,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "NETWORK_CONNECTION_FAILURE": {
+              "support": 2,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "NGINX_UPSTREAM_REFUSED": {
+              "support": 1,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "NODEJS_UNHANDLED_REJECTION": {
+              "support": 2,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "NORMAL_TELEMETRY": {
+              "support": 12,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "POSTGRESQL_DEADLOCK": {
+              "support": 1,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "RESOURCE_EXHAUSTION": {
+              "support": 2,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "SERVICE_CRASH": {
+              "support": 2,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "SLO_ERROR_BUDGET_BREACH": {
+              "support": 1,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "SPRING_BOOT_FLYWAY_MISMATCH": {
+              "support": 1,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "SPRING_BOOT_HIKARICP": {
+              "support": 2,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "WARNING_ANOMALY": {
+              "support": 1,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            }
+          }
+        }
+      },
+      "onnx_int8": {
+        "ece_before_temp": 0.03588,
+        "ece_after_temp": 0.00563,
+        "without_signature_override": {
+          "total": 47,
+          "accuracy": 1.0,
+          "macro_f1": 1.0,
+          "normal_total": 12,
+          "normal_false_positives": 0,
+          "normal_fp_rate": 0.0,
+          "abstentions": 0,
+          "per_class": {
+            "AUTHENTICATION_FAILURE": {
+              "support": 2,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "BLACKBOX_PROBE_FAILURE": {
+              "support": 2,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "CAPACITY_COST_ANOMALY": {
+              "support": 1,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "CI_BUILD_TEST_FAILURE": {
+              "support": 3,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "CI_PIPELINE_GOVERNANCE_FAILURE": {
+              "support": 2,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "CONFIG_FILE_ERROR": {
+              "support": 2,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "DOCKER_RUNTIME_FAILURE": {
+              "support": 2,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "GENERAL_ERROR": {
+              "support": 0,
+              "precision": 0.0,
+              "recall": 0.0,
+              "f1": 0.0
+            },
+            "KUBERNETES_CRASHLOOP_BACKOFF": {
+              "support": 3,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "KUBERNETES_OOM_KILLED": {
+              "support": 2,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "METRIC_ANOMALY_SPIKE": {
+              "support": 1,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "NETWORK_CONNECTION_FAILURE": {
+              "support": 2,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "NGINX_UPSTREAM_REFUSED": {
+              "support": 1,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "NODEJS_UNHANDLED_REJECTION": {
+              "support": 2,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "NORMAL_TELEMETRY": {
+              "support": 12,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "POSTGRESQL_DEADLOCK": {
+              "support": 1,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "RESOURCE_EXHAUSTION": {
+              "support": 2,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "SERVICE_CRASH": {
+              "support": 2,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "SLO_ERROR_BUDGET_BREACH": {
+              "support": 1,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "SPRING_BOOT_FLYWAY_MISMATCH": {
+              "support": 1,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "SPRING_BOOT_HIKARICP": {
+              "support": 2,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "WARNING_ANOMALY": {
+              "support": 1,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            }
+          }
+        },
+        "with_signature_override": {
+          "total": 47,
+          "accuracy": 1.0,
+          "macro_f1": 1.0,
+          "normal_total": 12,
+          "normal_false_positives": 0,
+          "normal_fp_rate": 0.0,
+          "abstentions": 0,
+          "per_class": {
+            "AUTHENTICATION_FAILURE": {
+              "support": 2,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "BLACKBOX_PROBE_FAILURE": {
+              "support": 2,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "CAPACITY_COST_ANOMALY": {
+              "support": 1,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "CI_BUILD_TEST_FAILURE": {
+              "support": 3,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "CI_PIPELINE_GOVERNANCE_FAILURE": {
+              "support": 2,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "CONFIG_FILE_ERROR": {
+              "support": 2,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "DOCKER_RUNTIME_FAILURE": {
+              "support": 2,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "GENERAL_ERROR": {
+              "support": 0,
+              "precision": 0.0,
+              "recall": 0.0,
+              "f1": 0.0
+            },
+            "KUBERNETES_CRASHLOOP_BACKOFF": {
+              "support": 3,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "KUBERNETES_OOM_KILLED": {
+              "support": 2,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "METRIC_ANOMALY_SPIKE": {
+              "support": 1,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "NETWORK_CONNECTION_FAILURE": {
+              "support": 2,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "NGINX_UPSTREAM_REFUSED": {
+              "support": 1,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "NODEJS_UNHANDLED_REJECTION": {
+              "support": 2,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "NORMAL_TELEMETRY": {
+              "support": 12,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "POSTGRESQL_DEADLOCK": {
+              "support": 1,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "RESOURCE_EXHAUSTION": {
+              "support": 2,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "SERVICE_CRASH": {
+              "support": 2,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "SLO_ERROR_BUDGET_BREACH": {
+              "support": 1,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "SPRING_BOOT_FLYWAY_MISMATCH": {
+              "support": 1,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "SPRING_BOOT_HIKARICP": {
+              "support": 2,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "WARNING_ANOMALY": {
+              "support": 1,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            }
+          }
+        }
+      }
+    },
+    "pt_vs_fp32_agreement": 1.0,
+    "pt_vs_int8_agreement": 1.0
+  },
+  "realistic_fixtures": {
+    "total": 36,
+    "onnx_int8_raw_correct": 35,
+    "onnx_int8_with_override_correct": 36,
+    "misses_without_override": [
+      {
+        "group": "tls_fail",
+        "expected": "NETWORK_CONNECTION_FAILURE",
+        "predicted": "BLACKBOX_PROBE_FAILURE",
+        "conf": 0.9956,
+        "message": "ERROR TLS handshake failed: x509: certificate signed by unknown authority"
+      }
+    ],
+    "misses_with_override": [],
+    "pt_vs_int8_fixture_agreement": 1.0
+  },
+  "latency_ms": {
+    "pytorch_fp32": {
+      "batch1_p50_ms": 2.281,
+      "batch1_p95_ms": 2.684,
+      "batch100_p50_ms": 96.144,
+      "batch100_p95_ms": 112.772
+    },
+    "onnx_fp32": {
+      "batch1_p50_ms": 1.369,
+      "batch1_p95_ms": 1.539,
+      "batch100_p50_ms": 116.661,
+      "batch100_p95_ms": 122.307
+    },
+    "onnx_int8": {
+      "batch1_p50_ms": 1.355,
+      "batch1_p95_ms": 1.479,
+      "batch100_p50_ms": 81.623,
+      "batch100_p95_ms": 85.045
+    }
+  },
+  "artifact_sha256_prefix": {
+    "opspilot_aiops_champion.pt": "50ceb7a110d68d1f",
+    "opspilot_aiops_champion.onnx": "0bebcad03a254492",
+    "opspilot_aiops_champion_int8.onnx": "4ff9fd2772f11ad5"
+  }
+}

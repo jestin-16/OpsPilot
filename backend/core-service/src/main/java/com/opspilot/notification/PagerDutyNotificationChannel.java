@@ -34,7 +34,7 @@ public class PagerDutyNotificationChannel implements NotificationChannel {
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     public PagerDutyNotificationChannel(@Autowired(required = false) IntegrationRepository integrationRepository) {
-        this.restTemplate = new RestTemplate();
+        this.restTemplate = com.opspilot.util.HttpClients.boundedRestTemplate();
         this.integrationRepository = integrationRepository;
     }
 

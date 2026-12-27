@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { DeploymentRisk } from './DeploymentRisk'
 import { api } from '../services/api'
@@ -6,6 +6,7 @@ import { api } from '../services/api'
 vi.mock('../services/api', () => ({
   api: {
     getDeploymentRisk: vi.fn(),
+    assessDeploymentRisk: vi.fn(),
   },
 }))
 
@@ -67,5 +68,72 @@ describe('DeploymentRisk', () => {
     expect(screen.getByText('Active project alerts (+60)')).toBeInTheDocument()
     expect(screen.getByText(/Observed rate: 33\.3% · Tier smoothed: 66\.7%/)).toBeInTheDocument()
     expect(screen.getByText(/3 linked checks · Low sample size; score is a heuristic, not a failure probability\./)).toBeInTheDocument()
+  })
+
+  it('loads optional AI commentary, handles offline AI, and discards stale responses on project switch', async () => {
+    vi.mocked(api.getDeploymentRisk).mockResolvedValue({
+      score: 25,
+      level: 'Low',
+      strategy: 'Use a rolling release.',
+      completed: 2,
+      failed: 0,
+      alerts: 0,
+      severe: 0,
+      resources: 1,
+      unhealthy: 0,
+      utilization: { cpu: 15, memory: 25, egress: 5 },
+      calibration: [],
+    })
+
+    let resolveFirst!: (val: Awaited<ReturnType<typeof api.assessDeploymentRisk>>) => void
+    vi.mocked(api.assessDeploymentRisk).mockImplementationOnce(() => new Promise((r) => { resolveFirst = r }))
+
+    const { rerender } = render(<DeploymentRisk project={1} environment="Production" />)
+    const btn = await screen.findByRole('button', { name: 'Get AI risk commentary (optional)' })
+    fireEvent.click(btn)
+
+    // Switch project before first AI response arrives -> stale response must be ignored
+    rerender(<DeploymentRisk project={2} environment="Production" />)
+    resolveFirst({
+      projectName: 'Old Project',
+      version: 'v1',
+      environment: 'Production',
+      riskScore: 80,
+      riskLevel: 'HIGH',
+      dominantCategory: 'STALE_PROJECT_SIGNAL',
+      topSignals: ['Old signal'],
+      recommendations: [],
+      engineModel: 'ONNX-INT8',
+    })
+
+    await screen.findByRole('button', { name: 'Get AI risk commentary (optional)' })
+    await waitFor(() => {
+      expect(screen.queryByText(/STALE_PROJECT_SIGNAL/)).not.toBeInTheDocument()
+    })
+
+    vi.mocked(api.assessDeploymentRisk).mockResolvedValueOnce({
+      projectName: 'Project 2',
+      version: 'latest',
+      environment: 'Production',
+      riskScore: 0,
+      riskLevel: 'UNKNOWN',
+      dominantCategory: 'UNCLASSIFIED',
+      topSignals: [],
+      recommendations: ['AI service is currently offline; review deployments, alerts, and SLOs directly.'],
+      engineModel: 'Offline',
+      evidenceMeta: {
+        source: 'server_observed',
+        projectId: 2,
+        observedLogsCount: 0,
+        latestLogAt: null,
+        gaps: ['No warning/error logs observed in the last 24h'],
+        collectedAt: '2026-12-27T16:45:00Z',
+      },
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Get AI risk commentary (optional)' }))
+    expect(await screen.findByText(/AI Offline \(no score generated\)/)).toBeInTheDocument()
+    expect(screen.getByText(/Does not modify the deterministic score/)).toBeInTheDocument()
+    expect(screen.getByText(/Gaps: No warning\/error logs observed in the last 24h/)).toBeInTheDocument()
   })
 })

@@ -5,6 +5,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Tag;
 import io.micrometer.core.instrument.Tags;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -17,11 +19,16 @@ import java.util.concurrent.atomic.AtomicReference;
 @RequestMapping({"/api/v1/ingest", "/api/ingest"})
 public class MetricsIngestController {
 
+    private static final Logger log = LoggerFactory.getLogger(MetricsIngestController.class);
+
     @Autowired
     private MeterRegistry meterRegistry;
 
     @Autowired
     private ObjectMapper objectMapper;
+
+    private static final int MAX_SERIES = 500;
+    private static final int MAX_SERVICE_LEN = 64;
 
     // We use thread-safe references to hold the latest reported values for gauges
     private final java.util.Map<String, AtomicLong> memoryGauges = new java.util.concurrent.ConcurrentHashMap<>();
@@ -34,9 +41,17 @@ public class MetricsIngestController {
         CompletableFuture.runAsync(() -> {
             try {
                 JsonNode payload = objectMapper.readTree(rawPayload);
-                String sourceService = payload.has("sourceService") ? payload.get("sourceService").asText() : "unknown";
+                String rawService = payload.has("sourceService") ? payload.get("sourceService").asText("unknown") : "unknown";
+                String sourceService = sanitizeService(rawService);
                 
                 String tagKey = sourceId + "-" + sourceService;
+                boolean isKnownSeries = memoryGauges.containsKey(tagKey)
+                        || cpuGauges.containsKey(tagKey)
+                        || requestGauges.containsKey(tagKey);
+                if (!isKnownSeries && estimatedSeriesCount() >= MAX_SERIES) {
+                    log.warn("Metrics series cap ({}) reached; dropping new series {}", MAX_SERIES, tagKey);
+                    return;
+                }
 
                 if (payload.has("memoryBytes")) {
                     long memory = payload.get("memoryBytes").asLong();
@@ -66,10 +81,21 @@ public class MetricsIngestController {
                     }).set(activeRequests);
                 }
             } catch (Exception e) {
-                e.printStackTrace();
+                log.warn("Failed to ingest metrics payload for source {}: {}", sourceId, e.getMessage());
             }
         });
 
         return ResponseEntity.ok("Accepted Metrics");
+    }
+
+    private int estimatedSeriesCount() {
+        return Math.max(memoryGauges.size(), Math.max(cpuGauges.size(), requestGauges.size()));
+    }
+
+    static String sanitizeService(String raw) {
+        if (raw == null || raw.isBlank()) return "unknown";
+        String cleaned = raw.trim().replaceAll("[^a-zA-Z0-9._-]", "_");
+        if (cleaned.isEmpty()) return "unknown";
+        return cleaned.length() > MAX_SERVICE_LEN ? cleaned.substring(0, MAX_SERVICE_LEN) : cleaned;
     }
 }

@@ -1,22 +1,25 @@
 import { STORAGE_KEY } from './ProjectContext';
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { api, type AuthResponse } from '../services/api';
 import { AuthContext, getStoredUser } from './AuthContext';
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const queryClient = useQueryClient();
   const [token, setToken] = useState<string | null>(localStorage.getItem('opspilot_token'));
   const [user, setUser] = useState<{ id: number; name: string; email: string; roles: string[] } | null>(getStoredUser);
   const [isSessionLoading, setIsSessionLoading] = useState(true);
 
-  const clearSession = () => {
+  const clearSession = useCallback(() => {
     localStorage.removeItem('opspilot_token');
     localStorage.removeItem('opspilot_user');
     localStorage.removeItem('opspilot_has_session');
     localStorage.removeItem(STORAGE_KEY);
+    queryClient.clear();
 
     setToken(null);
     setUser(null);
-  };
+  }, [queryClient]);
 
   const login = (data: AuthResponse) => {
     localStorage.setItem('opspilot_token', data.token);
@@ -54,7 +57,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     void restoreSession();
     return () => { active = false; };
-  }, []);
+  }, [clearSession]);
 
   const logout = async () => {
     try {
@@ -64,8 +67,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
+  const updateUser = useCallback((userInfo: { id: number; name: string; email: string; roles: string[] }) => {
+    localStorage.setItem('opspilot_user', JSON.stringify(userInfo));
+    setUser(userInfo);
+  }, []);
+
   return (
-    <AuthContext.Provider value={{ user, token, login, logout, isAuthenticated: !!token && !!user, isSessionLoading }}>
+    <AuthContext.Provider value={{ user, token, login, updateUser, logout, isAuthenticated: !!token && !!user, isSessionLoading }}>
       {children}
     </AuthContext.Provider>
   );

@@ -48,14 +48,16 @@ axiosInstance.interceptors.response.use(
     // this; refreshing wouldn't change that, and a failed refresh would wrongly sign them out.
     const isAuthError = error.response?.status === 401;
     // config is absent when the request never got built; there is nothing to retry then.
-    if (isAuthError && originalRequest && !originalRequest._retry && !originalRequest.url?.includes('/auth/login') && !originalRequest.url?.includes('/auth/register') && !originalRequest.url?.includes('/auth/refresh')) {
+    if (isAuthError && originalRequest && !originalRequest._retry && !originalRequest.url?.includes('/auth/login') && !originalRequest.url?.includes('/auth/register') && !originalRequest.url?.includes('/auth/refresh') && !originalRequest.url?.includes('/auth/logout')) {
       originalRequest._retry = true;
 
       if (isRefreshing) {
         return new Promise((resolve, reject) => {
           failedQueue.push({
             resolve: (token: string) => {
-              originalRequest.headers['Authorization'] = `Bearer ${token}`;
+              if (originalRequest.headers) {
+                originalRequest.headers['Authorization'] = `Bearer ${token}`;
+              }
               resolve(axiosInstance(originalRequest));
             },
             reject: (err) => reject(err),
@@ -73,14 +75,20 @@ axiosInstance.interceptors.response.use(
         processQueue(null, data.token);
         isRefreshing = false;
 
-        originalRequest.headers['Authorization'] = `Bearer ${data.token}`;
+        if (originalRequest.headers) {
+          originalRequest.headers['Authorization'] = `Bearer ${data.token}`;
+        }
         return axiosInstance(originalRequest);
       } catch (refreshErr) {
         processQueue(refreshErr, null);
         isRefreshing = false;
+        const hadSession = localStorage.getItem('opspilot_has_session') === 'true' || Boolean(localStorage.getItem('opspilot_token'));
         localStorage.removeItem('opspilot_token');
         localStorage.removeItem('opspilot_user');
-        if (window.location.pathname !== '/login') {
+        localStorage.removeItem('opspilot_has_session');
+        localStorage.removeItem('opspilot_current_project');
+        const publicPaths = ['/', '/login', '/signup'];
+        if (hadSession && !publicPaths.includes(window.location.pathname)) {
           window.location.href = '/login';
         }
         return Promise.reject(refreshErr);
@@ -1426,6 +1434,14 @@ export const api = {
     recommendations: string[];
     engineModel: string;
     inferenceLatencyMs?: number;
+    evidenceMeta?: {
+      source: string;
+      projectId?: number;
+      observedLogsCount?: number;
+      latestLogAt?: string | null;
+      gaps?: string[];
+      collectedAt?: string;
+    };
   }> => {
     const res = await axiosInstance.post('/ai/assess-risk', data);
     return res.data;

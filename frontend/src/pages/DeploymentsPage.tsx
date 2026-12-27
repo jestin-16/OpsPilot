@@ -17,6 +17,7 @@ export const DeploymentsPage: React.FC = () => {
   const [projects, setProjects] = useState<Project[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [loadError, setLoadError] = useState('');
   
   // Filters
   const [search, setSearch] = useState('');
@@ -27,18 +28,24 @@ export const DeploymentsPage: React.FC = () => {
 
   const navigate = useNavigate();
 
+  useEffect(() => {
+    setProjectFilter(currentProjectId != null ? String(currentProjectId) : 'ALL');
+  }, [currentProjectId]);
+
   const fetchData = useCallback(async (isRefresh = false) => {
     if (isRefresh) setRefreshing(true);
     else setLoading(true);
     try {
-      const [depsData, projsData] = await Promise.all([
-        api.getAllDeployments().catch(() => []),
-        api.getProjects().catch(() => [])
+      const [depsRes, projsRes] = await Promise.allSettled([
+        api.getAllDeployments(),
+        api.getProjects(),
       ]);
-      setDeployments(depsData);
-      setProjects(projsData);
-    } catch (err) {
-      console.error('Failed to fetch deployment data', err);
+      const failed: string[] = [];
+      if (depsRes.status === 'fulfilled') setDeployments(depsRes.value);
+      else failed.push('deployments');
+      if (projsRes.status === 'fulfilled') setProjects(projsRes.value);
+      else failed.push('projects');
+      setLoadError(failed.length ? `Could not load ${failed.join(' and ')}. Try refreshing.` : '');
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -102,12 +109,19 @@ export const DeploymentsPage: React.FC = () => {
           </div>
         </div>
 
+        {loadError && (
+          <p role="alert" className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-700 dark:text-rose-300">
+            {loadError}
+          </p>
+        )}
+
         <Card className="flex flex-col gap-4 bg-op-raised/50 border-none shadow-none p-4">
           <div className="grid grid-cols-1 @min-[490px]:grid-cols-2 @min-[840px]:grid-cols-4 gap-4">
             <div className="relative">
               <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-op-muted" />
               <input 
                 type="text"
+                aria-label="Search deployments"
                 placeholder="Search version, user..."
                 className="w-full pl-9 pr-4 py-2 bg-op-surface border border-op-border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-op-accent"
                 value={search}
@@ -116,6 +130,7 @@ export const DeploymentsPage: React.FC = () => {
             </div>
             
             <select 
+              aria-label="Filter deployments by project"
               className="bg-op-surface border border-op-border rounded-lg text-sm py-2 px-3 focus:outline-none focus:ring-2 focus:ring-op-accent"
               value={projectFilter}
               onChange={(e) => setProjectFilter(e.target.value)}
@@ -127,6 +142,7 @@ export const DeploymentsPage: React.FC = () => {
             </select>
 
             <select 
+              aria-label="Filter deployments by environment"
               className="bg-op-surface border border-op-border rounded-lg text-sm py-2 px-3 focus:outline-none focus:ring-2 focus:ring-op-accent"
               value={envFilter}
               onChange={(e) => setEnvFilter(e.target.value)}
@@ -138,6 +154,7 @@ export const DeploymentsPage: React.FC = () => {
             </select>
 
             <select 
+              aria-label="Filter deployments by status"
               className="bg-op-surface border border-op-border rounded-lg text-sm py-2 px-3 focus:outline-none focus:ring-2 focus:ring-op-accent"
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}

@@ -127,13 +127,31 @@ export const IncidentManagement: React.FC = () => {
   
   const getStatusColor = (status: string) => {
     switch(status) {
-      case 'OPEN': return 'bg-rose-500/20 text-rose-700 border-rose-500/30';
-      case 'INVESTIGATING': return 'bg-amber-500/20 text-amber-700 border-amber-500/30';
-      case 'MITIGATED': return 'bg-blue-500/20 text-blue-700 border-blue-500/30';
-      case 'RESOLVED': return 'bg-emerald-500/20 text-emerald-700 border-emerald-500/30';
+      case 'OPEN': return 'bg-rose-500/20 text-rose-700 dark:text-rose-300 border-rose-500/30';
+      case 'INVESTIGATING': return 'bg-amber-500/20 text-amber-700 dark:text-amber-300 border-amber-500/30';
+      case 'MITIGATED': return 'bg-blue-500/20 text-blue-700 dark:text-blue-300 border-blue-500/30';
+      case 'RESOLVED': return 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border-emerald-500/30';
       default: return 'bg-slate-500/20 text-op-muted border-slate-500/30';
     }
   };
+
+  useEffect(() => {
+    if (!selectedIncident && !isCreating) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (isCreating) {
+        setIsCreating(false);
+      } else if (selectedIncident) {
+        setStatusError('');
+        const next = new URLSearchParams(params);
+        next.delete('section');
+        next.delete('incident');
+        setParams(next, { replace: true });
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [selectedIncident, isCreating, params, setParams]);
 
   return (
     <SidebarLayout>
@@ -197,9 +215,17 @@ export const IncidentManagement: React.FC = () => {
               <div className="grid grid-cols-1 gap-4">
                 {incidents.map((incident) => (
                   <div 
-                    key={incident.id} 
+                    key={incident.id}
+                    role="button"
+                    tabIndex={0}
                     onClick={() => selectIncident(incident)}
-                    className={`p-5 rounded-xl border transition-all cursor-pointer ${
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        selectIncident(incident);
+                      }
+                    }}
+                    className={`p-5 rounded-xl border transition-all cursor-pointer focus:outline-none focus:ring-2 focus:ring-op-accent ${
                       selectedIncident?.id === incident.id 
                         ? 'bg-op-raised border-rose-500/50' 
                         : 'bg-op-surface border-op-border hover:border-op-accent/50 hover:bg-op-raised/50'
@@ -249,10 +275,10 @@ export const IncidentManagement: React.FC = () => {
                             e.stopPropagation();
                             openAiCopilot(`Diagnose Incident #${incident.id} [${incident.severity}]: "${incident.title}". Service: ${incident.affectedService || 'Unknown'}. Project: ${incident.project?.projectName || 'N/A'}`);
                           }}
-                          className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-500/30 text-indigo-300 text-xs font-semibold transition"
+                          className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-500/30 text-indigo-700 dark:text-indigo-300 text-xs font-semibold transition"
                           title="Diagnose with Sovereign AI Copilot"
                         >
-                          <Sparkles className="w-3.5 h-3.5 text-cyan-300" />
+                          <Sparkles className="w-3.5 h-3.5 text-cyan-700 dark:text-cyan-300" />
                           <span>AI Diagnose</span>
                         </button>
                         <div className={`px-3 py-1 rounded-full text-xs font-bold border ${getStatusColor(incident.status)}`}>
@@ -268,7 +294,11 @@ export const IncidentManagement: React.FC = () => {
         </div>
 
         {/* Detail Sidebar */}
-        <div className={`fixed right-0 top-0 bottom-0 w-full max-w-[400px] bg-op-surface border-l border-op-border shadow-2xl transition-transform duration-300 transform ${selectedIncident ? 'translate-x-0' : 'translate-x-full'} overflow-y-auto z-40 flex flex-col text-op-fg`}>
+        <div
+          role={selectedIncident ? 'dialog' : undefined}
+          aria-label={selectedIncident ? `Incident #${selectedIncident.id} details` : undefined}
+          className={`fixed right-0 top-0 bottom-0 w-full max-w-[400px] bg-op-surface border-l border-op-border shadow-2xl transition-transform duration-300 transform ${selectedIncident ? 'translate-x-0' : 'translate-x-full'} overflow-y-auto z-40 flex flex-col text-op-fg`}
+        >
           {selectedIncident && (
             <>
               <div className="flex items-center justify-between p-5 border-b border-op-border sticky top-0 bg-op-surface z-10">
@@ -370,13 +400,13 @@ export const IncidentManagement: React.FC = () => {
                   <h4 className="text-xs font-bold uppercase tracking-wider text-op-muted mb-3">Update Status</h4>
                   <div className="grid grid-cols-2 gap-2">
                     {statusError && <p role="alert" className="col-span-2 text-sm text-rose-600">{statusError}</p>}
-                    <button disabled={updating} onClick={() => handleUpdateStatus(selectedIncident.id, 'INVESTIGATING')} className="px-3 py-2 bg-amber-500/20 text-amber-700 hover:bg-amber-500/30 border border-amber-500/30 rounded-lg text-sm font-bold transition-colors">
+                    <button disabled={updating} onClick={() => handleUpdateStatus(selectedIncident.id, 'INVESTIGATING')} className="px-3 py-2 bg-amber-500/20 text-amber-700 dark:text-amber-300 hover:bg-amber-500/30 border border-amber-500/30 rounded-lg text-sm font-bold transition-colors">
                       Investigating
                     </button>
-                    <button disabled={updating} onClick={() => handleUpdateStatus(selectedIncident.id, 'MITIGATED')} className="px-3 py-2 bg-blue-500/20 text-blue-700 hover:bg-blue-500/30 border border-blue-500/30 rounded-lg text-sm font-bold transition-colors">
+                    <button disabled={updating} onClick={() => handleUpdateStatus(selectedIncident.id, 'MITIGATED')} className="px-3 py-2 bg-blue-500/20 text-blue-700 dark:text-blue-300 hover:bg-blue-500/30 border border-blue-500/30 rounded-lg text-sm font-bold transition-colors">
                       Mitigated
                     </button>
-                    <button disabled={updating} onClick={() => handleUpdateStatus(selectedIncident.id, 'RESOLVED')} className="px-3 py-2 bg-emerald-500/20 text-emerald-700 hover:bg-emerald-500/30 border border-emerald-500/30 rounded-lg text-sm font-bold transition-colors col-span-2">
+                    <button disabled={updating} onClick={() => handleUpdateStatus(selectedIncident.id, 'RESOLVED')} className="px-3 py-2 bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/30 border border-emerald-500/30 rounded-lg text-sm font-bold transition-colors col-span-2">
                       Mark as Resolved
                     </button>
                   </div>

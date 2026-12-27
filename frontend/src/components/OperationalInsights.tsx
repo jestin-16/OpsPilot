@@ -14,6 +14,10 @@ function useClusterMetrics() {
     let stopped = false
     let timer: ReturnType<typeof setTimeout>
     async function refresh() {
+      if (typeof document !== 'undefined' && document.hidden) {
+        timer = setTimeout(refresh, 30000)
+        return
+      }
       const m = await api.getMetrics('prometheus').catch(() => null)
       if (stopped) return
       if (m?.source === 'Prometheus' && m.status === 'AVAILABLE' && m.memoryTotalMb > 0 && m.memoryUsedMb > 0) {
@@ -84,7 +88,15 @@ function History({ project, hours, service, environment }: {
 
 export function OperationalInsights({ data, incomplete }: { data: Snapshot; incomplete: boolean }) {
   const [params] = useSearchParams()
-  const [project,setProject] = useState(params.get('project') || '')
+  const urlProject = params.get('project') || ''
+  const [project,setProject] = useState(urlProject)
+  useEffect(() => {
+    if (urlProject) {
+      setProject(urlProject)
+      setService('')
+      setEnvironment('')
+    }
+  }, [urlProject])
   const [environment,setEnvironment] = useState('')
   const [service,setService] = useState('')
   const [hours,setHours] = useState('24')

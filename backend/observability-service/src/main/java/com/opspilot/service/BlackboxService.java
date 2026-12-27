@@ -42,6 +42,8 @@ public class BlackboxService {
 
     private RestTemplate blackboxRestTemplate;
     private final RestTemplate externalRestTemplate;
+    private static final int PRUNE_THRESHOLD = 128;
+    private static final int MAX_COOLDOWN_ENTRIES = 2_000;
     private final Map<String, Instant> lastFailureNoticeAt = new ConcurrentHashMap<>();
     private Clock clock = Clock.systemUTC();
 
@@ -54,7 +56,7 @@ public class BlackboxService {
     private boolean runAuxEnrichment = true;
 
     public BlackboxService() {
-        this.restTemplate = new RestTemplate();
+        this.restTemplate = com.opspilot.util.HttpClients.boundedRestTemplate(6000, 6000);
         org.springframework.http.client.SimpleClientHttpRequestFactory bbFactory = new org.springframework.http.client.SimpleClientHttpRequestFactory();
         bbFactory.setConnectTimeout(6000);
         bbFactory.setReadTimeout(6000);
@@ -162,7 +164,7 @@ public class BlackboxService {
             result.put("browser", browserFuture.get());
             result.put("dnsChain", dnsFuture.get());
         } catch (Exception e) {
-            e.printStackTrace();
+            log.warn("Auxiliary probe enrichment failed for {}: {}", hostname, e.getMessage());
         }
 
         return result;
@@ -402,6 +404,13 @@ public class BlackboxService {
         String key = projectId + "|" + safeTarget;
         Instant now = Instant.now(clock);
         Duration cooldown = Duration.ofMinutes(Math.max(1L, alertCooldownMinutes));
+        if (lastFailureNoticeAt.size() >= PRUNE_THRESHOLD) {
+            Instant expiryCutoff = now.minus(cooldown);
+            lastFailureNoticeAt.entrySet().removeIf(entry -> !entry.getValue().isAfter(expiryCutoff));
+        }
+        if (lastFailureNoticeAt.size() >= MAX_COOLDOWN_ENTRIES && !lastFailureNoticeAt.containsKey(key)) {
+            return;
+        }
         boolean[] allowed = {false};
         lastFailureNoticeAt.compute(key, (k, previous) -> {
             if (previous == null || !previous.plus(cooldown).isAfter(now)) {

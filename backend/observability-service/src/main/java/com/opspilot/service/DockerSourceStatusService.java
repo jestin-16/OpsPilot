@@ -41,6 +41,12 @@ public class DockerSourceStatusService {
 
     @Scheduled(fixedDelayString = "${ingest.stale-sweep-ms:60000}")
     public void sweepStale() {
+        long cutoffMs = System.currentTimeMillis() - staleAfter.toMillis();
+        lastWrite.entrySet().removeIf(entry -> entry.getValue() < cutoffMs);
         repository.markStale(LocalDateTime.now().minus(staleAfter));
+    }
+
+    int trackedSources() {
+        return lastWrite.size();
     }
 }

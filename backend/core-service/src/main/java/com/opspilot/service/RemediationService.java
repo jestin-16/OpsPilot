@@ -175,6 +175,10 @@ public class RemediationService {
                     : "Remediation execution failed";
         }
 
+        String safeBefore = com.opspilot.security.credential.CredentialMasker.mask(beforeState);
+        String safeAfter = com.opspilot.security.credential.CredentialMasker.mask(afterState);
+        String safeOutcome = com.opspilot.security.credential.CredentialMasker.mask(outcomeMessage);
+
         LocalDateTime now = LocalDateTime.now().truncatedTo(ChronoUnit.MICROS);
         db.update("""
                 INSERT INTO remediation_executions (
@@ -185,7 +189,7 @@ public class RemediationService {
                 """,
                 incident.getId(), project.getId(), runbookId, actionType, provider, target,
                 expectedImpact, requiredRole, true, user != null ? user.getId() : null, actorLabel(user),
-                status, beforeState, afterState, outcomeMessage, Timestamp.valueOf(now));
+                status, safeBefore, safeAfter, safeOutcome, Timestamp.valueOf(now));
 
         String auditAction = "SUCCEEDED".equals(status) ? "REMEDIATION_EXECUTED" : "REMEDIATION_FAILED";
         db.update("""
@@ -195,7 +199,7 @@ public class RemediationService {
                 user != null ? user.getId() : null,
                 auditAction,
                 String.valueOf(incident.getId()),
-                actionType + " on " + provider + "/" + target + " -> " + status + ": " + outcomeMessage,
+                actionType + " on " + provider + "/" + target + " -> " + status + ": " + safeOutcome,
                 Timestamp.valueOf(now));
 
         List<ExecutionRecord> rows = history(incident.getId());

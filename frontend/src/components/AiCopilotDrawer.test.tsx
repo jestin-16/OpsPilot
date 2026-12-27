@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router-dom';
 import { AiCopilotDrawer } from './AiCopilotDrawer';
 import { api } from '../services/api';
 import { openAiCopilot } from '../lib/copilotEvents';
@@ -87,7 +88,7 @@ describe('AiCopilotDrawer Component', () => {
       inferenceLatencyMs: 1,
     });
 
-    render(<AiCopilotDrawer />);
+    render(<MemoryRouter><AiCopilotDrawer /></MemoryRouter>);
     await user.click(screen.getByRole('button', { name: /open ai copilot/i }));
 
     const textarea = screen.getByPlaceholderText(/ask sovereign model/i);
@@ -175,7 +176,7 @@ describe('AiCopilotDrawer Component', () => {
       inferenceLatencyMs: 0,
     });
 
-    render(<AiCopilotDrawer />);
+    render(<MemoryRouter><AiCopilotDrawer /></MemoryRouter>);
     await user.click(screen.getByRole('button', { name: /open ai copilot/i }));
     await user.type(screen.getByPlaceholderText(/ask sovereign model/i), 'Why did pipeline #7 fail?');
     await user.click(screen.getByRole('button', { name: /send query/i }));
@@ -343,17 +344,19 @@ describe('AiCopilotDrawer Component', () => {
     });
 
     render(
-      <ProjectContext.Provider value={{
-        projects: [],
-        projectsLoading: false,
-        projectsError: false,
-        currentProject: null,
-        currentProjectId: 12,
-        selectProject: vi.fn(),
-        refreshProjects: vi.fn(),
-      }}>
-        <AiCopilotDrawer />
-      </ProjectContext.Provider>
+      <MemoryRouter>
+        <ProjectContext.Provider value={{
+          projects: [],
+          projectsLoading: false,
+          projectsError: false,
+          currentProject: null,
+          currentProjectId: 12,
+          selectProject: vi.fn(),
+          refreshProjects: vi.fn(),
+        }}>
+          <AiCopilotDrawer />
+        </ProjectContext.Provider>
+      </MemoryRouter>
     );
 
     await user.click(screen.getByRole('button', { name: /open ai copilot/i }));
@@ -380,5 +383,59 @@ describe('AiCopilotDrawer Component', () => {
       }));
     });
     expect(await screen.findByText(/SUCCEEDED: Pod restarted cleanly/i)).toBeInTheDocument();
+  });
+
+  it('rejects malformed remediation proposals without fabricating default targets', async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.queryAiAssistant).mockResolvedValueOnce({
+      query: 'Fix incident #5',
+      rootCause: 'Unknown',
+      confidence: 'Hybrid Agent',
+      summary: 'Malformed proposal returned.',
+      suggestedRemediation: '',
+      incidentId: 5,
+      correlatedDeploymentId: null,
+      correlatedDeploymentVersion: null,
+      correlatedLogs: [],
+      actionProposals: [
+        {
+          proposalId: 'bad-proposal',
+          actionKind: 'EXECUTE_REMEDIATION',
+          title: 'Incomplete proposal',
+          description: 'Missing target fields.',
+          incidentId: 5,
+          payload: { incidentId: 5 },
+          requiresApproval: true,
+        },
+      ],
+    });
+
+    render(<MemoryRouter><AiCopilotDrawer /></MemoryRouter>);
+    await user.click(screen.getByRole('button', { name: /open ai copilot/i }));
+    await user.type(screen.getByPlaceholderText(/ask sovereign model/i), 'Fix incident #5');
+    await user.click(screen.getByRole('button', { name: /send query/i }));
+    await user.click(await screen.findByRole('button', { name: /approve & execute/i }));
+
+    expect(await screen.findByText(/missing required remediation target details/i)).toBeInTheDocument();
+    expect(api.executeRemediation).not.toHaveBeenCalled();
+  });
+
+  it('reports unavailable capability feature map when registry request fails', async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.getAiHealth).mockResolvedValueOnce({
+      status: 'UP', service: 'opspilot-ai-service', ready: true,
+      model: 'OpsPilot-NeuralTransformer-v2', engine_mode: 'ONNX-INT8', classes: 22,
+    });
+    vi.mocked(api.getAiModelInfo).mockResolvedValueOnce({
+      model_name: 'OpsPilot-NeuralTransformer-v2', architecture: 'Pre-LN Transformer',
+      accuracy: '99%', device: 'cpu', privacy: 'On-premise', engine_mode: 'ONNX-INT8', classes: 22,
+    });
+    vi.mocked(api.getAiCapabilities).mockRejectedValueOnce(new Error('boom'));
+
+    render(<MemoryRouter><AiCopilotDrawer /></MemoryRouter>);
+    await user.click(screen.getByRole('button', { name: /open ai copilot/i }));
+    await user.click(await screen.findByRole('button', { name: /inspect sovereign model specs/i }));
+
+    expect(await screen.findByText(/Capability feature map unavailable/i)).toBeInTheDocument();
   });
 });

@@ -128,9 +128,13 @@ export const SidebarLayout: React.FC<{ children: React.ReactNode }> = ({ childre
   useEffect(() => {
     if (!user) return;
     fetchUnreadCount();
-    const interval = setInterval(fetchUnreadCount, 20000);
+    const interval = setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      if (location.pathname === '/notifications') return;
+      fetchUnreadCount();
+    }, 20000);
     return () => clearInterval(interval);
-  }, [user, fetchUnreadCount]);
+  }, [user, fetchUnreadCount, location.pathname]);
 
   const handleLogout = () => {
     logout();
@@ -405,9 +409,6 @@ export const SidebarLayout: React.FC<{ children: React.ReactNode }> = ({ childre
                   <Sparkles className="h-3.5 w-3.5 text-op-accent-fg" />
                 </span>
                 <span className="dashboard-copilot-label hidden sm:inline">AIOps Copilot</span>
-                <span className="dashboard-model-label hidden md:inline-flex text-[10px] font-mono px-1.5 py-0.5 rounded-full border border-op-accent-fg/20 bg-op-accent-fg/10 text-op-accent-fg leading-none">
-                  1ms SLM
-                </span>
               </button>
               <Link to="/guide" className="hidden items-center gap-1.5 text-xs text-op-muted hover:text-op-fg sm:flex px-1"><BookOpen className="h-3.5 w-3.5" /> Guide</Link>
               <button

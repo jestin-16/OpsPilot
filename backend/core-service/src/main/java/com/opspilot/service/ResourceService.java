@@ -74,7 +74,7 @@ public class ResourceService {
             String environment = map.containsKey("environment") ? (String) map.get("environment") : null;
             
             Resource resource = existingResources.stream()
-                .filter(r -> r.getProviderResourceId().equals(providerId))
+                .filter(r -> java.util.Objects.equals(r.getProviderResourceId(), providerId))
                 .findFirst()
                 .orElse(new Resource());
                 

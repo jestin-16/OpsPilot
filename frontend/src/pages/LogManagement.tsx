@@ -97,6 +97,13 @@ export const LogManagement: React.FC = () => {
     return () => window.clearInterval(timer);
   }, [watching, loading, fetchData]);
 
+  useEffect(() => {
+    if (!selectedLog) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setSelectedLog(null); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [selectedLog]);
+
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (searchQuery === appliedQuery) {
@@ -297,6 +304,7 @@ export const LogManagement: React.FC = () => {
                 <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-op-muted" />
                 <input
                   type="text"
+                  aria-label="Search logs"
                   value={searchQuery}
                   onChange={(e) => { setSearchQuery(e.target.value); if (!e.target.value.trim()) setAppliedQuery(''); }}
                   placeholder="Search logs"
@@ -305,6 +313,7 @@ export const LogManagement: React.FC = () => {
               </div>
 
               <select
+                aria-label="Filter by project"
                 value={projectId}
                 onChange={(e) => { setProjectId(e.target.value); setSourceService('ALL'); }}
                 className="w-full px-3 py-2 bg-op-raised border border-op-border rounded-lg text-op-fg text-sm focus:outline-none focus:border-op-accent"
@@ -316,6 +325,7 @@ export const LogManagement: React.FC = () => {
               </select>
 
               <select
+                aria-label="Filter by service"
                 value={sourceService}
                 onChange={(e) => setSourceService(e.target.value)}
                 className="w-full px-3 py-2 bg-op-raised border border-op-border rounded-lg text-op-fg text-sm focus:outline-none focus:border-op-accent"
@@ -328,6 +338,7 @@ export const LogManagement: React.FC = () => {
 
               <div className="grid grid-cols-2 gap-2 @min-[540px]:col-span-2 @min-[950px]:col-span-1">
                 <select
+                  aria-label="Filter by log level"
                   value={logLevel}
                   onChange={(e) => setLogLevel(e.target.value)}
                   className="w-full px-3 py-2 bg-op-raised border border-op-border rounded-lg text-op-fg text-sm focus:outline-none focus:border-op-accent"
@@ -340,6 +351,7 @@ export const LogManagement: React.FC = () => {
                 </select>
 
                 <select
+                  aria-label="Filter by time range"
                   value={timeRange}
                   onChange={(e) => setTimeRange(e.target.value)}
                   className="w-full px-3 py-2 bg-op-raised border border-op-border rounded-lg text-op-fg text-sm focus:outline-none focus:border-op-accent"
@@ -385,8 +397,10 @@ export const LogManagement: React.FC = () => {
                   {paginatedLogs.map((log) => (
                     <tr
                       key={log.logId}
+                      tabIndex={0}
                       onClick={() => setSelectedLog(log)}
-                      className={`cursor-pointer hover:bg-op-raised/50 transition-colors ${selectedLog?.logId === log.logId ? 'bg-op-sage-soft' : ''}`}
+                      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSelectedLog(log); } }}
+                      className={`cursor-pointer hover:bg-op-raised/50 focus-visible:outline-none focus-visible:bg-op-raised/70 transition-colors ${selectedLog?.logId === log.logId ? 'bg-op-sage-soft' : ''}`}
                     >
                       <td className="py-2 px-4 text-op-subtle text-xs">
                         {new Date(logTime(log.timestamp)).toLocaleString(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit', fractionalSecondDigits: 3 })}
@@ -442,14 +456,14 @@ export const LogManagement: React.FC = () => {
         </div>
 
         {/* Detail Sidebar */}
-        <div className={`fixed right-0 top-0 bottom-0 w-full max-w-[400px] bg-op-surface border-l border-op-border shadow-2xl transition-transform duration-300 transform ${selectedLog ? 'translate-x-0' : 'translate-x-full'} overflow-y-auto z-40 flex flex-col`}>
+        <div role={selectedLog ? 'dialog' : undefined} aria-modal={selectedLog ? 'true' : undefined} aria-label="Log details" className={`fixed right-0 top-0 bottom-0 w-full max-w-[400px] bg-op-surface border-l border-op-border shadow-2xl transition-transform duration-300 transform ${selectedLog ? 'translate-x-0' : 'translate-x-full'} overflow-y-auto z-40 flex flex-col`}>
           {selectedLog && (
             <>
               <div className="flex items-center justify-between p-5 border-b border-op-border bg-op-surface sticky top-0 z-10">
                 <h3 className="text-lg font-bold text-op-fg flex items-center gap-2">
                   <Activity className="w-5 h-5 text-op-accent" /> Log Details
                 </h3>
-                <button onClick={() => setSelectedLog(null)} className="p-1.5 hover:bg-op-raised rounded-lg text-op-muted transition-colors">
+                <button type="button" aria-label="Close log details" onClick={() => setSelectedLog(null)} className="p-1.5 hover:bg-op-raised rounded-lg text-op-muted transition-colors">
                   <X className="w-5 h-5" />
                 </button>
               </div>

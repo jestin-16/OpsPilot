@@ -1,5 +1,6 @@
 import { useEffect, useState, type RefObject } from 'react'
 import { api, type RemediationExecutionRecord, type RemediationRunbook } from '../services/api'
+import { errorMessage } from '../services/projectApi'
 
 export function GuidedRemediation({
   incidentId,
@@ -19,6 +20,14 @@ export function GuidedRemediation({
 
   useEffect(() => {
     let active = true
+    setRunbooks([])
+    setHistory([])
+    setSelectedId('')
+    setTargetResource('')
+    setParams({})
+    setApproved(false)
+    setError('')
+    setBusy(true)
     api.getRemediations(incidentId)
       .then(data => {
         if (!active) return
@@ -31,7 +40,7 @@ export function GuidedRemediation({
           setParams(first.defaultParameters ?? {})
         }
       })
-      .catch(() => { if (active) setError('Could not load remediation runbooks.') })
+      .catch(err => { if (active) setError(errorMessage(err, 'Could not load remediation runbooks.')) })
       .finally(() => { if (active) setBusy(false) })
     return () => { active = false }
   }, [incidentId])
@@ -63,8 +72,8 @@ export function GuidedRemediation({
       })
       setApproved(false)
       setHistory(prev => [record, ...prev])
-    } catch {
-      setError('Could not execute remediation action.')
+    } catch (err) {
+      setError(errorMessage(err, 'Could not execute remediation action.'))
     } finally {
       setBusy(false)
     }
@@ -104,7 +113,7 @@ export function GuidedRemediation({
         </div>
 
         <ol className="list-decimal pl-4 space-y-0.5 text-op-muted">
-          {selected.steps.map(step => <li key={step}>{step}</li>)}
+          {selected.steps.map((step, idx) => <li key={`${idx}-${step}`}>{step}</li>)}
         </ol>
 
         <div className="grid gap-2 sm:grid-cols-2">
@@ -160,7 +169,7 @@ export function GuidedRemediation({
           <div key={item.id} className="rounded border border-op-border/70 p-2 text-xs space-y-1">
             <div className="flex items-center justify-between font-semibold">
               <span>{item.actionType} · {item.targetResource}</span>
-              <span className={item.status === 'SUCCEEDED' ? 'text-emerald-600' : 'text-rose-500'}>{item.status}</span>
+              <span className={item.status === 'SUCCEEDED' ? 'text-emerald-700 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}>{item.status}</span>
             </div>
             <p className="text-op-muted">{item.outcomeMessage}</p>
             {(item.beforeState || item.afterState) && (

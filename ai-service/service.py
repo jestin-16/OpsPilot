@@ -82,7 +82,7 @@ class BatchClassifyResponse(BaseModel):
 
 
 class DriftCheckRequest(BaseModel):
-    samples: List[str] = []
+    samples: List[str] = Field(default_factory=list, max_length=500)
 
 
 @app.get("/api/v1/ai/health")

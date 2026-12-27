@@ -42,9 +42,18 @@ public class CiCdService {
     @Autowired(required = false)
     private PipelineAiAnalysisService pipelineAiAnalysisService;
 
-    private final RestTemplate restTemplate = new RestTemplate();
+    private final RestTemplate restTemplate = com.opspilot.util.HttpClients.boundedRestTemplate();
     private final ObjectMapper objectMapper = new ObjectMapper();
-    private final ExecutorService executorService = Executors.newCachedThreadPool();
+    private final ExecutorService executorService = Executors.newFixedThreadPool(4, r -> {
+        Thread t = new Thread(r, "cicd-log-fetch");
+        t.setDaemon(true);
+        return t;
+    });
+
+    @jakarta.annotation.PreDestroy
+    public void shutdownExecutor() {
+        executorService.shutdownNow();
+    }
 
     public PipelineRunEntity trackExternalPipelineRun(String repoUrl, String eventType, String branch, String commitSha, String commitMessage, String author, String status, String logs, Long durationMs, String externalRunId) {
         return trackExternalPipelineRun(repoUrl, eventType, branch, commitSha, commitMessage, author, status, logs, durationMs, externalRunId, null, null);

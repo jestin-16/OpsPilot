@@ -71,24 +71,34 @@ final class AgentToolExecutor {
     }
 
     List<String> buildWorkspaceSummary(User user) {
-        List<Project> accessible = loadAccessibleProjects(user);
+        List<Project> accessible = loadAccessibleProjects(user).stream()
+                .filter(p -> p != null && p.getId() != null)
+                .limit(10)
+                .toList();
+        if (accessible.isEmpty()) {
+            return List.of();
+        }
+        Map<Long, Long> openIncidentCounts = new LinkedHashMap<>();
+        if (db != null) {
+            List<Long> ids = accessible.stream().map(Project::getId).toList();
+            String placeholders = String.join(",", java.util.Collections.nCopies(ids.size(), "?"));
+            CopilotEvidenceSupport.queryQuietly(
+                    db,
+                    "SELECT project_id, COUNT(*) FROM incidents WHERE project_id IN (" + placeholders
+                            + ") AND UPPER(status) IN ('OPEN', 'INVESTIGATING') GROUP BY project_id",
+                    ids.toArray(),
+                    (rs, n) -> {
+                        openIncidentCounts.put(rs.getLong(1), rs.getLong(2));
+                        return 0L;
+                    }
+            );
+        }
         List<String> lines = new ArrayList<>();
         for (Project p : accessible) {
-            if (p == null || p.getId() == null) continue;
-            long openIncidents = 0;
-            if (db != null) {
-                List<Long> counts = CopilotEvidenceSupport.queryQuietly(
-                        db,
-                        "SELECT COUNT(*) FROM incidents WHERE project_id = ? AND UPPER(status) IN ('OPEN', 'INVESTIGATING')",
-                        new Object[]{p.getId()},
-                        (rs, n) -> rs.getLong(1)
-                );
-                if (!counts.isEmpty()) openIncidents = counts.get(0);
-            }
+            long openIncidents = openIncidentCounts.getOrDefault(p.getId(), 0L);
             String status = p.getStatus() != null ? p.getStatus() : "ACTIVE";
             lines.add("Project #" + p.getId() + " (" + CopilotEvidenceSupport.redactSecrets(p.getProjectName()) + ") · "
                     + status + " · " + openIncidents + " open incident(s)");
-            if (lines.size() >= 10) break;
         }
         return lines;
     }
@@ -264,11 +274,20 @@ final class AgentToolExecutor {
         }
         if ("OPEN".equalsIgnoreCase(statusVal) || "INVESTIGATING".equalsIgnoreCase(statusVal)) {
             String joined = String.join("\n", facts).toLowerCase(Locale.ROOT);
-            if (joined.contains("oom") || joined.contains("crashloop") || joined.contains("pod")) {
-                facts.add("Runbook available: runbookId=K8S_POD_RESTART · actionType=K8S_RESTART_POD · provider=KUBERNETES · target=workload-pod · title=Restart failing Kubernetes pod");
+            List<String> svcRows = CopilotEvidenceSupport.queryQuietly(db,
+                    "SELECT affected_service FROM incidents WHERE id = ? AND project_id = ?",
+                    new Object[]{incidentId, actualProjectId},
+                    (rs, n) -> rs.getString(1));
+            String observedService = svcRows.isEmpty() || svcRows.get(0) == null ? "" : svcRows.get(0).trim();
+            if (!observedService.isBlank() && (joined.contains("oom") || joined.contains("crashloop") || joined.contains("pod"))) {
+                facts.add("Runbook available: runbookId=K8S_POD_RESTART · actionType=K8S_RESTART_POD · provider=KUBERNETES · target=" + observedService + " · title=Restart failing Kubernetes pod");
             }
-            if (joined.contains("pipeline") || joined.contains("workflow") || joined.contains("ci")) {
-                facts.add("Runbook available: runbookId=PIPELINE_RERUN · actionType=PIPELINE_RERUN · provider=GITHUB_ACTIONS · target=latest-run · title=Rerun failed CI pipeline");
+            List<Long> runRows = CopilotEvidenceSupport.queryQuietly(db,
+                    "SELECT pipeline_run_id FROM incidents WHERE id = ? AND project_id = ? AND pipeline_run_id IS NOT NULL",
+                    new Object[]{incidentId, actualProjectId},
+                    (rs, n) -> rs.getLong(1));
+            if (!runRows.isEmpty() && (joined.contains("pipeline") || joined.contains("workflow") || joined.contains("ci"))) {
+                facts.add("Runbook available: runbookId=PIPELINE_RERUN · actionType=PIPELINE_RERUN · provider=GITHUB_ACTIONS · target=run-" + runRows.get(0) + " · title=Rerun failed CI pipeline");
             }
         }
         return new ToolResult(true, "Inspected Incident #" + incidentId, String.join("\n", facts), actualProjectId, incidentId, null);

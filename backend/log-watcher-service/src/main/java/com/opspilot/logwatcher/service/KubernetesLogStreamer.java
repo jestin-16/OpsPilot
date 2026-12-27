@@ -301,7 +301,7 @@ public class KubernetesLogStreamer {
                     sub.emitter.send(SseEmitter.event().name("LOG").data(line));
                 } catch (Exception e) {
                     sub.emitter.complete();
-                    subs.remove(sub);
+                    removeSubscription(pKey, sub);
                 }
             }
         }
@@ -315,7 +315,7 @@ public class KubernetesLogStreamer {
                     sub.emitter.send(SseEmitter.event().comment("ping"));
                 } catch (Exception e) {
                     sub.emitter.complete();
-                    entry.getValue().remove(sub);
+                    removeSubscription(entry.getKey(), sub);
                 }
             }
         }

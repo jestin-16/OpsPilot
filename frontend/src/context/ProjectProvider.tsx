@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useMatch } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../services/api';
@@ -13,6 +13,7 @@ export const ProjectProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const routeId = routeMatch && /^\d+$/.test(routeMatch.params.id ?? '') ? Number(routeMatch.params.id) : null;
 
   const [storedId, setStoredId] = useState<number | null>(readStoredId);
+  const lastRouteIdRef = useRef<number | null>(null);
 
   const { data: projects = [], isLoading, isError } = useQuery({
     queryKey: ['projects', user?.id],
@@ -49,9 +50,17 @@ export const ProjectProvider: React.FC<{ children: React.ReactNode }> = ({ child
     if (!projects.some((p) => p.id === storedId)) selectProject(null);
   }, [isLoading, isError, isAuthenticated, projects, storedId, routeId, selectProject]);
 
-  // Opening a project URL makes it the current project.
+  // Opening a new project URL makes it the current project (do not overwrite an explicit switch before navigation commits).
   useEffect(() => {
-    if (routeId != null && routeId !== storedId && projects.some((p) => p.id === routeId)) selectProject(routeId);
+    if (routeId == null) {
+      lastRouteIdRef.current = null;
+      return;
+    }
+    if (routeId === lastRouteIdRef.current) return;
+    if (projects.some((p) => p.id === routeId)) {
+      lastRouteIdRef.current = routeId;
+      if (routeId !== storedId) selectProject(routeId);
+    }
   }, [routeId, storedId, selectProject, projects]);
 
   const currentProject = useMemo(() => {

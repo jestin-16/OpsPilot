@@ -183,11 +183,17 @@ public class NotificationDispatcher implements EventSubscriber {
     
     @Scheduled(fixedDelay = 60000)
     public void retryFailedDeliveries() {
-        List<NotificationDelivery> failedDeliveries = deliveryRepository.findByStatusAndRetryCountLessThan("FAILED", 3);
+        LocalDateTime now = LocalDateTime.now();
+        List<NotificationDelivery> failedDeliveries =
+                deliveryRepository.findTop100ByStatusAndRetryCountLessThanOrderByLastAttemptAtAsc("FAILED", 3);
         for (NotificationDelivery delivery : failedDeliveries) {
             // IN_APP retries require Alert/Incident context; retrying with null creates duplicate unscoped notices.
             // Queued alerts are already retried transactionally by AlertCorrelationQueue.
             if (ChannelType.IN_APP.name().equals(delivery.getChannel())) {
+                continue;
+            }
+            // Exponential backoff avoids hammering failing external channels every 60s.
+            if (!isDueForRetry(delivery, now)) {
                 continue;
             }
             // Re-fetch policy for retry context
@@ -196,5 +202,12 @@ public class NotificationDispatcher implements EventSubscriber {
                 attemptDelivery(delivery, policy, null);
             }
         }
+    }
+
+    static boolean isDueForRetry(NotificationDelivery delivery, LocalDateTime now) {
+        if (delivery.getLastAttemptAt() == null) return true;
+        int retries = delivery.getRetryCount();
+        long backoffMinutes = retries <= 1 ? 2L : 10L;
+        return !delivery.getLastAttemptAt().isAfter(now.minusMinutes(backoffMinutes));
     }
 }

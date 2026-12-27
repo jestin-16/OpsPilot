@@ -180,10 +180,10 @@ def verify(stack, directory):
         "OPSPILOT_AI_SERVICE_URL": ai_url or "http://127.0.0.1:1",
     }
     core = start_service(stack, directory, "core-service", env)
-    assert sql("SELECT count(*) FROM flyway_schema_history WHERE success AND version::int BETWEEN 1 AND 35") == "35"
+    assert sql("SELECT count(*) FROM flyway_schema_history WHERE success AND version::int BETWEEN 1 AND 36") == "36"
     assert sql("SELECT threshold FROM alert_rules WHERE project_id IS NULL AND event_type='HIGH_CPU'") == "85"
     assert sql("SELECT threshold FROM alert_rules WHERE project_id IS NULL AND event_type='HIGH_MEMORY'") == "536870912"
-    print("PostgreSQL migrations V1–V35 and V35 calibrated thresholds passed")
+    print("PostgreSQL migrations V1–V36 and V35 calibrated thresholds passed")
     owner = register(core, "phase2@example.com")
     outsider = register(core, "other@example.com")
     sql((HERE / "phase2-telemetry.sql").read_text())

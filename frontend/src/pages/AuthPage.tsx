@@ -24,6 +24,7 @@ import {
 } from 'lucide-react';
 import { GoogleLogin, type CredentialResponse } from '@react-oauth/google';
 import { OpsPilotMark } from '../components/OpsPilotLogo';
+import { LoginWorkstation } from '../components/LoginWorkstation';
 import { Strands } from '../components/Strands';
 import { useOpsPilotTheme } from '../lib/theme';
 import '../styles/auth.css';
@@ -56,20 +57,6 @@ type FieldErrors = Partial<Record<FieldName, string>>;
 const fieldFromPath = (path: PropertyKey | undefined): FieldName | undefined => {
   if (path === 'confirmPassword') return 'confirm';
   return ['name', 'email', 'password', 'role'].includes(String(path)) ? path as FieldName : undefined;
-};
-
-const COPY: Record<Mode, {
-  badge: string;
-  titleLines: [string, string];
-}> = {
-  login: {
-    badge: 'Platform Access',
-    titleLines: ['Welcome back.', 'Ops, all in view.'],
-  },
-  signup: {
-    badge: 'Platform Registration',
-    titleLines: ['Your team.', 'In sync.'],
-  },
 };
 
 const DEMO_ACCOUNTS = [
@@ -113,7 +100,6 @@ export const AuthPage: React.FC = () => {
   const navigate = useNavigate();
   const { login } = useAuth();
   const mode: Mode = location.pathname.startsWith('/signup') ? 'signup' : 'login';
-  const copy = COPY[mode];
   const [theme, setTheme] = useOpsPilotTheme();
 
   const [email, setEmail] = useState('');
@@ -443,66 +429,42 @@ export const AuthPage: React.FC = () => {
       {/* Main Authentication Stage */}
       <main className="auth-stage">
         <div className="auth-stage-container">
-          {/* Left Column: Editorial Brand & Context */}
-          <div className="auth-brand-col">
-            <div className="auth-brand-top">
-              <p className="auth-eyebrow">
-                <span className="auth-badge-dot" aria-hidden="true" />
-                <span>{copy.badge}</span>
-              </p>
-
-              <h1 key={mode} className="auth-brand-title">
-                <span>{copy.titleLines[0]}</span>
-                <span className="auth-brand-title-muted">{copy.titleLines[1]}</span>
-              </h1>
-            </div>
-
+          {mode === 'login' ? (
             <div className="auth-brand-visual" aria-hidden="true">
-              <div className="auth-brand-globe">
-                <Strands
-                  className="auth-brand-strands"
-                  colors={theme === 'light' ? STRAND_COLORS_LIGHT : STRAND_COLORS_DARK}
-                  lightMode={theme === 'light'}
-                  speed={0.85}
-                  energy={0.65}
-                  intensity={theme === 'light' ? 1.06 : 1}
-                  saturation={theme === 'light' ? 0.95 : 0.98}
-                  glow={theme === 'light' ? 0.82 : 0.92}
-                  rim={theme === 'light' ? 0.9 : 1.08}
-                  dispersion={theme === 'light' ? 0.65 : 0.9}
-                  glassSize={1.06}
-                  listening={loading}
-                />
-              </div>
+              <LoginWorkstation state={loading ? 'busy' : error ? 'error' : 'idle'} />
             </div>
-
-            {mode === 'login' && (
-              <div className="auth-demo-access">
-                <span className="auth-demo-label">Demo</span>
-                <div className="auth-demo-options">
-                  {DEMO_ACCOUNTS.map((acc) => (
-                    <button
-                      key={acc.role}
-                      type="button"
-                      disabled={loading}
-                      onClick={() => {
-                        setEmail(acc.email);
-                        setPassword('Password123!');
-                        setError('');
-                        setEditedFields({});
-                        setServerFieldErrors({});
-                        loginPanelRef.current?.querySelector<HTMLButtonElement>('button[type="submit"]')?.focus();
-                      }}
-                      className="auth-demo-pill"
-                    >
-                      <acc.Icon size={14} aria-hidden="true" />
-                      {acc.role}
-                    </button>
-                  ))}
+          ) : (
+            <div className="auth-brand-col">
+              <div className="auth-brand-top">
+                <p className="auth-eyebrow">
+                  <span className="auth-badge-dot" aria-hidden="true" />
+                  <span>Platform Registration</span>
+                </p>
+                <h1 className="auth-brand-title">
+                  <span>Your team.</span>
+                  <span className="auth-brand-title-muted">In sync.</span>
+                </h1>
+              </div>
+              <div className="auth-brand-visual" aria-hidden="true">
+                <div className="auth-brand-globe">
+                  <Strands
+                    className="auth-brand-strands"
+                    colors={theme === 'light' ? STRAND_COLORS_LIGHT : STRAND_COLORS_DARK}
+                    lightMode={theme === 'light'}
+                    speed={0.85}
+                    energy={0.65}
+                    intensity={theme === 'light' ? 1.06 : 1}
+                    saturation={theme === 'light' ? 0.95 : 0.98}
+                    glow={theme === 'light' ? 0.82 : 0.92}
+                    rim={theme === 'light' ? 0.9 : 1.08}
+                    dispersion={theme === 'light' ? 0.65 : 0.9}
+                    glassSize={1.06}
+                    listening={loading}
+                  />
                 </div>
               </div>
-            )}
-          </div>
+            </div>
+          )}
 
           <div className="auth-form-col">
             <div ref={cardRef} className="auth-form-stage">
@@ -530,8 +492,12 @@ export const AuthPage: React.FC = () => {
                   aria-hidden={mode !== 'login'}
                   className="auth-panel auth-panel--login"
                 >
-                  <h2 className="auth-form-title">Sign in to OpsPilot</h2>
-                  <p className="auth-form-description">Pick up where you left off.</p>
+                  <p className="auth-eyebrow">
+                    <span className="auth-badge-dot" aria-hidden="true" />
+                    <span>Platform Access</span>
+                  </p>
+                  <h1 className="auth-form-title">Sign in to OpsPilot</h1>
+                  <p className="auth-form-description">Welcome back. Pick up where you left off.</p>
                   <form onSubmit={handleLogin} noValidate aria-busy={loading} className="auth-fields">
                     <div className="auth-inputs">
                       <Field error={mode === 'login' ? fieldErrors.email : undefined} inputId="email-login" label="Work email">
@@ -732,6 +698,33 @@ export const AuthPage: React.FC = () => {
               </p>
             </div>
           </div>
+
+          {mode === 'login' && (
+            <div className="auth-demo-access" role="group" aria-labelledby="demo-label">
+              <span id="demo-label" className="auth-demo-label">Try a demo</span>
+              <div className="auth-demo-options">
+                {DEMO_ACCOUNTS.map((acc) => (
+                  <button
+                    key={acc.role}
+                    type="button"
+                    disabled={loading}
+                    onClick={() => {
+                      setEmail(acc.email);
+                      setPassword('Password123!');
+                      setError('');
+                      setEditedFields({});
+                      setServerFieldErrors({});
+                      loginPanelRef.current?.querySelector<HTMLButtonElement>('button[type="submit"]')?.focus();
+                    }}
+                    className="auth-demo-pill"
+                  >
+                    <acc.Icon size={14} aria-hidden="true" />
+                    {acc.role}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       </main>
 

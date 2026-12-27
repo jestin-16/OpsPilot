@@ -34,7 +34,7 @@ public class VercelIntegrationAdapter implements IntegrationAdapter, LogCollecto
     private final RestTemplate restTemplate;
 
     public VercelIntegrationAdapter() {
-        this.restTemplate = new RestTemplate();
+        this.restTemplate = com.opspilot.util.HttpClients.boundedRestTemplate();
     }
     
     // Package-private constructor for testing

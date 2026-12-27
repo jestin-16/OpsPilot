@@ -74,7 +74,7 @@ public class GithubSyncService {
     @Autowired(required = false)
     private PipelineAiAnalysisService pipelineAiAnalysisService;
 
-    private final RestTemplate restTemplate = new RestTemplate();
+    private final RestTemplate restTemplate = com.opspilot.util.HttpClients.boundedRestTemplate();
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     public int syncHistoricalCommits(Long projectId) {

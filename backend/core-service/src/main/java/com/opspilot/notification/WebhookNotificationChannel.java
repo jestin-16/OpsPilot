@@ -29,7 +29,7 @@ public class WebhookNotificationChannel implements NotificationChannel {
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     public WebhookNotificationChannel(@Autowired(required = false) IntegrationRepository integrationRepository) {
-        this.restTemplate = new RestTemplate();
+        this.restTemplate = com.opspilot.util.HttpClients.boundedRestTemplate();
         this.integrationRepository = integrationRepository;
     }
 

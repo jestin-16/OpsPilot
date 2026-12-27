@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api, type AlertCorrelationSummary } from '../services/api'
 
@@ -8,13 +8,22 @@ export function AlertCorrelationPanel({ project, onConfigLoaded }: {
 }) {
   const [open, setOpen] = useState(false)
   const [summary, setSummary] = useState<AlertCorrelationSummary | null>()
+  const [attempt, setAttempt] = useState(0)
   const [windowMinutes, setWindowMinutes] = useState('15')
   const [blastWeight, setBlastWeight] = useState('2')
   const [criticalServices, setCriticalServices] = useState('')
   const [status, setStatus] = useState('')
+  const onConfigLoadedRef = useRef(onConfigLoaded)
+  const mountedRef = useRef(true)
+
+  useEffect(() => { onConfigLoadedRef.current = onConfigLoaded }, [onConfigLoaded])
+  useEffect(() => {
+    mountedRef.current = true
+    return () => { mountedRef.current = false }
+  }, [])
 
   useEffect(() => {
-    if (!open || summary) return
+    if (!open || summary !== undefined) return
     let active = true
     api.getAlertCorrelation(project).then(data => {
       if (!active) return
@@ -22,36 +31,55 @@ export function AlertCorrelationPanel({ project, onConfigLoaded }: {
       setWindowMinutes(String(data.config.windowMinutes))
       setBlastWeight(String(data.config.blastRadiusWeight))
       setCriticalServices(data.config.criticalServices.join(', '))
-      onConfigLoaded?.(data.config.windowMinutes, data.config.criticalServices)
+      onConfigLoadedRef.current?.(data.config.windowMinutes, data.config.criticalServices)
     }).catch(() => { if (active) setSummary(null) })
     return () => { active = false }
-  }, [open, project, summary, onConfigLoaded])
+  }, [open, project, summary, attempt])
+
+  const retry = () => {
+    setSummary(undefined)
+    setAttempt(a => a + 1)
+  }
 
   async function saveConfig() {
+    if (status === 'Saving…') return
+    const parsedWindow = Number(windowMinutes)
+    const parsedWeight = Number(blastWeight)
+    if (!Number.isFinite(parsedWindow) || parsedWindow < 1 || parsedWindow > 120 ||
+        !Number.isFinite(parsedWeight) || parsedWeight < 1 || parsedWeight > 10) {
+      setStatus('Enter a window of 1–120 minutes and weight of 1–10.')
+      return
+    }
     setStatus('Saving…')
     try {
       const list = criticalServices.split(',').map(s => s.trim()).filter(Boolean)
       const saved = await api.updateAlertCorrelationConfig(project, {
-        windowMinutes: Number(windowMinutes),
-        blastRadiusWeight: Number(blastWeight),
+        windowMinutes: parsedWindow,
+        blastRadiusWeight: parsedWeight,
         criticalServices: list,
       })
-      onConfigLoaded?.(saved.windowMinutes, saved.criticalServices)
+      if (!mountedRef.current) return
+      onConfigLoadedRef.current?.(saved.windowMinutes, saved.criticalServices)
       const refreshed = await api.getAlertCorrelation(project)
+      if (!mountedRef.current) return
       setSummary(refreshed)
       setStatus('Saved')
     } catch {
-      setStatus('Could not save correlation settings.')
+      if (mountedRef.current) setStatus('Could not save correlation settings.')
     }
   }
 
   return <div className="border-t border-op-border pt-3 space-y-3">
     <button type="button" aria-expanded={open} className="font-semibold" onClick={() => setOpen(!open)}>
-      {open ? '−' : '+'} Alert correlation, blast radius & recurrence
+      {open ? '−' : '+'} Alert correlation, blast radius &amp; recurrence
     </button>
     {open && <>
-      {summary === null ? <p role="alert">Could not load alert correlation details. Reopen to retry.</p> :
-        !summary ? <p>Loading correlation intelligence…</p> :
+      {summary === null ? (
+        <p role="alert">
+          Could not load alert correlation details.{' '}
+          <button type="button" className="underline font-semibold" onClick={retry}>Retry</button>
+        </p>
+      ) : !summary ? <p>Loading correlation intelligence…</p> :
         <div className="grid gap-4 lg:grid-cols-3 text-xs">
           <div className="space-y-2">
             <h3 className="text-sm font-semibold">Prioritized incident clusters</h3>

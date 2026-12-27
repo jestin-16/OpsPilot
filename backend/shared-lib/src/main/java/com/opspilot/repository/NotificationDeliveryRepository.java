@@ -11,6 +11,7 @@ import java.util.List;
 public interface NotificationDeliveryRepository extends JpaRepository<NotificationDelivery, Long> {
     boolean existsByEventIdAndPolicyIdAndChannel(String eventId, Long policyId, String channel);
     List<NotificationDelivery> findByStatusAndRetryCountLessThan(String status, Integer retryCount);
+    List<NotificationDelivery> findTop100ByStatusAndRetryCountLessThanOrderByLastAttemptAtAsc(String status, Integer retryCount);
     
     // For cooldown checking:
     List<NotificationDelivery> findByPolicyIdAndChannelAndLastAttemptAtAfter(Long policyId, String channel, LocalDateTime time);

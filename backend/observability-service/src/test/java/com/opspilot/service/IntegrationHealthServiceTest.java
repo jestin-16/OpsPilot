@@ -183,4 +183,49 @@ public class IntegrationHealthServiceTest {
         // Core failure supersedes optional failure
         assertEquals("CRITICAL", response.overallStatus());
     }
+
+    @Test
+    public void testLokiEnabledAndReadyReportsConnected() throws Exception {
+        mockDbHealthy(true);
+        org.mockito.Mockito.doReturn(true).when(kubernetesMonitoringService).isAvailable();
+        org.mockito.Mockito.doReturn(true).when(prometheusService).isAvailable();
+
+        var server = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/ready", exchange -> {
+            byte[] body = "ready".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(200, body.length);
+            try (var out = exchange.getResponseBody()) {
+                out.write(body);
+            }
+        });
+        server.start();
+        try {
+            IntegrationHealthService service = createService(true, true, true);
+            service.setLokiUrl("http://127.0.0.1:" + server.getAddress().getPort());
+            IntegrationHealthResponse response = service.getHealth();
+
+            assertEquals("OPERATIONAL", response.overallStatus());
+            IntegrationHealthResponse.IntegrationStatus loki = response.integrations().stream()
+                    .filter(i -> i.provider().equals("LOKI")).findFirst().orElseThrow();
+            assertEquals("CONNECTED", loki.status());
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
+    public void testLokiEnabledAndUnreachableReportsDisconnected() throws SQLException {
+        mockDbHealthy(true);
+        org.mockito.Mockito.doReturn(true).when(kubernetesMonitoringService).isAvailable();
+        org.mockito.Mockito.doReturn(true).when(prometheusService).isAvailable();
+
+        IntegrationHealthService service = createService(true, true, true);
+        service.setLokiUrl("http://127.0.0.1:1");
+        IntegrationHealthResponse response = service.getHealth();
+
+        assertEquals("OPERATIONAL_WITH_WARNINGS", response.overallStatus());
+        IntegrationHealthResponse.IntegrationStatus loki = response.integrations().stream()
+                .filter(i -> i.provider().equals("LOKI")).findFirst().orElseThrow();
+        assertEquals("DISCONNECTED", loki.status());
+    }
 }

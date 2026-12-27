@@ -41,6 +41,8 @@ public class ErrorNotificationAiService {
             .build();
 
     private final ObjectMapper objectMapper = new ObjectMapper();
+    private final java.util.concurrent.atomic.AtomicLong aiBackoffUntilMs = new java.util.concurrent.atomic.AtomicLong(0L);
+    private static final long AI_FAILURE_COOLDOWN_MS = 30_000L;
 
     /**
      * Populates AI diagnosis fields when missing, normalizes sourceType/title, and persists.
@@ -193,7 +195,7 @@ public class ErrorNotificationAiService {
         String safeTitle = CredentialMasker.mask(title);
         String safeMessage = CredentialMasker.mask(message);
         String safeLogs = CredentialMasker.mask(logs);
-        if (aiServiceUrl != null && !aiServiceUrl.isBlank()) {
+        if (aiServiceUrl != null && !aiServiceUrl.isBlank() && System.currentTimeMillis() >= aiBackoffUntilMs.get()) {
             try {
                 Map<String, Object> payload = new HashMap<>();
                 payload.put("tool", tool);
@@ -213,6 +215,7 @@ public class ErrorNotificationAiService {
 
                 HttpResponse<String> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
                 if (resp.statusCode() == 200) {
+                    aiBackoffUntilMs.set(0L);
                     JsonNode root = objectMapper.readTree(resp.body());
                     String cat = root.path("errorCategory").asText(tool + "_ERROR");
                     String how = root.path("howItOccurred").asText("");
@@ -220,9 +223,12 @@ public class ErrorNotificationAiService {
                     if (!how.isBlank() && !rectify.isBlank()) {
                         return new AiErrorInsight(cat, how, rectify);
                     }
+                } else {
+                    aiBackoffUntilMs.set(System.currentTimeMillis() + AI_FAILURE_COOLDOWN_MS);
                 }
             } catch (Exception e) {
-                log.debug("AI analyze-error unavailable for tool {}, using deterministic rescue fallback: {}", tool, e.getMessage());
+                aiBackoffUntilMs.set(System.currentTimeMillis() + AI_FAILURE_COOLDOWN_MS);
+                log.debug("AI analyze-error unavailable for tool {}, using deterministic rescue fallback for 30s: {}", tool, e.getMessage());
             }
         }
         return deterministicFallback(tool, safeMessage, projectName, resourceName);

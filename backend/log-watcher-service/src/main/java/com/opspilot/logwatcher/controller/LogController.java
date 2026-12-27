@@ -18,6 +18,8 @@ import java.util.List;
 @CrossOrigin(origins = "*", allowedHeaders = "*")
 public class LogController {
 
+    private static final int MAX_TAIL_LINES = 5000;
+
     private final PodLogBufferManager bufferManager;
     private final KubernetesLogStreamer logStreamer;
 
@@ -40,7 +42,8 @@ public class LogController {
             @RequestParam(required = false) String level) {
 
         Instant sinceInstant = parseSince(since);
-        List<ParsedLogLine> logs = bufferManager.getLogs(namespace, pod, container, level, sinceInstant, tail);
+        int boundedTail = Math.max(0, Math.min(tail, MAX_TAIL_LINES));
+        List<ParsedLogLine> logs = bufferManager.getLogs(namespace, pod, container, level, sinceInstant, boundedTail);
         return ResponseEntity.ok(logs);
     }
 
@@ -55,7 +58,8 @@ public class LogController {
             @RequestParam(required = false) String container,
             @RequestParam(required = false, defaultValue = "100") int tail) {
 
-        return logStreamer.subscribe(namespace, pod, container, tail);
+        int boundedTail = Math.max(0, Math.min(tail, MAX_TAIL_LINES));
+        return logStreamer.subscribe(namespace, pod, container, boundedTail);
     }
 
     private Instant parseSince(String since) {

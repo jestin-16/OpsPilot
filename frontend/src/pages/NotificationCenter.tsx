@@ -108,7 +108,7 @@ function classifyTool(n: NotificationItem): ToolMeta {
   const metricsMeta = (label = 'Prometheus'): ToolMeta => ({
     tab: 'metrics',
     label,
-    badgeClass: 'bg-amber-500/10 text-amber-600',
+    badgeClass: 'bg-amber-500/10 text-amber-700 dark:text-amber-300',
     deepLinkPath: n.projectId ? '/operations?project=' + n.projectId : '/operations',
     deepLinkLabel: 'Inspect metric context →',
     icon: <Activity className="h-4 w-4" />,
@@ -236,7 +236,11 @@ export const NotificationCenter: React.FC = () => {
 
   useEffect(() => {
     fetchNotifications();
-    const interval = setInterval(() => fetchNotifications(false), 15000);
+    const interval = setInterval(() => {
+      if (typeof document === 'undefined' || !document.hidden) {
+        fetchNotifications(false);
+      }
+    }, 15000);
     return () => clearInterval(interval);
   }, [fetchNotifications]);
 
@@ -454,6 +458,7 @@ export const NotificationCenter: React.FC = () => {
                     <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-op-muted" />
                     <input
                       type="text"
+                      aria-label="Search notifications"
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
                       placeholder="Search alerts, error cause, rescue..."

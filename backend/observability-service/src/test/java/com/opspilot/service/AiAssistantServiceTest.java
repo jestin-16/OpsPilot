@@ -551,6 +551,57 @@ class AiAssistantServiceTest {
         }
     }
 
+    @Test
+    void assessRiskEnforcesAccessRedactsServerEvidenceAndReportsGapsWhenOffline() throws Exception {
+        EmbeddedDatabase database = createProjectSchema();
+        com.sun.net.httpserver.HttpServer mockAi = com.sun.net.httpserver.HttpServer.create(
+                new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        try {
+            JdbcTemplate db = new JdbcTemplate(database);
+            ReflectionTestUtils.setField(service, "db", db);
+            db.execute("insert into incidents(id, project_id, severity, status, created_at) values(1, 10, 'HIGH', 'OPEN', current_timestamp)");
+            db.execute("insert into alerts(id, project_id, event_type, severity, resource, message, status, created_at) values(1, 10, 'HIGH_CPU', 'HIGH', 'api', 'cpu high', 'ACTIVE', current_timestamp)");
+            db.execute("insert into logs(log_id, project_id, timestamp, log_level, source_service, message) values(1, 10, current_timestamp, 'ERROR', 'api', 'DB auth failed password=secret-risk-pw')");
+            db.execute("insert into pipeline_runs(run_id, project_id, status, created_at) values(1, 10, 'FAILED', current_timestamp)");
+
+            assertThrows(ForbiddenException.class, () -> service.assessRisk(Map.of("projectId", 10), stranger));
+            assertThrows(IllegalArgumentException.class, () -> service.assessRisk(Map.of("projectId", "not-a-number"), owner));
+
+            java.util.concurrent.atomic.AtomicReference<String> seenBody = new java.util.concurrent.atomic.AtomicReference<>("");
+            mockAi.createContext("/api/v1/ai/assess-risk", exchange -> {
+                seenBody.set(new String(exchange.getRequestBody().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));
+                byte[] resp = "{\"riskScore\":70,\"riskLevel\":\"HIGH\",\"dominantCategory\":\"AUTHENTICATION_FAILURE\",\"topSignals\":[\"1 open incident\"],\"recommendations\":[\"Check credentials\"],\"engineModel\":\"ONNX-INT8\"}"
+                        .getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                exchange.getResponseHeaders().set("Content-Type", "application/json");
+                exchange.sendResponseHeaders(200, resp.length);
+                exchange.getResponseBody().write(resp);
+                exchange.close();
+            });
+            mockAi.start();
+            ReflectionTestUtils.setField(service, "aiServiceUrl", "http://127.0.0.1:" + mockAi.getAddress().getPort());
+
+            Map<String, Object> online = service.assessRisk(Map.of("projectId", 10, "environment", "Production"), owner);
+            assertEquals("HIGH", online.get("riskLevel"));
+            assertFalse(seenBody.get().contains("secret-risk-pw"));
+            assertTrue(seenBody.get().contains("\"openIncidents\":1"));
+            assertTrue(seenBody.get().contains("\"activeAlerts\":1"));
+            assertTrue(seenBody.get().contains("\"recentFailedPipelines\":1"));
+            @SuppressWarnings("unchecked")
+            Map<String, Object> meta = (Map<String, Object>) online.get("evidenceMeta");
+            assertEquals("server_observed", meta.get("source"));
+            assertEquals(1, meta.get("observedLogsCount"));
+
+            // Offline AI returns UNKNOWN explicitly instead of pretending risk is low
+            ReflectionTestUtils.setField(service, "aiServiceUrl", "");
+            Map<String, Object> offline = service.assessRisk(Map.of("projectId", 10), owner);
+            assertEquals("UNKNOWN", offline.get("riskLevel"));
+            assertEquals("Offline", offline.get("engineModel"));
+        } finally {
+            mockAi.stop(0);
+            database.shutdown();
+        }
+    }
+
     private static EmbeddedDatabase createProjectSchema() {
         EmbeddedDatabase database = new EmbeddedDatabaseBuilder()
                 .generateUniqueName(true)

@@ -5,7 +5,12 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import javax.sql.DataSource;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.sql.Connection;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -18,6 +23,10 @@ public class IntegrationHealthService {
     private final boolean prometheusEnabled;
     private final boolean kubernetesEnabled;
     private final boolean lokiEnabled;
+    private String lokiUrl = "";
+    private final HttpClient httpClient = HttpClient.newBuilder()
+            .connectTimeout(Duration.ofMillis(1500))
+            .build();
 
     public IntegrationHealthService(PrometheusService prometheusService,
                                     KubernetesMonitoringService kubernetesMonitoringService,
@@ -33,11 +42,37 @@ public class IntegrationHealthService {
         this.lokiEnabled = lokiEnabled;
     }
 
+    @org.springframework.beans.factory.annotation.Autowired
+    void setLokiUrl(@Value("${monitoring.loki.url:}") String lokiUrl) {
+        this.lokiUrl = lokiUrl != null ? lokiUrl.trim() : "";
+    }
+
     private boolean isDatabaseHealthy() {
         try (Connection conn = dataSource.getConnection()) {
             return conn.isValid(2);
         } catch (Exception e) {
             return false;
+        }
+    }
+
+    private String checkLokiReady() {
+        if (lokiUrl.isBlank()) {
+            return "Loki URL is not configured";
+        }
+        try {
+            String readyUrl = lokiUrl.replaceAll("/+$", "") + "/ready";
+            HttpRequest req = HttpRequest.newBuilder()
+                    .uri(URI.create(readyUrl))
+                    .timeout(Duration.ofSeconds(2))
+                    .GET()
+                    .build();
+            HttpResponse<Void> resp = httpClient.send(req, HttpResponse.BodyHandlers.discarding());
+            if (resp.statusCode() >= 200 && resp.statusCode() < 300) {
+                return null;
+            }
+            return "Loki readiness returned HTTP " + resp.statusCode();
+        } catch (Exception e) {
+            return "Loki API unavailable (" + e.getClass().getSimpleName() + ")";
         }
     }
 
@@ -59,9 +94,9 @@ public class IntegrationHealthService {
         String promMsg = !prometheusEnabled ? "Integration disabled" : (promAvailable ? null : prometheusService.getLastError());
         integrations.add(new IntegrationHealthResponse.IntegrationStatus("PROMETHEUS", prometheusEnabled, promStatus, promMsg, checkedAt));
 
-        integrations.add(new IntegrationHealthResponse.IntegrationStatus("LOKI", lokiEnabled, 
-            lokiEnabled ? "DISCONNECTED" : "DISABLED", 
-            lokiEnabled ? "Loki client is not connected" : "Integration disabled", checkedAt));
+        String lokiErr = lokiEnabled ? checkLokiReady() : "Integration disabled";
+        String lokiStatus = !lokiEnabled ? "DISABLED" : (lokiErr == null ? "CONNECTED" : "DISCONNECTED");
+        integrations.add(new IntegrationHealthResponse.IntegrationStatus("LOKI", lokiEnabled, lokiStatus, lokiErr, checkedAt));
 
         // Calculate overall status
         String overallStatus;

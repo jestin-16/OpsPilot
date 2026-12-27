@@ -26,7 +26,7 @@ public class GitHubIntegrationAdapter implements IntegrationAdapter {
     @Autowired
     private CredentialProvider credentialProvider;
 
-    private final RestTemplate restTemplate = new RestTemplate();
+    private final RestTemplate restTemplate = com.opspilot.util.HttpClients.boundedRestTemplate();
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     @Override

@@ -354,7 +354,7 @@ export const LiveOperations: React.FC = () => {
                 {activeIncidents.map((i) => (
                   <Link
                     key={i.id}
-                    to={`/incidents?incident=${i.id}`}
+                    to={i.project?.id ? `/incidents?incident=${i.id}&project=${i.project.id}` : `/incidents?incident=${i.id}`}
                     className="block p-3 bg-rose-500/10 border border-rose-500/25 rounded-lg hover:border-rose-500/50 transition-colors"
                   >
                     <p className="font-semibold text-sm text-op-fg">{i.title}</p>

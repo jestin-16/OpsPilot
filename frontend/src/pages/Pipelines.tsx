@@ -54,7 +54,13 @@ export const Pipelines: React.FC = () => {
         <div className="flex items-center gap-2">
           <span className="font-medium text-op-fg">{r.source.name}</span>
           <Badge variant={r.source.provider === 'GITHUB_ACTIONS' ? 'info' : 'neutral'}>
-            {r.source.provider === 'GITHUB_ACTIONS' ? 'GitHub' : 'Jenkins'}
+            {(() => {
+              const prov = String(r.source.provider);
+              if (prov === 'GITHUB_ACTIONS') return 'GitHub';
+              if (prov === 'GITLAB' || prov === 'GITLAB_CI') return 'GitLab CI';
+              if (prov === 'JENKINS') return 'Jenkins';
+              return prov.replace(/_/g, ' ');
+            })()}
           </Badge>
         </div>
       ) : <span className="text-op-subtle">—</span>

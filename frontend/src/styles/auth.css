@@ -136,7 +136,7 @@ html:has(.auth-root[data-theme='dark']),
 .auth-mode-pill svg { transition: transform 180ms ease; }
 .auth-mode-pill:hover svg { transform: translate(2px, -2px); }
 
-/* Unified split card */
+/* Authentication card */
 .auth-stage {
   margin-block: auto;
   padding-block: 14px 22px;
@@ -165,17 +165,35 @@ html:has(.auth-root[data-theme='dark']),
   overflow: hidden;
 }
 
+/* A shared canvas for the login artwork, form and demo controls. */
 @media (min-width: 860px) {
-  .auth-brand-col::after {
-    content: '';
-    position: absolute;
-    inset: 5% 0 5% auto;
-    width: 1px;
-    background: linear-gradient(transparent, var(--auth-border) 25% 75%, transparent);
+  [data-mode='login'] .auth-stage-container {
+    grid-template-areas: "workstation form" "demo form";
+    padding-inline: clamp(20px, 3vw, 48px);
+    column-gap: clamp(24px, 4vw, 72px);
+  }
+
+  [data-mode='login'] .auth-brand-visual {
+    grid-area: workstation;
+    align-self: end;
+    height: min(38svh, 29vw, 360px);
+    margin-block: 24px 0;
+  }
+
+  .auth-demo-access {
+    grid-area: demo;
+    align-self: start;
+    margin: clamp(18px, 3svh, 32px) 0 24px;
+  }
+
+  [data-mode='login'] .auth-form-col {
+    grid-area: form;
+    padding-inline: 0 clamp(16px, 2vw, 32px);
   }
 }
 
-.auth-brand-col::before {
+.auth-brand-col::before,
+[data-mode='login'] .auth-brand-visual::before {
   content: '';
   position: absolute;
   z-index: -1;
@@ -185,7 +203,14 @@ html:has(.auth-root[data-theme='dark']),
   mask-image: radial-gradient(ellipse 49% 38% at 50% 57%, black 26%, transparent);
 }
 
+[data-mode='login'] .auth-brand-visual::before {
+  inset: -10% 0;
+  mask-image: radial-gradient(ellipse 51% 49%, black 34%, transparent);
+}
+
 .auth-brand-visual {
+  position: relative;
+  isolation: isolate;
   container-type: size;
   flex: 1;
   display: grid;
@@ -232,13 +257,9 @@ html:has(.auth-root[data-theme='dark']),
   height: 100%;
 }
 
-.auth-brand-top,
-.auth-demo-access {
+.auth-brand-top {
   position: relative;
   z-index: 2;
-}
-
-.auth-brand-top {
   max-width: 26rem;
 }
 
@@ -259,6 +280,8 @@ html:has(.auth-root[data-theme='dark']),
   color: var(--auth-accent);
   gap: 12px;
 }
+
+.auth-panel--login .auth-eyebrow { justify-content: flex-start; }
 
 /* Signature 2x2 pixel glyph matching landing-composition.css .section-label */
 .auth-badge-dot {
@@ -282,17 +305,13 @@ html:has(.auth-root[data-theme='dark']),
 .auth-demo-access {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 10px;
-  width: 100%;
-  padding-top: 2px;
+  flex-direction: column;
+  gap: 12px;
 }
 
 .auth-demo-label {
   color: var(--auth-muted);
   font-size: .6875rem;
-  margin-right: 2px;
 }
 
 .auth-demo-options {
@@ -769,7 +788,7 @@ html:has(.auth-root[data-theme='dark']),
   .auth-divider { margin-block: 12px; }
 }
 
-@media (max-width: 1010px) {
+@media (max-width: 380px) {
   .auth-demo-pill svg { display: none; }
 }
 
@@ -789,7 +808,6 @@ html:has(.auth-root[data-theme='dark']),
     row-gap: 14px;
     text-align: left;
     padding: 14px 0 18px;
-    border-bottom: 1px solid var(--auth-border);
     margin-inline: clamp(14px, 5vw, 28px);
   }
   .auth-brand-col::before { mask-image: radial-gradient(ellipse 40% 60% at 84% 40%, black, transparent); }
@@ -800,7 +818,18 @@ html:has(.auth-root[data-theme='dark']),
   }
   .auth-brand-title { font-size: clamp(1.35rem, 6.8vw, 2rem); }
   .auth-eyebrow { justify-content: flex-start; font-size: .625rem; margin-bottom: 9px; }
-  .auth-demo-access { grid-column: 1 / -1; padding: 0; }
+  [data-mode='login'] .auth-brand-visual {
+    aspect-ratio: auto;
+    height: clamp(108px, 16svh, 154px);
+    margin-top: 12px;
+  }
+  [data-mode='login'] .auth-form-col { padding-block: 14px 22px; }
+  .auth-panel--login .auth-eyebrow { justify-content: center; }
+  .auth-panel--login :is(.auth-form-title, .auth-form-description) {
+    text-align: center;
+    text-wrap: balance;
+  }
+  .auth-demo-access { margin: 0 clamp(14px, 5vw, 28px) 16px; gap: 8px; }
   .auth-form-col { padding: 26px clamp(14px, 5vw, 28px) 20px; }
   .auth-form-title { font-size: 2rem; }
   .auth-fields { margin-top: 22px; gap: 6px; }
@@ -820,8 +849,7 @@ html:has(.auth-root[data-theme='dark']),
   .auth-theme-toggle { width: 40px; }
   .auth-mode-pill { padding-inline: 12px; font-size: .75rem; gap: 5px; }
   .auth-nav-link { display: none; }
-  .auth-demo-access { gap: 6px; }
-  .auth-demo-options { flex: 1; gap: 5px; }
+  .auth-demo-options { width: 100%; gap: 5px; }
   .auth-demo-pill { flex: 1; padding-inline: 6px; font-size: .75rem; }
   .auth-footer-signature { font-size: .625rem; letter-spacing: .01em; text-align: center; }
   .auth-bottom-links { gap: 0 18px; }

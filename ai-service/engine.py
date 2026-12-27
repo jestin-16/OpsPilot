@@ -599,8 +599,20 @@ class OpsPilotAiEngine:
 
     @staticmethod
     def _signature(message: str) -> Optional[str]:
-        """Strictly unambiguous failure signatures only. Never steal more-specific stack classes."""
+        """Strictly unambiguous failure signatures only. Never steal more-specific stack classes or override benign recovery/test logs."""
         lower = message.lower()
+        stripped = lower.lstrip()
+        # Never force a fault override on explicit recovery, healthy status, or passing unit-test logs.
+        if stripped.startswith(("info ", "debug ")) and any(
+            k in lower for k in (
+                "resolved", "recovered", "unit test passed", "test suite passed",
+                "as expected", "previous crashloopbackoff", "0 errors", "0 deadlocks",
+                "health check passed", "completed cleanly",
+            )
+        ):
+            return None
+        if any(k in lower for k in ("unit test passed", "test suite passed", "as expected")):
+            return None
         # Preserve Node.js async rejection & CI workflow contexts from generic network/DB overrides
         if any(k in lower for k in ("unhandledpromiserejection", "unhandledrejection", "node:net", "node:internal")):
             return None
@@ -1341,20 +1353,39 @@ class OpsPilotAiEngine:
                 inferenceLatencyMs=pipe_res.inferenceLatencyMs,
             )
 
+        lower_signal = summary_input.lower()
+        has_slo_terms = raw_tool == "SLO" or any(
+            kw in lower_signal
+            for kw in ("slo", "error budget", "error-budget", "burn rate", "burn-rate", "availability breach", "latency breach", "availability target", "latency target", "sli")
+        )
+        has_cost_terms = any(
+            kw in lower_signal
+            for kw in ("cost", "billing", "spend", "budget", "right-sizing", "rightsizing", "aws ec2", "invoice", "usd", "$")
+        ) or "COST" in raw_tool or "CAPACITY" in raw_tool
+
         lines = [l.strip() for l in summary_input.splitlines() if l.strip()]
         candidate_lines = [line for line in (lines[:10] or ([summary_input[:300]] if summary_input else [])) if line]
         best_cat, best_conf = "UNCLASSIFIED", 0.0
         for cat, conf in self.classify_logs_batch(candidate_lines):
-            if cat not in ("NORMAL_TELEMETRY", "UNCLASSIFIED"):
-                if best_cat == "UNCLASSIFIED" or (conf == 0.0 and best_conf > 0.0) or conf > best_conf:
-                    best_cat, best_conf = cat, conf
+            if cat in ("NORMAL_TELEMETRY", "UNCLASSIFIED"):
+                continue
+            if cat == "SLO_ERROR_BUDGET_BREACH" and not has_slo_terms:
+                continue
+            if cat == "CAPACITY_COST_ANOMALY" and not has_cost_terms:
+                continue
+            if best_cat == "UNCLASSIFIED" or (conf == 0.0 and best_conf > 0.0) or conf > best_conf:
+                best_cat, best_conf = cat, conf
 
         if best_cat in CATEGORY_TAXONOMY and (best_conf >= 0.45 or best_conf == 0.0):
             info = CATEGORY_TAXONOMY[best_cat]
             ctx = {"service": service, "version": req.resourceName or "active", "deployment_id": 0}
             how = info["root_cause"].format(**ctx)
             if req.message:
-                how = f"{how} Reported signal: `{req.message[:180]}`."
+                cleaned_msg = req.message.strip()
+                if len(cleaned_msg) > 280:
+                    cut = cleaned_msg[:280].rsplit(" ", 1)[0].rstrip(" ,;:-")
+                    cleaned_msg = f"{cut or cleaned_msg[:280]}…"
+                how = f"{how} Reported signal: `{cleaned_msg}`."
             rectify = "\n".join(f"{i + 1}. {step.format(**ctx)}" for i, step in enumerate(info["remediation"]))
             category = best_cat
             conf_label = f"Neural ({self._format_conf_pct(best_conf)}) — {raw_tool} Diagnostics"
@@ -1442,10 +1473,27 @@ class OpsPilotAiEngine:
             log_msgs = [l.message for l in (recent_logs or []) if l.message]
             batch_inputs = evidence_lines[:15] + log_msgs[:10]
             preds = self.classify_logs_batch(batch_inputs)
+            healthy_markers = (
+                "healthy", "within target", "within budget", "no breach", "no anomal",
+                "error budget remaining", "succeeded", "· success", "0 errors", "0 active",
+                "all checks passed", "operational",
+            )
+            fault_markers = (
+                "breach", "exhausted", "failed", "failure", "crashloop", "oomkill",
+                "oom killed", "unhealthy", "degraded", "timeout", "timed out",
+                "exception", "deadlock", "fatal", "critical", "exceeded", "0% error budget",
+                "0.0% error budget", "0.00% error budget",
+            )
+            def _is_healthy_record(text: str) -> bool:
+                low = text.lower()
+                return any(h in low for h in healthy_markers) and not any(f in low for f in fault_markers)
+
             anomalies = [
                 (msg, cat, conf)
                 for msg, (cat, conf) in zip(batch_inputs, preds)
-                if cat not in ("NORMAL_TELEMETRY", "UNCLASSIFIED") and (conf >= 0.55 or conf == 0.0)
+                if cat not in ("NORMAL_TELEMETRY", "UNCLASSIFIED")
+                and (conf >= 0.55 or conf == 0.0)
+                and not _is_healthy_record(msg)
             ]
             scope_label = f" ({project_name})" if project_name else ""
             if not self.is_neural_ready:

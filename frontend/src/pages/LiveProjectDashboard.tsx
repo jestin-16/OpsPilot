@@ -38,13 +38,14 @@ export const LiveProjectDashboard: React.FC = () => {
     refetchInterval: 30000,
     retry: false,
   });
+  const [syncNotice, setSyncNotice] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
   const { mutate: syncCommits, isPending: isSyncing } = useMutation({
     mutationFn: (id: number | 'ALL') => api.syncCommits(id),
     onSuccess: async (result, id) => {
       await queryClient.invalidateQueries({ queryKey: ['monitoring-commits', user?.id, id] });
-      alert(result.warning || `Synced ${result.synced_count} commits.`);
+      setSyncNotice({ kind: 'ok', text: result.warning || `Synced ${result.synced_count} commits.` });
     },
-    onError: (err) => alert(errorMessage(err, 'Failed to sync commits')),
+    onError: (err) => setSyncNotice({ kind: 'error', text: errorMessage(err, 'Failed to sync commits') }),
   });
   const unavailable = [projectsError && 'Projects', logQuery.isError && 'Logs',
     commitQuery.isError && 'Commits', metricsError && 'Metrics'].filter(Boolean);
@@ -100,8 +101,14 @@ export const LiveProjectDashboard: React.FC = () => {
       <div className="live-dashboard min-h-screen -m-2 p-6 font-sans overflow-x-hidden">
         <div className="max-w-[1600px] mx-auto space-y-4">
           
-          {layoutError && <p role="alert" className="text-sm text-amber-600">Layout changes could not be saved on this device.</p>}
-          {unavailable.length > 0 && <p role="alert" className="text-sm text-amber-600">Unavailable or out of date: {unavailable.join(', ')}</p>}
+          {layoutError && <p role="alert" className="text-sm text-amber-700 dark:text-amber-300">Layout changes could not be saved on this device.</p>}
+          {unavailable.length > 0 && <p role="alert" className="text-sm text-amber-700 dark:text-amber-300">Unavailable or out of date: {unavailable.join(', ')}</p>}
+          {syncNotice && (
+            <div role={syncNotice.kind === 'error' ? 'alert' : 'status'} className={`flex items-center justify-between gap-3 rounded-xl border px-3.5 py-2 text-xs font-semibold ${syncNotice.kind === 'error' ? 'border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-300' : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'}`}>
+              <span>{syncNotice.text}</span>
+              <button type="button" onClick={() => setSyncNotice(null)} aria-label="Dismiss notice" className="font-bold opacity-70 hover:opacity-100 cursor-pointer">×</button>
+            </div>
+          )}
           {/* Top Bar */}
           <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-op-surface p-3 rounded-xl border border-op-border shadow-md relative z-10">
             <div>
@@ -339,11 +346,11 @@ export const LiveProjectDashboard: React.FC = () => {
                   
                   <div className="flex-1 overflow-y-auto p-3 bg-op-canvas rounded-b-xl font-mono text-xs leading-relaxed scrollbar-thin scrollbar-thumb-op-border scrollbar-track-transparent">
                     {filteredLogs.length === 0 ? (
-                        <div className="text-slate-600">{logQuery.isError ? 'Logs unavailable' : logQuery.isLoading ? 'Loading logs…' : 'No matching logs'}</div>
+                        <div className="text-op-muted">{logQuery.isError ? 'Logs unavailable' : logQuery.isLoading ? 'Loading logs…' : 'No matching logs'}</div>
                     ) : (
                         filteredLogs.map((log, index) => (
                           <div key={log.logId ?? `${log.timestamp}-${index}`} className="flex flex-col sm:flex-row sm:items-start gap-1 sm:gap-3 py-0.5 hover:bg-op-surface px-2 rounded transition-colors group">
-                            <span className="text-slate-600 w-16 shrink-0 select-none">
+                            <span className="text-op-subtle w-16 shrink-0 select-none">
                               {new Date(logTime(log.timestamp)).toLocaleTimeString([], { hour12: false })}
                             </span>
                             
@@ -352,17 +359,17 @@ export const LiveProjectDashboard: React.FC = () => {
                             </div>
 
                             <span className={`w-10 shrink-0 font-bold ${
-                              severityStatus(log.logLevel) === 'error' ? 'text-rose-500' :
-                              severityStatus(log.logLevel) === 'warning' ? 'text-amber-500' : 'text-emerald-500'
+                              severityStatus(log.logLevel) === 'error' ? 'text-rose-600 dark:text-rose-400' :
+                              severityStatus(log.logLevel) === 'warning' ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400'
                             }`}>
                               {log.logLevel}
                             </span>
                             
-                            <span className="text-blue-700 w-28 shrink-0 truncate opacity-80" title={log.sourceService}>
+                            <span className="text-blue-700 dark:text-blue-400 w-28 shrink-0 truncate opacity-90" title={log.sourceService}>
                               {log.sourceService}
                             </span>
                             
-                            <span className={`flex-1 break-all ${severityStatus(log.logLevel) === 'error' ? 'text-rose-700' : 'text-op-muted'}`}>
+                            <span className={`flex-1 break-all ${severityStatus(log.logLevel) === 'error' ? 'text-rose-700 dark:text-rose-300' : 'text-op-muted'}`}>
                               {log.message}
                             </span>
                           </div>
@@ -396,7 +403,7 @@ export const LiveProjectDashboard: React.FC = () => {
                   
                   <div className="flex-1 overflow-y-auto p-4 bg-op-canvas rounded-b-xl scrollbar-thin scrollbar-thumb-op-border scrollbar-track-transparent">
                     {commits.length === 0 ? (
-                        <div className="text-slate-600 font-mono text-xs">{commitQuery.isError ? 'Commits unavailable' : commitQuery.isLoading ? 'Loading commits…' : 'No commits found.'}</div>
+                        <div className="text-op-muted font-mono text-xs">{commitQuery.isError ? 'Commits unavailable' : commitQuery.isLoading ? 'Loading commits…' : 'No commits found.'}</div>
                     ) : (
                         <div className="relative pl-6">
                           {/* Vertical Line */}

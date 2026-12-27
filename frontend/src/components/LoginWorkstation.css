@@ -1,0 +1,125 @@
+.login-station {
+  --outline: #17241f;
+  --shell: #e1e3d9;
+  --highlight: #fffef5;
+  --shade: #a4ada2;
+  --recess: #5c6961;
+  --leaf: #167253;
+  --sprout: #4bba88;
+  --phosphor: #77ffbd;
+  --bubble: #93ebc1;
+  --spark: #d48b42;
+  position: relative;
+  width: 100%;
+  height: 100cqb;
+  max-width: 540px;
+  pointer-events: none;
+}
+
+[data-theme='dark'] .login-station {
+  --outline: #070e0c;
+  --shell: #c2ccc1;
+  --highlight: #ecf3e6;
+  --shade: #76867e;
+  --recess: #45564f;
+  --leaf: #249569;
+  --sprout: #7de3ac;
+  --spark: #ffc483;
+}
+
+.login-station[data-state='error'] {
+  --phosphor: #ffad8e;
+  --bubble: #ffad8e;
+}
+
+/* Match the SVG's fitted viewBox, including the empty space on wide screens. */
+.station-particles {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: min(100%, 100cqb * 148 / 90);
+  aspect-ratio: 148 / 90;
+}
+
+/* The tilt stays within one quadrant, so only three faces are ever visible. */
+.station-particles span {
+  position: absolute;
+  aspect-ratio: 1;
+  color: var(--sprout);
+  background: currentColor;
+  transform-style: preserve-3d;
+  transform: perspective(110px) rotateX(-28deg) rotateY(-35deg);
+}
+
+.station-particles span:nth-child(3n + 1) { color: var(--spark); }
+
+.station-particles span::before,
+.station-particles span::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  transform-origin: top right;
+}
+
+.station-particles span::before {
+  background: color-mix(in srgb, currentColor 58%, white);
+  transform: rotateX(-90deg);
+}
+
+.station-particles span::after {
+  background: color-mix(in srgb, currentColor 63%, black);
+  transform: rotateY(-90deg);
+}
+
+.station-dust path { opacity: .24; }
+.station-face { filter: drop-shadow(0 0 1.5px var(--phosphor)); }
+.station-lids, .station-lock { display: none; }
+
+/* Only respond to field focus and the reveal toggle. No input values reach the SVG. */
+.auth-stage-container:has(#email-login:focus) .station-face {
+  transform: translate(2px, -1px);
+}
+
+.auth-stage-container:has(.auth-control:focus-within #password-login, #password-login[type='text']) {
+  .station-eyes, .station-prompt { display: none; }
+  .station-lids, .station-lock { display: block; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .station-particles span {
+    animation-name: station-float;
+    animation-timing-function: ease-in-out;
+    animation-iteration-count: infinite;
+    animation-direction: alternate;
+  }
+  .station-dust path { animation: station-rise 5s linear infinite; }
+  .station-dust path:last-child { animation-delay: -2.5s; }
+  .station-face { transition: transform 180ms var(--auth-ease); }
+  .station-eyes {
+    transform-origin: 71px 25px;
+    animation: station-blink 5.2s infinite;
+  }
+  .station-led { animation: station-pulse 1.8s steps(1) infinite; }
+  .station-cursor { animation: station-pulse 2.6s steps(1) infinite; }
+}
+
+@keyframes station-float {
+  from { transform: perspective(110px) translate3d(-40%, 75%, -20px) rotateX(-20deg) rotateY(-22deg); }
+  to { transform: perspective(110px) translate3d(35%, -80%, 12px) rotateX(-43deg) rotateY(-68deg); }
+}
+
+@keyframes station-rise {
+  0% { opacity: 0; transform: translateY(1px); }
+  35%, 60% { opacity: .44; }
+  100% { opacity: 0; transform: translateY(-6px); }
+}
+
+@keyframes station-blink {
+  0%, 45%, 49%, 100% { transform: scaleY(1); }
+  47% { transform: scaleY(.25); }
+}
+
+@keyframes station-pulse {
+  0%, 48%, 62%, 100% { opacity: 1; }
+  36%, 56% { opacity: .25; }
+}

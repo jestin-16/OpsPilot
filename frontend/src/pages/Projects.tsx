@@ -32,6 +32,7 @@ export const Projects: React.FC = () => {
   const [checkError, setCheckError] = useState('');
   const [projectPendingDeletion, setProjectPendingDeletion] = useState<Project | null>(null);
   const [deletingProject, setDeletingProject] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
   const [creating, setCreating] = useState(false);
   const [searchParams, setSearchParams] = useSearchParams();
 
@@ -61,14 +62,15 @@ export const Projects: React.FC = () => {
   }, [searchParams, setSearchParams]);
 
   const handleDeleteProject = async () => {
-    if (!projectPendingDeletion) return;
+    if (!projectPendingDeletion || deletingProject) return;
     setDeletingProject(true);
+    setDeleteError('');
     try {
       await api.deleteProject(projectPendingDeletion.id);
       await fetchProjects();
       setProjectPendingDeletion(null);
     } catch (err) {
-      alert(errorMessage(err, 'Failed to delete project'));
+      setDeleteError(errorMessage(err, 'Failed to delete project'));
     } finally {
       setDeletingProject(false);
     }
@@ -85,7 +87,7 @@ export const Projects: React.FC = () => {
       const history = await api.getDeployments(project.id);
       setDeployments(history);
     } catch (err) {
-      console.error(err);
+      setDeploymentError(errorMessage(err, 'Failed to load deployment history'));
     }
   };
 
@@ -290,8 +292,10 @@ export const Projects: React.FC = () => {
 
                     {canEdit(project.ownerId) && (
                       <button
-                        onClick={() => setProjectPendingDeletion(project)}
+                        type="button"
+                        onClick={() => { setDeleteError(''); setProjectPendingDeletion(project); }}
                         title="Delete project"
+                        aria-label={`Delete project ${project.projectName}`}
                         className="p-2.5 text-op-subtle hover:text-rose-600 hover:bg-rose-500/10 transition-colors cursor-pointer rounded-xl border border-transparent hover:border-rose-500/30"
                       >
                         <Trash2 className="w-4 h-4" />
@@ -325,6 +329,7 @@ export const Projects: React.FC = () => {
                     <p id="delete-project-description" className="mt-3 text-sm leading-6 text-op-muted">
                       You are about to permanently delete <span className="font-bold text-op-fg">{projectPendingDeletion.projectName}</span>, including its deployment history and linked resources.
                     </p>
+                    {deleteError && <p role="alert" className="mt-3 text-xs font-semibold text-rose-600 dark:text-rose-400">{deleteError}</p>}
                   </div>
                 </div>
               </div>

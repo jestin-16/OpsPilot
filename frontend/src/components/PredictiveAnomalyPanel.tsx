@@ -5,6 +5,7 @@ import { api, type PredictiveAnomalyOverview } from '../services/api'
 export function PredictiveAnomalyPanel({ project }: { project: number }) {
   const [open, setOpen] = useState(false)
   const [overview, setOverview] = useState<PredictiveAnomalyOverview | null>()
+  const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
     if (!open || overview !== undefined) return
@@ -13,7 +14,12 @@ export function PredictiveAnomalyPanel({ project }: { project: number }) {
       .then(data => { if (active) setOverview(data) })
       .catch(() => { if (active) setOverview(null) })
     return () => { active = false }
-  }, [open, project, overview])
+  }, [open, project, overview, attempt])
+
+  const retry = () => {
+    setOverview(undefined)
+    setAttempt(a => a + 1)
+  }
 
   return (
     <details className="border-t border-op-border pt-3" open={open}
@@ -21,7 +27,12 @@ export function PredictiveAnomalyPanel({ project }: { project: number }) {
       <summary className="cursor-pointer font-semibold">Predictive anomaly &amp; saturation monitor</summary>
       <div className="mt-3 space-y-3 text-xs">
         {overview === undefined && <p role="status">Loading baseline models and saturation forecasts…</p>}
-        {overview === null && <p>Could not load predictive anomaly telemetry.</p>}
+        {overview === null && (
+          <p role="alert">
+            Could not load predictive anomaly telemetry.{' '}
+            <button type="button" className="underline font-semibold" onClick={retry}>Retry</button>
+          </p>
+        )}
         {overview && (
           <>
             {!overview.telemetryAvailable && (
@@ -39,7 +50,7 @@ export function PredictiveAnomalyPanel({ project }: { project: number }) {
                       <div className="flex items-center justify-between gap-2">
                         <span className="font-semibold text-op-fg">{s.label}</span>
                         <span className={s.activeCondition
-                          ? 'rounded px-1.5 py-0.5 text-[10px] font-semibold bg-amber-500/20 text-amber-300'
+                          ? 'rounded px-1.5 py-0.5 text-[10px] font-semibold bg-amber-500/20 text-amber-700 dark:text-amber-300'
                           : 'text-[10px] text-op-muted'}>
                           {s.activeCondition ?? 'NORMAL'}
                         </span>

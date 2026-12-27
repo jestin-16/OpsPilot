@@ -19,6 +19,7 @@ export const DeploymentDetail: React.FC = () => {
   const [logs, setLogs] = useState<LogEntry[]>([]);
   const [insights, setInsights] = useState<DeploymentInsights | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [refreshing, setRefreshing] = useState(false);
   const [diagnosing, setDiagnosing] = useState(false);
   const [diagnosis, setDiagnosis] = useState<AiDiagnosisResponse | null>(null);
@@ -55,8 +56,16 @@ export const DeploymentDetail: React.FC = () => {
       setDeployment(depData);
       setLogs(logsData);
       setInsights(insightsData);
+      setLoadError('');
     } catch (err) {
-      console.error('Failed to fetch deployment detail', err);
+      const status = (err as { response?: { status?: number } })?.response?.status;
+      const msg = err instanceof Error ? err.message : '';
+      if (status === 404 || /^not found$/i.test(msg.trim())) {
+        setDeployment(null);
+        setLoadError('');
+      } else {
+        setLoadError(msg || 'Failed to load deployment details.');
+      }
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -70,7 +79,10 @@ export const DeploymentDetail: React.FC = () => {
   const inProgress = deployment?.status === 'In progress';
   useEffect(() => {
     if (!inProgress) return;
-    const interval = setInterval(() => fetchDetail(true), IN_PROGRESS_REFRESH_MS);
+    const interval = setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      fetchDetail(true);
+    }, IN_PROGRESS_REFRESH_MS);
     return () => clearInterval(interval);
   }, [inProgress, fetchDetail]);
 
@@ -87,7 +99,12 @@ export const DeploymentDetail: React.FC = () => {
   if (!deployment) {
     return (
       <SidebarLayout>
-        <div className="p-8 text-center text-op-muted">Deployment not found.</div>
+        <div role={loadError ? 'alert' : undefined} className="p-8 text-center text-op-muted space-y-3">
+          <p>{loadError || 'Deployment not found.'}</p>
+          {loadError && (
+            <Button variant="secondary" onClick={() => fetchDetail(false)}>Retry</Button>
+          )}
+        </div>
       </SidebarLayout>
     );
   }
@@ -101,7 +118,7 @@ export const DeploymentDetail: React.FC = () => {
         {/* Header */}
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
           <div className="flex items-center gap-4">
-            <button onClick={() => navigate('/deployments')} className="p-2 hover:bg-op-raised rounded-lg text-op-muted transition-colors">
+            <button type="button" aria-label="Back to deployments" onClick={() => navigate('/deployments')} className="p-2 hover:bg-op-raised rounded-lg text-op-muted transition-colors">
               <ArrowLeft className="w-5 h-5" />
             </button>
             <div>
@@ -219,13 +236,13 @@ export const DeploymentDetail: React.FC = () => {
         )}
 
         {diagnosisError && (
-          <Card className="border border-rose-500/40 bg-rose-950/20 text-rose-300 text-sm p-4">
-            Failed to run AI diagnosis: {diagnosisError}
+          <Card className="border border-rose-500/40 bg-rose-500/10 text-rose-700 dark:text-rose-300 text-sm p-4">
+            <p role="alert">Failed to run AI diagnosis: {diagnosisError}</p>
           </Card>
         )}
 
         {deployment.source === 'SIMULATED' && (
-          <Card className="border border-amber-200 bg-amber-50 text-sm text-amber-800">
+          <Card className="border border-amber-500/40 bg-amber-500/10 text-sm text-amber-800 dark:text-amber-300">
             This record was produced by the deployment simulator that has been removed; it does not describe a real deployment.
             Remove such records with <code className="font-mono">scripts/db/delete_simulated_deployments.sql</code>.
           </Card>

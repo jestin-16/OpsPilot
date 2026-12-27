@@ -170,4 +170,29 @@ class ErrorNotificationAiServiceTest {
     void normalizeSourceType_resolvesAliasesWithoutConfusingCiSubstring(String rawSource, String expected) {
         assertEquals(expected, ErrorNotificationAiService.normalizeSourceType(rawSource, "SYSTEM_ALERT", "Neutral text", null));
     }
+
+    @Test
+    void callAiOrFallback_backsOffAfterFailureToAvoidBlockingTransactions() throws Exception {
+        java.util.concurrent.atomic.AtomicInteger hits = new java.util.concurrent.atomic.AtomicInteger(0);
+        com.sun.net.httpserver.HttpServer server = com.sun.net.httpserver.HttpServer.create(
+                new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/api/v1/ai/analyze-error", exchange -> {
+            hits.incrementAndGet();
+            byte[] body = "unavailable".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(503, body.length);
+            exchange.getResponseBody().write(body);
+            exchange.close();
+        });
+        server.start();
+        try {
+            ReflectionTestUtils.setField(service, "aiServiceUrl", "http://127.0.0.1:" + server.getAddress().getPort());
+            var first = service.callAiOrFallback("SYSTEM_LOGS", "Alert", "HikariCP connection pool exhausted", "demo", "db", null);
+            var second = service.callAiOrFallback("SYSTEM_LOGS", "Alert", "HikariCP connection pool exhausted", "demo", "db", null);
+            assertEquals("DATABASE_CONTENTION", first.category());
+            assertEquals("DATABASE_CONTENTION", second.category());
+            assertEquals(1, hits.get(), "Second call during failure cooldown must short-circuit to fallback");
+        } finally {
+            server.stop(0);
+        }
+    }
 }

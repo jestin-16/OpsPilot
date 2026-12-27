@@ -81,7 +81,7 @@ class QueuedAlertNotificationTest {
     }
 
     @Test
-    void retryFailedDeliveries_skipsInAppToPreventUnscopedDuplicates() throws Exception {
+    void retryFailedDeliveries_skipsInAppToPreventUnscopedDuplicatesAndAppliesBackoff() throws Exception {
         com.opspilot.entity.NotificationDelivery inAppFailed = new com.opspilot.entity.NotificationDelivery();
         inAppFailed.setPolicyId(3L);
         inAppFailed.setEventId("alert-99");
@@ -90,21 +90,33 @@ class QueuedAlertNotificationTest {
         inAppFailed.setRetryCount(1);
         inAppFailed.setMessage("Scoped alert");
 
+        com.opspilot.entity.NotificationDelivery emailTooSoon = new com.opspilot.entity.NotificationDelivery();
+        emailTooSoon.setPolicyId(3L);
+        emailTooSoon.setEventId("alert-100");
+        emailTooSoon.setChannel("EMAIL");
+        emailTooSoon.setStatus("FAILED");
+        emailTooSoon.setRetryCount(1);
+        emailTooSoon.setLastAttemptAt(java.time.LocalDateTime.now().minusSeconds(30));
+        emailTooSoon.setMessage("Too soon");
+
         com.opspilot.entity.NotificationDelivery emailFailed = new com.opspilot.entity.NotificationDelivery();
         emailFailed.setPolicyId(3L);
-        emailFailed.setEventId("alert-99");
+        emailFailed.setEventId("alert-101");
         emailFailed.setChannel("EMAIL");
         emailFailed.setStatus("FAILED");
         emailFailed.setRetryCount(1);
+        emailFailed.setLastAttemptAt(java.time.LocalDateTime.now().minusMinutes(3));
         emailFailed.setMessage("Scoped alert");
 
-        when(deliveries.findByStatusAndRetryCountLessThan("FAILED", 3)).thenReturn(List.of(inAppFailed, emailFailed));
+        when(deliveries.findTop100ByStatusAndRetryCountLessThanOrderByLastAttemptAtAsc("FAILED", 3))
+                .thenReturn(List.of(inAppFailed, emailTooSoon, emailFailed));
         when(policies.findById(3L)).thenReturn(java.util.Optional.of(policy));
         when(email.deliver(any(), eq(policy), isNull())).thenReturn(true);
 
         dispatcher.retryFailedDeliveries();
 
         verify(inbox, never()).deliver(any(), any(), any());
+        verify(email, never()).deliver("Too soon", policy, null);
         verify(email, times(1)).deliver("Scoped alert", policy, null);
     }
 }

@@ -3,6 +3,7 @@ package com.opspilot.notification;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.opspilot.connector.ConnectorConfig;
 import com.opspilot.entity.Integration;
+import com.opspilot.entity.NotificationDelivery;
 import com.opspilot.entity.NotificationPolicy;
 import com.opspilot.repository.IntegrationRepository;
 import org.slf4j.Logger;
@@ -21,7 +22,7 @@ import java.util.List;
 import java.util.Map;
 
 @Component
-public class WebhookNotificationChannel implements NotificationChannel {
+public class WebhookNotificationChannel implements DeliveryAwareNotificationChannel {
 
     private static final Logger log = LoggerFactory.getLogger(WebhookNotificationChannel.class);
     private final RestTemplate restTemplate;
@@ -40,17 +41,27 @@ public class WebhookNotificationChannel implements NotificationChannel {
 
     @Override
     public boolean deliver(String message, NotificationPolicy policy, Object context) {
+        NotificationDelivery delivery = new NotificationDelivery();
+        delivery.setMessage(message);
+        return deliverAttempt(delivery, policy, context).delivered();
+    }
+
+    @Override
+    public ChannelDeliveryResult deliverAttempt(
+            NotificationDelivery delivery,
+            NotificationPolicy policy,
+            Object context) {
         WebhookTarget target = resolveWebhookTarget(policy);
         if (target == null || target.url() == null || target.url().isBlank()) {
             log.info("No webhook URL configured for policy {}, skipping external dispatch", policy.getId());
-            return true;
+            return ChannelDeliveryResult.ok();
         }
 
         try {
             Map<String, Object> payload = new HashMap<>();
             payload.put("eventType", policy.getEventType() != null ? policy.getEventType() : "ALERT");
             payload.put("severity", policy.getMinimumSeverity() != null ? policy.getMinimumSeverity() : "INFO");
-            payload.put("message", message);
+            payload.put("message", delivery != null ? delivery.getMessage() : null);
             payload.put("policyId", policy.getId());
             payload.put("projectId", policy.getProjectId());
             payload.put("timestamp", Instant.now().toString());
@@ -58,6 +69,11 @@ public class WebhookNotificationChannel implements NotificationChannel {
             String json = objectMapper.writeValueAsString(payload);
             HttpHeaders headers = new HttpHeaders();
             headers.setContentType(MediaType.APPLICATION_JSON);
+            String idempotencyKey = ChannelDeliveryHelper.idempotencyKey(delivery, policy);
+            if (idempotencyKey != null) {
+                headers.set("Idempotency-Key", idempotencyKey);
+                headers.set("X-OpsPilot-Delivery-Id", idempotencyKey);
+            }
             if (target.signingSecret() != null && !target.signingSecret().isBlank()) {
                 headers.set("X-OpsPilot-Signature", com.opspilot.util.WebhookSignature.sign(
                         target.signingSecret(), json.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
@@ -65,10 +81,12 @@ public class WebhookNotificationChannel implements NotificationChannel {
 
             HttpEntity<String> entity = new HttpEntity<>(json, headers);
             ResponseEntity<String> response = restTemplate.postForEntity(target.url(), entity, String.class);
-            return response.getStatusCode().is2xxSuccessful();
+            return ChannelDeliveryHelper.classifyHttpStatus("WEBHOOK", response.getStatusCode());
         } catch (Exception e) {
-            log.warn("Failed to deliver webhook notification to {}: {}", target.url(), e.getMessage());
-            return false;
+            ChannelDeliveryResult result = ChannelDeliveryHelper.classifyException("WEBHOOK", e);
+            // Do not log webhook URLs or raw exception messages (they may embed secret path tokens).
+            log.warn("Failed to deliver webhook notification for policy {}: {}", policy.getId(), result.errorMessage());
+            return result;
         }
     }
 

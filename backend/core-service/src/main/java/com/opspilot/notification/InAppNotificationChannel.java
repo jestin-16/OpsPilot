@@ -31,6 +31,9 @@ public class InAppNotificationChannel implements NotificationChannel {
 
     @Override
     public boolean deliver(String message, NotificationPolicy policy, Object context) throws Exception {
+        if (!(context instanceof Alert) && !(context instanceof Incident)) {
+            throw new IllegalArgumentException("IN_APP delivery requires Alert or Incident context");
+        }
         String maskedMessage = CredentialMasker.mask(message);
         String safeMessage = (maskedMessage == null || maskedMessage.isBlank())
                 ? "Alert triggered"

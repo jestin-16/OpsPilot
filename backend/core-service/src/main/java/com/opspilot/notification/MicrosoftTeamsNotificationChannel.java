@@ -3,6 +3,7 @@ package com.opspilot.notification;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.opspilot.connector.ConnectorConfig;
 import com.opspilot.entity.Integration;
+import com.opspilot.entity.NotificationDelivery;
 import com.opspilot.entity.NotificationPolicy;
 import com.opspilot.repository.IntegrationRepository;
 import org.slf4j.Logger;
@@ -20,7 +21,7 @@ import java.util.List;
 import java.util.Map;
 
 @Component
-public class MicrosoftTeamsNotificationChannel implements NotificationChannel {
+public class MicrosoftTeamsNotificationChannel implements DeliveryAwareNotificationChannel {
 
     private static final Logger log = LoggerFactory.getLogger(MicrosoftTeamsNotificationChannel.class);
     private final RestTemplate restTemplate;
@@ -39,10 +40,20 @@ public class MicrosoftTeamsNotificationChannel implements NotificationChannel {
 
     @Override
     public boolean deliver(String message, NotificationPolicy policy, Object context) {
+        NotificationDelivery delivery = new NotificationDelivery();
+        delivery.setMessage(message);
+        return deliverAttempt(delivery, policy, context).delivered();
+    }
+
+    @Override
+    public ChannelDeliveryResult deliverAttempt(
+            NotificationDelivery delivery,
+            NotificationPolicy policy,
+            Object context) {
         String webhookUrl = resolveTeamsWebhook(policy);
         if (webhookUrl == null || webhookUrl.isBlank()) {
             log.info("No MS Teams webhook integration configured for project {}, skipping dispatch", policy.getProjectId());
-            return true;
+            return ChannelDeliveryResult.ok();
         }
 
         try {
@@ -55,14 +66,15 @@ public class MicrosoftTeamsNotificationChannel implements NotificationChannel {
             payload.put("summary", "OpsPilot Alert Notification");
             payload.put("themeColor", "0078D7");
             payload.put("title", "OpsPilot Incident Alert");
-            payload.put("text", message);
+            payload.put("text", delivery != null ? delivery.getMessage() : "");
 
             HttpEntity<String> entity = new HttpEntity<>(objectMapper.writeValueAsString(payload), headers);
             ResponseEntity<String> response = restTemplate.postForEntity(webhookUrl, entity, String.class);
-            return response.getStatusCode().is2xxSuccessful();
+            return ChannelDeliveryHelper.classifyHttpStatus("MICROSOFT_TEAMS", response.getStatusCode());
         } catch (Exception e) {
-            log.warn("Failed to deliver MS Teams alert to webhook: {}", e.getMessage());
-            return false;
+            ChannelDeliveryResult result = ChannelDeliveryHelper.classifyException("MICROSOFT_TEAMS", e);
+            log.warn("Failed to deliver MS Teams alert for policy {}: {}", policy.getId(), result.errorMessage());
+            return result;
         }
     }
 

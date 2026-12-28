@@ -27,7 +27,7 @@ The landing page, sign-in, registration, email verification, profile, security s
 
 ## Output contract
 
-The classifier has 22 labels including the normal class. The runtime can use ONNX INT8, ONNX FP32 or PyTorch. A signature correction has no probability for the corrected class, so the API uses zero confidence. The UI omits fabricated percentages. The optional remediation generator and language model have separate availability.
+The canonical, version-controlled 22-class taxonomy contract lives at [aiops_taxonomy.json](../ai-service/contracts/aiops_taxonomy.json) (outside the Git-ignored `ai-service/models/` directory). It preserves the trained classifier's exact label order and `cat2idx` mapping (including `NORMAL_TELEMETRY` at index `14`). The runtime can use ONNX INT8, ONNX FP32 or PyTorch. A signature correction has no probability for the corrected class, so the API uses zero confidence. The UI omits fabricated percentages. The optional remediation generator and language model have separate availability.
 
 | Family | Labels |
 | --- | --- |

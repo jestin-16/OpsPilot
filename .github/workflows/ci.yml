@@ -58,3 +58,21 @@ jobs:
         run: npm test
       - name: Production build (Includes Type-Check)
         run: npm run build
+
+  ai-contracts:
+    name: AI Source Contracts
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install pytest
+        run: python -m pip install --disable-pip-version-check --no-cache-dir pytest
+
+      # Source-only check: validates canonical taxonomy, FEATURE_MODEL_MAP, Python routes,
+      # Spring endpoints, and frontend API wrappers without model weights, PyTorch, or Docker.
+      - name: Run AI source-only contract tests
+        run: python -m pytest -q tests/test_ai_feature_contract.py

@@ -2,11 +2,11 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom';
 import { useProject } from '../context/ProjectContext';
 import { SidebarLayout } from '../components/SidebarLayout';
+import { useQueryClient } from '@tanstack/react-query';
 import {
   api,
   type CommitLog,
   type Deployment,
-  type NotificationItem,
   type PipelineRun,
   type Project,
   type PullRequestLog,
@@ -39,6 +39,11 @@ import {
 import { errorMessage } from '../services/projectApi';
 import { isSuccessfulDeployment } from '../lib/deployments';
 import { PipelineLogInspector, RichInlineText } from '../components/git/PipelineLogInspector';
+import {
+  notificationKeys,
+  useNotificationSummary,
+  useOptionalNotificationUserId,
+} from '../hooks/useNotifications';
 
 type GitTab = 'actions' | 'commits' | 'pulls';
 type TimeWindow = 'ALL' | '24H' | '7D' | '30D';
@@ -70,7 +75,8 @@ export const GithubActivity: React.FC = () => {
   const [projects, setProjects] = useState<Project[]>([]);
   const [pipelines, setPipelines] = useState<PipelineRun[]>([]);
   const [deployments, setDeployments] = useState<Deployment[]>([]);
-  const [aiNotifications, setAiNotifications] = useState<NotificationItem[]>([]);
+  const queryClient = useQueryClient();
+  const userId = useOptionalNotificationUserId();
 
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
@@ -88,13 +94,18 @@ export const GithubActivity: React.FC = () => {
   const [timeWindow, setTimeWindow] = useState<TimeWindow>('ALL');
   const [aiOnly, setAiOnly] = useState(false);
 
-  const { currentProjectId } = useProject();
+  const { currentProjectId, selectProject } = useProject();
   const [projectId, setProjectId] = useState<number>(currentProjectId ?? -1);
   const [selectedCommit, setSelectedCommit] = useState<CommitLog | null>(null);
   const [selectedPull, setSelectedPull] = useState<PullRequestLog | null>(null);
   const [selectedRunId, setSelectedRunId] = useState<number | null>(initialRunId);
 
   const loadSeqRef = useRef(0);
+  const scopeProjectId = projectId === -1 ? null : projectId;
+  const summaryQuery = useNotificationSummary(scopeProjectId, {
+    refetchInterval: false,
+  });
+  const unreadAiCount = summaryQuery.isError ? 0 : (summaryQuery.data?.unreadAiCount ?? 0);
 
   useEffect(() => {
     setProjectId(currentProjectId ?? -1);
@@ -106,13 +117,12 @@ export const GithubActivity: React.FC = () => {
     setError('');
     try {
       const scope = projectId === -1 ? 'ALL' : projectId;
-      const [commitsData, pullsData, projectsData, pipelinesData, deploymentsData, notifsData] = await Promise.all([
+      const [commitsData, pullsData, projectsData, pipelinesData, deploymentsData] = await Promise.all([
         api.getCommits(scope),
         api.getPullRequests(scope).catch(() => []),
         api.getProjects().catch(() => []),
         api.getPipelineRuns().catch(() => []),
         api.getAllDeployments().catch(() => []),
-        api.getNotifications().catch(() => []),
       ]);
       if (seq !== loadSeqRef.current) return;
       setCommits(commitsData);
@@ -120,13 +130,6 @@ export const GithubActivity: React.FC = () => {
       setProjects((prev) => (prev.length === 0 ? projectsData : prev));
       setPipelines(pipelinesData);
       setDeployments(deploymentsData);
-      setAiNotifications(
-        notifsData.filter(
-          (n) =>
-            !n.read &&
-            (n.type === 'PIPELINE_AI_DIAGNOSIS' || Boolean(n.aiExplanation || n.aiRemediation))
-        )
-      );
     } catch (err) {
       if (seq === loadSeqRef.current) {
         setError(errorMessage(err, 'Failed to load GitHub activity'));
@@ -328,6 +331,7 @@ export const GithubActivity: React.FC = () => {
         setSuccessMsg(summary);
       }
       await loadData();
+      void queryClient.invalidateQueries({ queryKey: notificationKeys.summaries(userId) });
     } catch (err) {
       setError(errorMessage(err, 'Failed to sync GitHub activity'));
     } finally {
@@ -347,6 +351,7 @@ export const GithubActivity: React.FC = () => {
       setPipelines((prev) => prev.map((r) => (r.runId === runId ? updated : r)));
       setSuccessMsg(`AI diagnosis completed for Run #${runId} and notification sent.`);
       await loadData();
+      void queryClient.invalidateQueries({ queryKey: notificationKeys.summaries(userId) });
     } catch (err) {
       setError(errorMessage(err, `Failed to analyze run #${runId}`));
     } finally {
@@ -419,7 +424,11 @@ export const GithubActivity: React.FC = () => {
                 <span>Project scope</span>
                 <select
                   value={projectId}
-                  onChange={(e) => setProjectId(Number(e.target.value))}
+                  onChange={(e) => {
+                    const next = Number(e.target.value);
+                    setProjectId(next);
+                    selectProject(next === -1 ? null : next);
+                  }}
                   className="bg-op-raised border border-op-border text-op-fg text-sm rounded-xl pl-3.5 pr-8 py-2 outline-none focus:border-op-border-strong"
                 >
                   <option value={-1}>All Projects</option>
@@ -431,7 +440,7 @@ export const GithubActivity: React.FC = () => {
                 </select>
               </label>
 
-              {aiNotifications.length > 0 && (
+              {unreadAiCount > 0 && (
                 <Link
                   to="/notifications"
                   className="git-badge-fail inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold hover:opacity-90 transition-opacity"
@@ -439,7 +448,7 @@ export const GithubActivity: React.FC = () => {
                 >
                   <Bell className="h-3.5 w-3.5" />
                   <span>
-                    {aiNotifications.length} AI {aiNotifications.length === 1 ? 'Alert' : 'Alerts'} →
+                    {unreadAiCount} AI {unreadAiCount === 1 ? 'Alert' : 'Alerts'} →
                   </span>
                 </Link>
               )}

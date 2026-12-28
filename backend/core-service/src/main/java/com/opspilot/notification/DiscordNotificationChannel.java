@@ -3,6 +3,7 @@ package com.opspilot.notification;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.opspilot.connector.ConnectorConfig;
 import com.opspilot.entity.Integration;
+import com.opspilot.entity.NotificationDelivery;
 import com.opspilot.entity.NotificationPolicy;
 import com.opspilot.enums.ProviderType;
 import com.opspilot.repository.IntegrationRepository;
@@ -21,7 +22,7 @@ import java.util.List;
 import java.util.Map;
 
 @Component
-public class DiscordNotificationChannel implements NotificationChannel {
+public class DiscordNotificationChannel implements DeliveryAwareNotificationChannel {
 
     private static final Logger log = LoggerFactory.getLogger(DiscordNotificationChannel.class);
     private final RestTemplate restTemplate;
@@ -40,10 +41,20 @@ public class DiscordNotificationChannel implements NotificationChannel {
 
     @Override
     public boolean deliver(String message, NotificationPolicy policy, Object context) {
+        NotificationDelivery delivery = new NotificationDelivery();
+        delivery.setMessage(message);
+        return deliverAttempt(delivery, policy, context).delivered();
+    }
+
+    @Override
+    public ChannelDeliveryResult deliverAttempt(
+            NotificationDelivery delivery,
+            NotificationPolicy policy,
+            Object context) {
         String webhookUrl = resolveDiscordWebhook(policy);
         if (webhookUrl == null || webhookUrl.isBlank()) {
             log.info("No Discord webhook integration configured for project {}, skipping dispatch", policy.getProjectId());
-            return true;
+            return ChannelDeliveryResult.ok();
         }
 
         try {
@@ -52,7 +63,7 @@ public class DiscordNotificationChannel implements NotificationChannel {
 
             Map<String, Object> embed = new HashMap<>();
             embed.put("title", "OpsPilot Incident Alert");
-            embed.put("description", message);
+            embed.put("description", delivery != null ? delivery.getMessage() : "");
             embed.put("color", 15158332); // Red alert color
 
             Map<String, Object> payload = new HashMap<>();
@@ -61,10 +72,11 @@ public class DiscordNotificationChannel implements NotificationChannel {
 
             HttpEntity<String> entity = new HttpEntity<>(objectMapper.writeValueAsString(payload), headers);
             ResponseEntity<String> response = restTemplate.postForEntity(webhookUrl, entity, String.class);
-            return response.getStatusCode().is2xxSuccessful();
+            return ChannelDeliveryHelper.classifyHttpStatus("DISCORD", response.getStatusCode());
         } catch (Exception e) {
-            log.warn("Failed to deliver Discord alert to webhook: {}", e.getMessage());
-            return false;
+            ChannelDeliveryResult result = ChannelDeliveryHelper.classifyException("DISCORD", e);
+            log.warn("Failed to deliver Discord alert for policy {}: {}", policy.getId(), result.errorMessage());
+            return result;
         }
     }
 

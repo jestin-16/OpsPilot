@@ -69,9 +69,28 @@ jobs:
           VITE_GOOGLE_CLIENT_ID: ${{ vars.VITE_GOOGLE_CLIENT_ID || '275211051077-gat8a3o8evorpt66b2lana97ktvj8mko.apps.googleusercontent.com' }}
         run: npm run build
 
+  ai-contracts-ci:
+    name: AI Source Contracts
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install pytest
+        run: python -m pip install --disable-pip-version-check --no-cache-dir pytest
+
+      # Source-only check: requires no model weights, datasets, PyTorch, ONNX, Ollama, or Docker.
+      - name: Run AI source-only contract tests
+        run: python -m pytest -q tests/test_ai_feature_contract.py
+
   deploy-to-host:
     name: Deploy to Production Host Machine
-    needs: [ backend-ci, frontend-ci ]
+    needs: [ backend-ci, frontend-ci, ai-contracts-ci ]
     if: github.ref == 'refs/heads/main'
     runs-on: [ self-hosted, linux ]
     timeout-minutes: 45

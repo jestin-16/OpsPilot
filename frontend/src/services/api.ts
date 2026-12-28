@@ -255,12 +255,51 @@ export interface NotificationItem {
   title?: string;
   aiExplanation?: string;
   aiRemediation?: string;
-  pipelineRunId?: number;
-  projectId?: number;
-  sourceType?: string;
+  pipelineRunId?: number | null;
+  projectId?: number | null;
+  sourceType?: string | null;
   type: string;
   read: boolean;
   createdAt: string;
+}
+
+export interface NotificationItemDto extends NotificationItem {
+  tool?: string;
+  groupCount?: number;
+  groupHasUnread?: boolean;
+  groupLatestCreatedAt?: string | null;
+}
+
+export interface NotificationFeedResponse {
+  items: NotificationItemDto[];
+  nextCursor: string | null;
+  hasMore: boolean;
+}
+
+export interface NotificationSummaryResponse {
+  totalCount: number;
+  unreadCount: number;
+  unreadAiCount: number;
+  latestUnreadAiAlert: NotificationItemDto | null;
+  toolCounts: Record<string, number>;
+}
+
+export interface NotificationFeedParams {
+  projectId?: number | null;
+  cursor?: string | null;
+  limit?: number;
+  unreadOnly?: boolean;
+  tool?: string;
+  search?: string;
+  groupByIncident?: boolean;
+}
+
+export interface NotificationGroupParams {
+  cursor?: string | null;
+  limit?: number;
+  unreadOnly?: boolean;
+  tool?: string;
+  search?: string;
 }
 
 export interface MetricPoint {
@@ -1203,8 +1242,61 @@ export const api = {
   },
 
   // Notifications
-  getNotifications: async (): Promise<NotificationItem[]> => {
-    const res = await axiosInstance.get<NotificationItem[]>('/notifications');
+  getNotifications: async (projectId?: number | null): Promise<NotificationItem[]> => {
+    const res = await axiosInstance.get<NotificationItem[]>('/notifications', {
+      params: projectId != null ? { projectId } : undefined,
+    });
+    return res.data;
+  },
+
+  getNotificationFeed: async (
+    params: NotificationFeedParams = {},
+    signal?: AbortSignal,
+  ): Promise<NotificationFeedResponse> => {
+    const query: Record<string, string | number | boolean> = {};
+    if (params.projectId != null) query.projectId = params.projectId;
+    if (params.cursor) query.cursor = params.cursor;
+    if (params.limit != null) query.limit = params.limit;
+    if (params.unreadOnly) query.unreadOnly = true;
+    if (params.tool && params.tool !== 'all') query.tool = params.tool;
+    const trimmedSearch = params.search?.trim();
+    if (trimmedSearch) query.search = trimmedSearch;
+    if (params.groupByIncident) query.groupByIncident = true;
+    const res = await axiosInstance.get<NotificationFeedResponse>('/notifications/feed', {
+      params: query,
+      signal,
+    });
+    return res.data;
+  },
+
+  getNotificationSummary: async (
+    projectId?: number | null,
+    signal?: AbortSignal,
+  ): Promise<NotificationSummaryResponse> => {
+    const res = await axiosInstance.get<NotificationSummaryResponse>('/notifications/summary', {
+      params: projectId != null ? { projectId } : undefined,
+      signal,
+    });
+    return res.data;
+  },
+
+  getIncidentGroupNotifications: async (
+    projectId: number,
+    incidentId: number,
+    params: NotificationGroupParams = {},
+    signal?: AbortSignal,
+  ): Promise<NotificationFeedResponse> => {
+    const query: Record<string, string | number | boolean> = {};
+    if (params.cursor) query.cursor = params.cursor;
+    if (params.limit != null) query.limit = params.limit;
+    if (params.unreadOnly) query.unreadOnly = true;
+    if (params.tool && params.tool !== 'all') query.tool = params.tool;
+    const trimmedSearch = params.search?.trim();
+    if (trimmedSearch) query.search = trimmedSearch;
+    const res = await axiosInstance.get<NotificationFeedResponse>(
+      `/notifications/groups/${projectId}/${incidentId}`,
+      { params: query, signal },
+    );
     return res.data;
   },
 
@@ -1218,8 +1310,10 @@ export const api = {
     return res.data;
   },
 
-  markAllNotificationsRead: async (): Promise<void> => {
-    await axiosInstance.put('/notifications/read-all');
+  markAllNotificationsRead: async (projectId?: number | null): Promise<void> => {
+    await axiosInstance.put('/notifications/read-all', null, {
+      params: projectId != null ? { projectId } : undefined,
+    });
   },
 
   // Monitoring

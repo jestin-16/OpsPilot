@@ -1,146 +1,186 @@
 """
-Cross-stack AI feature contract test (docs/ANTIGRAVITY_PROMPTS.md #1).
+Source-only cross-stack AI contract tests and negative mutation regressions.
 
-Verifies that FEATURE_MODEL_MAP in ai-service/engine.py stays synchronized with:
-- trained class taxonomy (ai-service/models/model_classes.json)
-- FastAPI routes declared in ai-service/service.py
-- public Spring gateway endpoints in AiAssistantController.java
-- frontend API wrappers in frontend/src/services/api.ts
+Runs without trained model weights, ONNX artifacts, PyTorch, Ollama, Docker,
+or production credentials. For provisioned model artifact verification, run:
+    ai-service/.venv/bin/python -m pytest -q tests/test_ai_model_contract.py
 """
 
 from __future__ import annotations
 
-import ast
 import json
 from pathlib import Path
-import re
+import shutil
+
+import pytest
+
+from ai_contract import (
+    ContractPaths,
+    EXPECTED_TAXONOMY_CLASSES,
+    load_canonical_taxonomy,
+    validate_model_artifacts,
+    validate_source_contracts,
+)
 
 ROOT = Path(__file__).resolve().parent.parent
-ENGINE_PATH = ROOT / "ai-service" / "engine.py"
-SERVICE_PATH = ROOT / "ai-service" / "service.py"
-CLASSES_PATH = ROOT / "ai-service" / "models" / "classes.json"
-CONTROLLER_PATH = (
-    ROOT
-    / "backend"
-    / "observability-service"
-    / "src"
-    / "main"
-    / "java"
-    / "com"
-    / "opspilot"
-    / "controller"
-    / "AiAssistantController.java"
-)
-FRONTEND_API_PATH = ROOT / "frontend" / "src" / "services" / "api.ts"
-
-# Python-only server-to-server endpoints invoked by Java services rather than directly by browsers.
-INTERNAL_ONLY_ENDPOINTS = {
-    "/api/v1/ai/diagnose",
-    "/api/v1/ai/analyze-pipeline",
-    "/api/v1/ai/analyze-error",
-    "/api/v1/ai/agent",
-}
-
-EXPECTED_FEATURE_KEYS = {
-    "log_classification",
-    "deployment_diagnostics",
-    "deployment_risk_assessment",
-    "cicd_pipeline_intelligence",
-    "cross_tool_error_notifications",
-    "kubernetes_pod_monitoring",
-    "docker_runtime_monitoring",
-    "blackbox_synthetic_probes",
-    "prometheus_anomaly_monitoring",
-    "slo_error_budgets",
-    "capacity_aws_cost_optimization",
-    "incident_investigation_remediation",
-    "sovereign_copilot_agent",
-    "drift_and_model_governance",
-}
 
 
-def _load_feature_model_map() -> dict[str, dict]:
-    tree = ast.parse(ENGINE_PATH.read_text(encoding="utf-8"), filename=str(ENGINE_PATH))
-    for node in tree.body:
-        if isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
-            if node.target.id == "FEATURE_MODEL_MAP" and node.value is not None:
-                return ast.literal_eval(node.value)
-        if isinstance(node, ast.Assign):
-            for target in node.targets:
-                if isinstance(target, ast.Name) and target.id == "FEATURE_MODEL_MAP":
-                    return ast.literal_eval(node.value)
-    raise AssertionError("FEATURE_MODEL_MAP not found in ai-service/engine.py")
-
-
-def _load_python_routes() -> set[str]:
-    text = SERVICE_PATH.read_text(encoding="utf-8")
-    return set(re.findall(r'@app\.(?:get|post|put|delete)\("([^"]+)"', text))
-
-
-def _load_spring_routes() -> set[str]:
-    text = CONTROLLER_PATH.read_text(encoding="utf-8")
-    subpaths = re.findall(r'@(?:Get|Post|Put|Delete)Mapping\("([^"]+)"\)', text)
-    return {f"/api/v1/ai{sub}" for sub in subpaths}
-
-
-def test_feature_model_map_keys_classes_and_python_routes() -> None:
-    feature_map = _load_feature_model_map()
-    python_routes = _load_python_routes()
-    classes_payload = json.loads(CLASSES_PATH.read_text(encoding="utf-8"))
-    classes_list = classes_payload["classes"]
-    cat2idx = classes_payload["cat2idx"]
-    assert isinstance(classes_list, list) and len(classes_list) == 22, (
-        f"Expected 22 trained classes, got {len(classes_list)}"
-    )
-    assert cat2idx == {name: idx for idx, name in enumerate(classes_list)}, (
-        "cat2idx mapping in classes.json does not match classes list ordering"
-    )
-    valid_classes = set(classes_list)
-
-    missing_keys = EXPECTED_FEATURE_KEYS - set(feature_map.keys())
-    assert not missing_keys, f"Missing expected FEATURE_MODEL_MAP keys: {sorted(missing_keys)}"
-
-    for key, spec in feature_map.items():
-        assert isinstance(spec.get("feature"), str) and spec["feature"].strip(), f"{key}: missing feature label"
-        endpoints = spec.get("endpoints")
-        models = spec.get("models")
-        classes = spec.get("classes")
-        assert isinstance(endpoints, list) and endpoints, f"{key}: missing endpoints"
-        assert isinstance(models, list) and models, f"{key}: missing models"
-
-        for ep in endpoints:
-            assert ep in python_routes, f"{key}: stale endpoint {ep!r} not found in ai-service/service.py"
-
-        if isinstance(classes, str):
-            assert classes in {"ALL_22_CLASSES", "ALL_21_FAULT_CLASSES"}, f"{key}: unknown class marker {classes!r}"
-        else:
-            assert isinstance(classes, list) and classes, f"{key}: empty classes list"
-            unknown = set(classes) - valid_classes
-            assert not unknown, f"{key}: invalid class names {sorted(unknown)}"
-
-
-def test_public_ai_endpoints_match_spring_controller_and_frontend_api() -> None:
-    feature_map = _load_feature_model_map()
-    spring_routes = _load_spring_routes()
-    frontend_api = FRONTEND_API_PATH.read_text(encoding="utf-8")
-
-    referenced_endpoints = {
-        ep for spec in feature_map.values() for ep in spec["endpoints"]
-    }
-    public_endpoints = referenced_endpoints - INTERNAL_ONLY_ENDPOINTS
-    missing_in_spring = public_endpoints - spring_routes
-    assert not missing_in_spring, (
-        f"Public FEATURE_MODEL_MAP endpoints missing from AiAssistantController: {sorted(missing_in_spring)}"
-    )
-
-    for suffix in (
-        "/ai/health",
-        "/ai/metrics",
-        "/ai/capabilities",
-        "/ai/assess-risk",
-        "/ai/drift-check",
-        "/ai/classify/batch",
+def _copy_contract_fixture(tmp_path: Path) -> ContractPaths:
+    src = ContractPaths.from_root(ROOT)
+    dst_root = tmp_path / "repo"
+    dst = ContractPaths.from_root(dst_root)
+    for src_file, dst_file in (
+        (src.taxonomy, dst.taxonomy),
+        (src.engine, dst.engine),
+        (src.service, dst.service),
+        (src.spring_controller, dst.spring_controller),
+        (src.frontend_api, dst.frontend_api),
     ):
-        assert f"'{suffix}'" in frontend_api or f"`{suffix}`" in frontend_api, (
-            f"Frontend api.ts missing wrapper for {suffix}"
+        dst_file.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(src_file, dst_file)
+    return dst
+
+
+def test_source_only_taxonomy_and_cross_stack_contracts() -> None:
+    paths = ContractPaths.from_root(ROOT)
+    classes = load_canonical_taxonomy(paths.taxonomy)
+    assert len(classes) == 22
+    assert len(set(classes)) == 22
+    assert tuple(classes) == EXPECTED_TAXONOMY_CLASSES
+    validate_source_contracts(paths)
+
+
+def test_negative_swapped_class_indices_fail(tmp_path: Path) -> None:
+    paths = _copy_contract_fixture(tmp_path)
+    payload = json.loads(paths.taxonomy.read_text(encoding="utf-8"))
+    first, second = payload["classes"][0], payload["classes"][1]
+    payload["cat2idx"][first], payload["cat2idx"][second] = (
+        payload["cat2idx"][second],
+        payload["cat2idx"][first],
+    )
+    paths.taxonomy.write_text(json.dumps(payload), encoding="utf-8")
+
+    with pytest.raises(AssertionError, match="cat2idx mismatch"):
+        validate_source_contracts(paths)
+
+    # Also prove swapping order in BOTH classes[] and cat2idx fails against canonical ordering.
+    payload["classes"][0], payload["classes"][1] = second, first
+    paths.taxonomy.write_text(json.dumps(payload), encoding="utf-8")
+    with pytest.raises(AssertionError, match="class ordering mismatch"):
+        validate_source_contracts(paths)
+
+
+def test_negative_missing_trained_class_fails(tmp_path: Path) -> None:
+    paths = _copy_contract_fixture(tmp_path)
+    payload = json.loads(paths.taxonomy.read_text(encoding="utf-8"))
+    dropped = payload["classes"].pop()
+    payload["cat2idx"].pop(dropped)
+    payload["class_count"] = len(payload["classes"])
+    paths.taxonomy.write_text(json.dumps(payload), encoding="utf-8")
+
+    with pytest.raises(AssertionError, match="missing="):
+        validate_source_contracts(paths)
+
+    # Also verify model-backed validator catches a missing class in classes.json.
+    models_dir = tmp_path / "models"
+    models_dir.mkdir()
+    (models_dir / "classes.json").write_text(
+        json.dumps({"classes": payload["classes"], "cat2idx": payload["cat2idx"]}),
+        encoding="utf-8",
+    )
+    with pytest.raises(AssertionError, match="missing="):
+        validate_model_artifacts(
+            models_dir,
+            ContractPaths.from_root(ROOT).taxonomy,
+            require_weights=False,
         )
+
+
+def test_negative_duplicate_label_fails(tmp_path: Path) -> None:
+    paths = _copy_contract_fixture(tmp_path)
+    payload = json.loads(paths.taxonomy.read_text(encoding="utf-8"))
+    payload["classes"][-1] = payload["classes"][0]
+    paths.taxonomy.write_text(json.dumps(payload), encoding="utf-8")
+
+    with pytest.raises(AssertionError, match="duplicate class labels"):
+        validate_source_contracts(paths)
+
+
+def test_negative_feature_referencing_unknown_class_fails(tmp_path: Path) -> None:
+    paths = _copy_contract_fixture(tmp_path)
+    engine_text = paths.engine.read_text(encoding="utf-8")
+    assert '"METRIC_ANOMALY_SPIKE"' in engine_text
+    paths.engine.write_text(
+        engine_text.replace('"METRIC_ANOMALY_SPIKE"', '"UNKNOWN_SYNTHETIC_CLASS"', 1),
+        encoding="utf-8",
+    )
+
+    with pytest.raises(AssertionError, match="unknown class names"):
+        validate_source_contracts(paths)
+
+
+def test_negative_removed_python_endpoint_fails(tmp_path: Path) -> None:
+    paths = _copy_contract_fixture(tmp_path)
+    service_text = paths.service.read_text(encoding="utf-8")
+    target = '@app.post("/api/v1/ai/assess-risk", response_model=RiskAssessmentResponse)'
+    assert target in service_text
+    paths.service.write_text(service_text.replace(target, '# removed endpoint', 1), encoding="utf-8")
+
+    with pytest.raises(AssertionError, match="/api/v1/ai/assess-risk"):
+        validate_source_contracts(paths)
+
+
+def test_negative_changed_spring_endpoint_fails(tmp_path: Path) -> None:
+    paths = _copy_contract_fixture(tmp_path)
+    controller_text = paths.spring_controller.read_text(encoding="utf-8")
+    target = '@GetMapping("/capabilities")'
+    assert target in controller_text
+    paths.spring_controller.write_text(
+        controller_text.replace(target, '@GetMapping("/capabilities-renamed")', 1),
+        encoding="utf-8",
+    )
+
+    with pytest.raises(AssertionError, match="/api/v1/ai/capabilities"):
+        validate_source_contracts(paths)
+
+    # Also verify HTTP method drift fails.
+    paths.spring_controller.write_text(
+        controller_text.replace(target, '@PostMapping("/capabilities")', 1),
+        encoding="utf-8",
+    )
+    with pytest.raises(AssertionError, match="HTTP method mismatch"):
+        validate_source_contracts(paths)
+
+
+def test_negative_inconsistent_frontend_wrapper_fails(tmp_path: Path) -> None:
+    paths = _copy_contract_fixture(tmp_path)
+    api_text = paths.frontend_api.read_text(encoding="utf-8")
+    target = "axiosInstance.get('/ai/capabilities')"
+    assert target in api_text
+    paths.frontend_api.write_text(
+        api_text.replace(target, "axiosInstance.post('/ai/capabilities')", 1),
+        encoding="utf-8",
+    )
+
+    with pytest.raises(AssertionError, match="HTTP method mismatch"):
+        validate_source_contracts(paths)
+
+    # Also verify calling an internal-only endpoint directly fails.
+    paths.frontend_api.write_text(
+        api_text.replace(target, "axiosInstance.post('/ai/agent')", 1),
+        encoding="utf-8",
+    )
+    with pytest.raises(AssertionError, match="internal-only"):
+        validate_source_contracts(paths)
+
+
+def test_negative_missing_model_artifacts_produce_explicit_failure(tmp_path: Path) -> None:
+    canonical_taxonomy = ContractPaths.from_root(ROOT).taxonomy
+    absent_dir = tmp_path / "no-models-here"
+    with pytest.raises(AssertionError, match="model directory not provisioned"):
+        validate_model_artifacts(absent_dir, canonical_taxonomy, require_weights=True)
+
+    empty_dir = tmp_path / "empty-models"
+    empty_dir.mkdir()
+    with pytest.raises(AssertionError, match="missing or empty required artifacts"):
+        validate_model_artifacts(empty_dir, canonical_taxonomy, require_weights=True)

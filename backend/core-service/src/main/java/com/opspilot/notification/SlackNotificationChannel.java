@@ -3,6 +3,7 @@ package com.opspilot.notification;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.opspilot.connector.ConnectorConfig;
 import com.opspilot.entity.Integration;
+import com.opspilot.entity.NotificationDelivery;
 import com.opspilot.entity.NotificationPolicy;
 import com.opspilot.enums.ProviderType;
 import com.opspilot.repository.IntegrationRepository;
@@ -21,7 +22,7 @@ import java.util.List;
 import java.util.Map;
 
 @Component
-public class SlackNotificationChannel implements NotificationChannel {
+public class SlackNotificationChannel implements DeliveryAwareNotificationChannel {
 
     private static final Logger log = LoggerFactory.getLogger(SlackNotificationChannel.class);
     private final RestTemplate restTemplate;
@@ -40,10 +41,20 @@ public class SlackNotificationChannel implements NotificationChannel {
 
     @Override
     public boolean deliver(String message, NotificationPolicy policy, Object context) {
+        NotificationDelivery delivery = new NotificationDelivery();
+        delivery.setMessage(message);
+        return deliverAttempt(delivery, policy, context).delivered();
+    }
+
+    @Override
+    public ChannelDeliveryResult deliverAttempt(
+            NotificationDelivery delivery,
+            NotificationPolicy policy,
+            Object context) {
         String webhookUrl = resolveSlackWebhook(policy);
         if (webhookUrl == null || webhookUrl.isBlank()) {
             log.info("No Slack webhook integration configured for project {}, skipping dispatch", policy.getProjectId());
-            return true;
+            return ChannelDeliveryResult.ok();
         }
 
         try {
@@ -51,14 +62,15 @@ public class SlackNotificationChannel implements NotificationChannel {
             headers.setContentType(MediaType.APPLICATION_JSON);
 
             Map<String, Object> payload = new HashMap<>();
-            payload.put("text", "🚨 *[OpsPilot Alert]* " + message);
+            payload.put("text", "🚨 *[OpsPilot Alert]* " + (delivery != null ? delivery.getMessage() : ""));
 
             HttpEntity<String> entity = new HttpEntity<>(objectMapper.writeValueAsString(payload), headers);
             ResponseEntity<String> response = restTemplate.postForEntity(webhookUrl, entity, String.class);
-            return response.getStatusCode().is2xxSuccessful();
+            return ChannelDeliveryHelper.classifyHttpStatus("SLACK", response.getStatusCode());
         } catch (Exception e) {
-            log.warn("Failed to deliver Slack alert to webhook: {}", e.getMessage());
-            return false;
+            ChannelDeliveryResult result = ChannelDeliveryHelper.classifyException("SLACK", e);
+            log.warn("Failed to deliver Slack alert for policy {}: {}", policy.getId(), result.errorMessage());
+            return result;
         }
     }
 

@@ -273,4 +273,10 @@ class InAppNotificationChannelTest {
         NotificationEntity nullMsg = captor.getAllValues().get(1);
         assertEquals("Alert triggered", nullMsg.getMessage());
     }
+
+    @Test
+    void deliver_rejectsNullContextAndWritesNothing() {
+        assertThrows(IllegalArgumentException.class, () -> channel.deliver("Orphan message", policy, null));
+        verify(notificationRepository, never()).save(any());
+    }
 }

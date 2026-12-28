@@ -3,8 +3,10 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
 import { MemoryRouter } from 'react-router-dom';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { LiveOperations } from './LiveOperations';
 import { api } from '../services/api';
+import { ProjectContext, type ProjectContextValue } from '../context/ProjectContext';
 
 vi.mock('../components/SidebarLayout', () => ({
   SidebarLayout: ({ children }: { children: React.ReactNode }) => (
@@ -27,6 +29,7 @@ vi.mock('../services/api', () => ({
     getIncidents: vi.fn(),
     getAllDeployments: vi.fn(),
     getNotifications: vi.fn(),
+    getNotificationFeed: vi.fn(),
   },
 }));
 
@@ -96,30 +99,69 @@ describe('LiveOperations Page', () => {
         actor: 'Ada',
       },
     ]);
-    vi.mocked(api.getNotifications).mockResolvedValue([]);
+    vi.mocked(api.getNotificationFeed).mockResolvedValue({
+      items: [],
+      nextCursor: null,
+      hasMore: false,
+    });
   });
 
-  it('renders LIVE stream, clickable deployment/incident links, and pause toggle', async () => {
+  it('renders LIVE stream, fetches newest 10 notifications only, supports project scoping, and toggles pause', async () => {
     const user = userEvent.setup();
-    render(
-      <MemoryRouter>
-        <LiveOperations />
-      </MemoryRouter>
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const projectValue: ProjectContextValue = {
+      projects: [],
+      projectsLoading: false,
+      projectsError: false,
+      currentProject: null,
+      currentProjectId: null,
+      selectProject: vi.fn(),
+      refreshProjects: vi.fn().mockResolvedValue(undefined),
+    };
+    const { rerender } = render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter>
+          <ProjectContext.Provider value={projectValue}>
+            <LiveOperations />
+          </ProjectContext.Provider>
+        </MemoryRouter>
+      </QueryClientProvider>,
     );
 
     await waitFor(() => {
       expect(screen.getByText('LIVE')).toBeInTheDocument();
     });
+    expect(api.getNotifications).not.toHaveBeenCalled();
+    expect(api.getNotificationFeed).toHaveBeenCalledWith(
+      { projectId: null, limit: 10 },
+      expect.any(AbortSignal),
+    );
 
     expect(screen.getByText('Timeout reaching upstream gateway')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Checkout - v1\.9\.2/i })).toHaveAttribute(
       'href',
-      '/deployments/44'
+      '/deployments/44',
     );
     expect(screen.getByRole('link', { name: /Gateway timeout spike/i })).toHaveAttribute(
       'href',
-      '/incidents?incident=12'
+      '/incidents?incident=12',
     );
+
+    rerender(
+      <QueryClientProvider client={client}>
+        <MemoryRouter>
+          <ProjectContext.Provider value={{ ...projectValue, currentProjectId: 5 }}>
+            <LiveOperations />
+          </ProjectContext.Provider>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    await waitFor(() => {
+      expect(api.getNotificationFeed).toHaveBeenCalledWith(
+        { projectId: 5, limit: 10 },
+        expect.any(AbortSignal),
+      );
+    });
 
     const toggle = screen.getByRole('button', { name: /pause stream/i });
     expect(toggle).toHaveAttribute('aria-pressed', 'false');
@@ -127,7 +169,7 @@ describe('LiveOperations Page', () => {
     expect(screen.getByText('PAUSED')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /resume live stream/i })).toHaveAttribute(
       'aria-pressed',
-      'true'
+      'true',
     );
   });
 });

@@ -150,7 +150,30 @@
 ## External Blockers
 - Live external Kubernetes cluster, live Docker daemon remediation, live AWS Cost Explorer IAM credentials, live Ollama daemon in Compose, and 7-day production Prometheus/risk-check calibration.
 
+## 2026-12-28 Checkpoint — Part A Delivery Reliability Fixes & Task 4A Reproducible AI Contracts
+
+- **Part A (Task 3 corrections) — VERIFIED:**
+  - `NotificationDeliveryClaimRepository.java` & `NotificationDispatcher.java`: Switched default retry sweeping to just-in-time single-row claiming (`DEFAULT_CLAIM_CHUNK_SIZE = 1`, total sweep bounded at `100`) so unsent queued rows never lose retry budget on worker stalls/crashes. Added atomic pre-dispatch `prepareForExternalDispatch(...)` (`UPDATE ... FROM notification_policies ... RETURNING`, checking `status = 'RETRYING'`, `claim_token`, unexpired `lease_expires_at > now`, `enabled = TRUE`, channel membership, and unchanged `project_id`, renewing the bounded 2-minute lease and returning fresh policy config) plus fenced `cancelIfStillOwned(...)` and `status = 'RETRYING'` guard on `finalizeClaimedDelivery(...)`.
+  - `NotificationRetryReliabilityPostgresTest.java`: Isolated every test, V38→V39 upgrade, and 50,000-row benchmark + `DROP INDEX`/`CREATE INDEX` comparison inside uniquely generated schemas unconditionally dropped in `finally` / `@AfterAll` (verified cleanup even on `AssertionError` and zero impact on an unrelated sentinel schema). Added permanent regressions for stale-worker reclaim/expiry and mid-batch policy disable/delete/channel-remove/project-change/config-update.
+  - Updated `docs/NOTIFICATION_DELIVERY_RELIABILITY.md` with exact at-least-once semantics (no universal exactly-once claim) and new PG15 measurements (`291` vs `728` buffer hits, −60.0%; `5.873 ms` vs `10.315 ms` low-load / `20.870 ms` vs `18.965 ms` loaded; sweeps `[27, 26, 25] ms`).
+- **Part B (Task 4A — Reproducible AI Contracts & CI) — VERIFIED:**
+  - Reproduced original clean-checkout failure in temporary tracked-file copy without `ai-service/models/`: `1 failed, 1 passed` (`FileNotFoundError` at `tests/test_ai_feature_contract.py:89`).
+  - Added canonical version-controlled taxonomy `ai-service/contracts/aiops_taxonomy.json` (22 unique classes, exact ordering, `cat2idx`, outside ignored `ai-service/models/`).
+  - Extracted stdlib-only validator `tests/ai_contract.py` with independent canonical expectations.
+  - Split tests into source-only `tests/test_ai_feature_contract.py` (`9` tests including negative regressions for swapped indices, missing class, duplicate label, unknown class, removed Python route, changed Spring endpoint/method, inconsistent frontend wrapper, and missing artifact diagnostics) and explicit model-backed `tests/test_ai_model_contract.py` (`1` test; fails explicitly when artifacts are absent — never skips silently).
+  - Added lightweight `ai-contracts` job to `.github/workflows/ci.yml` and `ai-contracts-ci` (required by `deploy-to-host.needs`) to `.github/workflows/ci-cd.yml`; validated both YAML files locally without triggering Actions or modifying deployment logic (Task 4B untouched).
+  - Updated `tests/README.md` and `docs/AI_FEATURE_MAP.md`.
+- **Verified Counts (2026-12-28):**
+  - Maven `package` (default H2): `shared-lib` `285/0/0`, `core-service` `236/0/4` skipped (PG15), `observability-service` `222/0/5` skipped (PG15/bench), `log-watcher-service` `22/0/0`.
+  - Disposable PG15: `NotificationRetryReliabilityPostgresTest` `4/0/0`, `NotificationReadStatePostgresTest` `4/0/0` (zero leftover `opspilot_%` schemas; disposable container stopped/removed).
+  - Frontend: `oxlint` `0` errors / `0` warnings (`189` files), Vitest `42/42` files / `333/333` passed (`24.55s`), `tsc -b && vite build` PASS (`980ms`).
+  - AI contracts (local): `tests/test_ai_feature_contract.py` `9/9` passed, `tests/test_ai_model_contract.py` `1/1` passed.
+  - AI contracts (clean temp copy without `ai-service/models/`): source-only `9/9` passed (exit `0`), model-backed `0/1` failed explicitly with missing-directory diagnostic (exit `1`).
+  - AI service (`OLLAMA_BASE_URL=''`): `30/30` passed (`2` warnings).
+  - Isolated Phase 2 browser E2E (`tests/test_phase2_e2e.py`): `8/8` passed (`100.13s`).
+
 ## Next Steps (When External Dependencies Are Available or Next Pass)
-1. Re-run `tests/test_phase2_e2e.py` whenever Phase 2 modules change; install `selenium` only if legacy suites are still needed.
-2. Execute live adapter validation once external Kubernetes, Docker remediation, AWS Cost Explorer, or Ollama endpoints are provisioned.
-3. Run 7-day production calibration against real Prometheus traffic and pre-deploy risk checks before claiming production accuracy on the 22-class model.
+1. Task 4B: tighten release health checks and full-range changed-service detection in `.github/workflows/ci-cd.yml`.
+2. Re-run `tests/test_phase2_e2e.py` whenever Phase 2 modules change; install `selenium` only if legacy suites are still needed.
+3. Execute live adapter validation once external Kubernetes, Docker remediation, AWS Cost Explorer, or Ollama endpoints are provisioned.
+4. Run 7-day production calibration against real Prometheus traffic and pre-deploy risk checks before claiming production accuracy on the 22-class model.

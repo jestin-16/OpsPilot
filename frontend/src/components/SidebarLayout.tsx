@@ -1,7 +1,12 @@
-import React, { useEffect, useState, useCallback, useMemo } from 'react';
+import React, { useEffect, useState, useMemo, useRef } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { api, type NotificationItem } from '../services/api';
+import { getNotificationDestination } from '../lib/notificationRouting';
+import {
+  useMarkNotificationReadMutation,
+  useNotificationSummary,
+} from '../hooks/useNotifications';
+import { isAuthorizationError } from '../lib/notificationEvents';
 import {
   LayoutDashboard,
   Rocket,
@@ -77,9 +82,10 @@ export const SidebarLayout: React.FC<{ children: React.ReactNode }> = ({ childre
   const { user, logout } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
-  const [unreadCount, setUnreadCount] = useState(0);
-  const [latestAiAlert, setLatestAiAlert] = useState<NotificationItem | null>(null);
-  const [dismissedAlertId, setDismissedAlertId] = useState<number | null>(null);
+  const userId = user?.id ?? null;
+  const [optimisticallyDismissedId, setOptimisticallyDismissedId] = useState<number | null>(null);
+  const [dismissingId, setDismissingId] = useState<number | null>(null);
+  const [dismissError, setDismissError] = useState('');
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
     try {
@@ -93,6 +99,15 @@ export const SidebarLayout: React.FC<{ children: React.ReactNode }> = ({ childre
   const { currentProject, currentProjectId, selectProject } = useProject();
   const { data: projectIntegrations = [] } = useProjectIntegrations(currentProjectId, false);
   const pid = currentProjectId;
+  const scopeVersionRef = useRef(0);
+  const activeProjectIdRef = useRef<number | null>(currentProjectId);
+  const activeUserIdRef = useRef<number | null>(userId);
+
+  const summaryQuery = useNotificationSummary(currentProjectId, {
+    enabled: Boolean(user),
+    refetchInterval: user && location.pathname !== '/notifications' ? 20_000 : false,
+  });
+  const markReadMutation = useMarkNotificationReadMutation();
 
   useEffect(() => {
     try {
@@ -102,39 +117,33 @@ export const SidebarLayout: React.FC<{ children: React.ReactNode }> = ({ childre
     }
   }, [sidebarCollapsed]);
 
-  const fetchUnreadCount = useCallback(async () => {
-    if (!user) return;
-    try {
-      const data = await api.getNotifications();
-      if (Array.isArray(data)) {
-        const unreadItems = data.filter(
-          (n) => !n.read && !(n as unknown as { isRead?: boolean }).isRead
-        );
-        setUnreadCount(unreadItems.length);
-        const aiAlert = unreadItems.find(
-          (n) => n.type === 'PIPELINE_AI_DIAGNOSIS' || Boolean(n.aiExplanation || n.aiRemediation)
-        );
-        setLatestAiAlert(aiAlert ?? null);
-      }
-    } catch {
-      // The badge is best-effort
+  useEffect(() => {
+    const projectChanged = activeProjectIdRef.current !== currentProjectId;
+    const userChanged = activeUserIdRef.current !== userId;
+    if (projectChanged || userChanged) {
+      activeProjectIdRef.current = currentProjectId;
+      activeUserIdRef.current = userId;
+      scopeVersionRef.current += 1;
+      setOptimisticallyDismissedId(null);
+      setDismissingId(null);
+      setDismissError('');
     }
-  }, [user]);
+  }, [currentProjectId, userId]);
 
   useEffect(() => {
     setMobileNavOpen(false);
   }, [location.pathname]);
 
   useEffect(() => {
-    if (!user) return;
-    fetchUnreadCount();
-    const interval = setInterval(() => {
-      if (typeof document !== 'undefined' && document.hidden) return;
-      if (location.pathname === '/notifications') return;
-      fetchUnreadCount();
-    }, 20000);
-    return () => clearInterval(interval);
-  }, [user, fetchUnreadCount, location.pathname]);
+    if (isAuthorizationError(summaryQuery.error)) {
+      setOptimisticallyDismissedId(null);
+      setDismissingId(null);
+      setDismissError('');
+    }
+  }, [summaryQuery.error]);
+
+  const unreadCount = summaryQuery.isError ? 0 : (summaryQuery.data?.unreadCount ?? 0);
+  const latestAiAlert = summaryQuery.isError ? null : (summaryQuery.data?.latestUnreadAiAlert ?? null);
 
   const handleLogout = () => {
     logout();
@@ -431,7 +440,7 @@ export const SidebarLayout: React.FC<{ children: React.ReactNode }> = ({ childre
           </header>
 
           {/* Live AI Pipeline Failure Notification Banner */}
-          {latestAiAlert && latestAiAlert.notificationId !== dismissedAlertId && location.pathname !== '/notifications' && (
+          {latestAiAlert && latestAiAlert.notificationId !== optimisticallyDismissedId && location.pathname !== '/notifications' && (
             <div
               role="alert"
               className="mb-5 rounded-2xl border border-rose-500/35 bg-gradient-to-r from-rose-500/10 via-op-surface to-op-raised p-3.5 text-xs shadow-xs"
@@ -448,32 +457,63 @@ export const SidebarLayout: React.FC<{ children: React.ReactNode }> = ({ childre
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
                   <Link
-                    to={
-                      latestAiAlert.pipelineRunId
-                        ? `/github?tab=actions&runId=${latestAiAlert.pipelineRunId}`
-                        : '/notifications'
-                    }
+                    to={getNotificationDestination(latestAiAlert)}
                     className="rounded-lg border border-rose-500/30 bg-rose-500/15 px-2.5 py-1 font-semibold text-rose-500 hover:bg-rose-500/25 transition-colors"
                   >
                     Inspect &amp; Rectify
                   </Link>
                   <button
                     type="button"
+                    disabled={dismissingId === latestAiAlert.notificationId}
                     onClick={async () => {
-                      setDismissedAlertId(latestAiAlert.notificationId);
+                      const targetId = latestAiAlert.notificationId;
+                      const scopeVersion = scopeVersionRef.current;
+                      const reqProjectId = currentProjectId;
+                      const reqUserId = user?.id ?? null;
+                      setDismissError('');
+                      setDismissingId(targetId);
+                      setOptimisticallyDismissedId(targetId);
                       try {
-                        await api.markNotificationRead(latestAiAlert.notificationId);
-                        setUnreadCount((c) => Math.max(0, c - 1));
+                        await markReadMutation.mutateAsync({
+                          notificationId: targetId,
+                          projectId: reqProjectId,
+                          knownItem: latestAiAlert,
+                        });
+                        if (
+                          scopeVersion !== scopeVersionRef.current ||
+                          reqProjectId !== activeProjectIdRef.current ||
+                          reqUserId !== activeUserIdRef.current
+                        ) {
+                          return;
+                        }
+                        setOptimisticallyDismissedId((cur) => (cur === targetId ? null : cur));
                       } catch {
-                        // Best-effort
+                        if (
+                          scopeVersion !== scopeVersionRef.current ||
+                          reqProjectId !== activeProjectIdRef.current ||
+                          reqUserId !== activeUserIdRef.current
+                        ) {
+                          return;
+                        }
+                        setOptimisticallyDismissedId((cur) => (cur === targetId ? null : cur));
+                        setDismissError('Failed to dismiss alert. Please try again.');
+                      } finally {
+                        if (scopeVersion === scopeVersionRef.current) {
+                          setDismissingId((cur) => (cur === targetId ? null : cur));
+                        }
                       }
                     }}
-                    className="rounded-lg border border-op-border bg-op-surface px-2 py-1 text-op-muted hover:text-op-fg"
+                    className="rounded-lg border border-op-border bg-op-surface px-2 py-1 text-op-muted hover:text-op-fg disabled:opacity-50"
                   >
                     Dismiss
                   </button>
                 </div>
               </div>
+              {dismissError && (
+                <p className="mt-1.5 text-[11px] font-medium text-rose-500">
+                  {dismissError}
+                </p>
+              )}
               {latestAiAlert.aiExplanation && (
                 <p className="mt-1.5 text-[11px] text-op-muted line-clamp-2">
                   <strong className="text-op-fg">Cause:</strong> {latestAiAlert.aiExplanation.replace(/\*\*|`/g, '')}

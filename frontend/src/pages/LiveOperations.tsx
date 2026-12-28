@@ -1,18 +1,22 @@
 import { RESOLVED_STATUSES, summarizeResources } from '../lib/dashboardUtils';
 import { OperationalInsights } from '../components/OperationalInsights';
-import React, { useEffect, useState, useCallback, useMemo } from 'react';
+import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { SidebarLayout } from '../components/SidebarLayout';
+import { useProject } from '../context/ProjectContext';
 import {
   api,
   type LogEntry,
   type Deployment,
-  type NotificationItem,
   type PlatformResource,
   type InfrastructureEvent,
   type Alert,
   type Incident,
 } from '../services/api';
+import {
+  NOTIFICATION_RECENT_LIMIT,
+  useRecentNotifications,
+} from '../hooks/useNotifications';
 import { Card } from '../components/Card';
 import { Badge } from '../components/Badge';
 import { deploymentStatusVariant } from '../lib/deployments';
@@ -40,6 +44,7 @@ const liveStreamKey = (item: LogEntry | InfrastructureEvent): string =>
   'logId' in item ? `log-${item.logId}` : `evt-${item.id}`;
 
 export const LiveOperations: React.FC = () => {
+  const { currentProjectId } = useProject();
   const [connStatus, setConnStatus] = useState<ConnectionStatus>('RECONNECTING');
   const [pollingPaused, setPollingPaused] = useState(false);
 
@@ -49,9 +54,22 @@ export const LiveOperations: React.FC = () => {
   const [alerts, setAlerts] = useState<Alert[]>([]);
   const [incidents, setIncidents] = useState<Incident[]>([]);
   const [deployments, setDeployments] = useState<Deployment[]>([]);
-  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+  const [dataFailures, setDataFailures] = useState<number | null>(null);
+
+  const recentNotificationsQuery = useRecentNotifications(currentProjectId, {
+    limit: NOTIFICATION_RECENT_LIMIT,
+    enabled: !pollingPaused,
+    refetchInterval: pollingPaused ? false : 5_000,
+  });
+  const notifications = useMemo(
+    () => (recentNotificationsQuery.isError ? [] : (recentNotificationsQuery.data?.items ?? [])),
+    [recentNotificationsQuery.isError, recentNotificationsQuery.data?.items],
+  );
+
+  const fetchSeqRef = useRef(0);
 
   const fetchAllData = useCallback(async (signal: AbortSignal) => {
+    const seq = ++fetchSeqRef.current;
     let failures = 0;
     const unavailable = () => {
       failures++;
@@ -65,7 +83,6 @@ export const LiveOperations: React.FC = () => {
         alertsData,
         incidentsData,
         deploymentsData,
-        notificationsData,
       ] = await Promise.all([
         api.getResources().catch(unavailable),
         api.getLogs({ limit: 20 }).catch(unavailable),
@@ -73,23 +90,30 @@ export const LiveOperations: React.FC = () => {
         api.getAlerts().catch(unavailable),
         api.getIncidents().catch(unavailable),
         api.getAllDeployments().catch(unavailable),
-        api.getNotifications().catch(unavailable),
       ]);
 
-      if (signal.aborted) return;
+      if (signal.aborted || seq !== fetchSeqRef.current) {
+        return;
+      }
       setResources(resourcesData);
       setLogs(logsData);
       setEvents(eventsData);
       setAlerts(alertsData);
       setIncidents(incidentsData);
       setDeployments(deploymentsData);
-      setNotifications(notificationsData);
-
-      setConnStatus(failures === 7 ? 'OFFLINE' : failures ? 'PARTIAL' : 'LIVE');
+      setDataFailures(failures);
     } catch {
-      if (!signal.aborted) setConnStatus('OFFLINE');
+      if (!signal.aborted && seq === fetchSeqRef.current) {
+        setDataFailures(6);
+      }
     }
   }, []);
+
+  useEffect(() => {
+    if (dataFailures == null) return;
+    const totalFailures = dataFailures + (recentNotificationsQuery.isError ? 1 : 0);
+    setConnStatus(totalFailures === 7 ? 'OFFLINE' : totalFailures > 0 ? 'PARTIAL' : 'LIVE');
+  }, [dataFailures, recentNotificationsQuery.isError]);
 
   useEffect(() => {
     const controller = new AbortController();

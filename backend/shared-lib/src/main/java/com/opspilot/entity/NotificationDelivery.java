@@ -15,7 +15,7 @@ public class NotificationDelivery {
     private Long policyId;
 
     @Column(name = "event_id")
-    private String eventId; 
+    private String eventId;
 
     @Column(nullable = false)
     private String channel;
@@ -24,7 +24,7 @@ public class NotificationDelivery {
     private String message;
 
     @Column(nullable = false)
-    private String status; // PENDING, DELIVERED, FAILED
+    private String status; // PENDING, RETRYING, DELIVERED, FAILED, FAILED_PERMANENT, CANCELLED
 
     @Column(name = "retry_count")
     private Integer retryCount = 0;
@@ -34,6 +34,15 @@ public class NotificationDelivery {
 
     @Column(name = "error_message", columnDefinition = "TEXT")
     private String errorMessage;
+
+    @Column(name = "claimed_at")
+    private LocalDateTime claimedAt;
+
+    @Column(name = "claim_token", length = 64)
+    private String claimToken;
+
+    @Column(name = "lease_expires_at")
+    private LocalDateTime leaseExpiresAt;
 
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
@@ -61,4 +70,13 @@ public class NotificationDelivery {
 
     public String getErrorMessage() { return errorMessage; }
     public void setErrorMessage(String errorMessage) { this.errorMessage = errorMessage; }
+
+    public LocalDateTime getClaimedAt() { return claimedAt; }
+    public void setClaimedAt(LocalDateTime claimedAt) { this.claimedAt = claimedAt; }
+
+    public String getClaimToken() { return claimToken; }
+    public void setClaimToken(String claimToken) { this.claimToken = claimToken; }
+
+    public LocalDateTime getLeaseExpiresAt() { return leaseExpiresAt; }
+    public void setLeaseExpiresAt(LocalDateTime leaseExpiresAt) { this.leaseExpiresAt = leaseExpiresAt; }
 }

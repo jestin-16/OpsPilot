@@ -1,7 +1,7 @@
-import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { SidebarLayout } from '../components/SidebarLayout';
-import { api, type NotificationItem } from '../services/api';
+import { type NotificationItemDto } from '../services/api';
 import { useProject } from '../context/ProjectContext';
 import {
   Activity,
@@ -25,325 +25,300 @@ import {
 import { errorMessage } from '../services/projectApi';
 import { openAiCopilot } from '../lib/copilotEvents';
 import { RichInlineText } from '../components/git/PipelineLogInspector';
+import {
+  classifyTool,
+  getGuidedRemediationPath,
+  getIncidentInvestigationPath,
+  type NotificationToolIconKey,
+  type NotificationToolTab,
+} from '../lib/notificationRouting';
+import {
+  NOTIFICATION_DEFAULT_PAGE_SIZE,
+  useAnalyzeNotificationMutation,
+  useIncidentGroupNotifications,
+  useMarkAllNotificationsReadMutation,
+  useMarkNotificationReadMutation,
+  useNotificationFeed,
+  useNotificationSummary,
+  useOptionalNotificationUserId,
+} from '../hooks/useNotifications';
+import { getNotificationErrorStatus, isAuthorizationError } from '../lib/notificationEvents';
 
-type ToolTab = 'all' | 'cicd' | 'kubernetes' | 'docker' | 'blackbox' | 'logs' | 'deployments' | 'metrics';
+type ToolTab = NotificationToolTab;
 
-interface ToolMeta {
-  tab: Exclude<ToolTab, 'all'>;
-  label: string;
-  badgeClass: string;
-  deepLinkPath: string;
-  deepLinkLabel: string;
-  icon: React.ReactNode;
-}
+const SEARCH_DEBOUNCE_MS = 300;
 
-function classifyTool(n: NotificationItem): ToolMeta {
-  const raw = `${n.sourceType ?? ''} ${n.type ?? ''} ${n.title ?? ''} ${n.message ?? ''}`.toUpperCase();
-  const source = n.sourceType?.trim().toUpperCase() ?? '';
-  const type = n.type?.trim().toUpperCase() ?? '';
-
-  const cicdMeta = (): ToolMeta => {
-    const isExternalNonGithub =
-      source === 'GITLAB' ||
-      source === 'GITLAB_CI' ||
-      source === 'JENKINS' ||
-      (source !== 'GITHUB_ACTIONS' &&
-        source !== 'GITHUB' &&
-        source !== 'PULL_REQUEST' &&
-        (raw.includes('GITLAB') || raw.includes('JENKINS')));
-    if (isExternalNonGithub) {
-      return {
-        tab: 'cicd',
-        label: n.sourceType?.replace(/_/g, ' ') || (raw.includes('GITLAB') ? 'GitLab CI' : 'Jenkins'),
-        badgeClass: 'git-badge-fail',
-        deepLinkPath: n.pipelineRunId ? `/pipelines/${n.pipelineRunId}` : '/pipelines',
-        deepLinkLabel: n.pipelineRunId ? 'Inspect Pipeline Run →' : 'Open Pipelines →',
-        icon: <GitBranch className="h-3.5 w-3.5" />,
-      };
-    }
-    return {
-      tab: 'cicd',
-      label: n.sourceType?.replace(/_/g, ' ') || 'CI/CD',
-      badgeClass: 'git-badge-fail',
-      deepLinkPath: n.pipelineRunId ? `/github?tab=actions&runId=${n.pipelineRunId}` : '/github',
-      deepLinkLabel: n.pipelineRunId ? 'Inspect Workflow Logs →' : 'Open GitHub Activity →',
-      icon: <GitBranch className="h-3.5 w-3.5" />,
-    };
-  };
-  const kubernetesMeta = (): ToolMeta => ({
-    tab: 'kubernetes',
-    label: 'Kubernetes',
-    badgeClass: 'git-badge-fail',
-    deepLinkPath: '/kubernetes',
-    deepLinkLabel: 'Open Kubernetes Workloads →',
-    icon: <Server className="h-3.5 w-3.5" />,
-  });
-  const dockerMeta = (): ToolMeta => ({
-    tab: 'docker',
-    label: 'Docker',
-    badgeClass: 'git-badge-warn',
-    deepLinkPath: '/docker',
-    deepLinkLabel: 'Open Docker Containers →',
-    icon: <Box className="h-3.5 w-3.5" />,
-  });
-  const blackboxMeta = (): ToolMeta => ({
-    tab: 'blackbox',
-    label: 'Blackbox Probe',
-    badgeClass: 'git-badge-warn',
-    deepLinkPath: '/blackbox',
-    deepLinkLabel: 'Open Blackbox Probes →',
-    icon: <Globe className="h-3.5 w-3.5" />,
-  });
-  const deploymentMeta = (): ToolMeta => {
-    const isFailed = raw.includes('FAIL') || raw.includes('ERROR');
-    return {
-      tab: 'deployments',
-      label: 'Deployment',
-      badgeClass: isFailed ? 'git-badge-fail' : 'git-badge-pass',
-      deepLinkPath: '/deployments',
-      deepLinkLabel: 'Open Deployments →',
-      icon: <Rocket className="h-3.5 w-3.5" />,
-    };
-  };
-  const metricsMeta = (label = 'Prometheus'): ToolMeta => ({
-    tab: 'metrics',
-    label,
-    badgeClass: 'bg-amber-500/10 text-amber-700 dark:text-amber-300',
-    deepLinkPath: n.projectId ? '/operations?project=' + n.projectId : '/operations',
-    deepLinkLabel: 'Inspect metric context →',
-    icon: <Activity className="h-4 w-4" />,
-  });
-  const logsMeta = (isIncident: boolean): ToolMeta => ({
-    tab: 'logs',
-    label: n.sourceType?.replace(/_/g, ' ') || 'Logs & Alerts',
-    badgeClass: raw.includes('RESOLVED') || raw.includes('SUCCESS') ? 'git-badge-pass' : 'git-badge-warn',
-    deepLinkPath: isIncident ? '/incidents' : '/logs',
-    deepLinkLabel: isIncident ? 'Open Incident Management →' : 'Open System Logs →',
-    icon: <FileText className="h-3.5 w-3.5" />,
-  });
-
-  // Recognized sourceType decides both tab and destination regardless of message wording.
-  switch (source) {
-    case 'PROMETHEUS':
-      return metricsMeta('Prometheus');
-    case 'ANOMALY':
-      return metricsMeta('Metric Anomaly');
-    case 'SLO':
-      return metricsMeta('SLO');
-    case 'CAPACITY_COST':
-      return metricsMeta('Capacity & Cost');
-    case 'GITHUB_ACTIONS':
-    case 'GITHUB':
-    case 'GITLAB':
-    case 'GITLAB_CI':
-    case 'JENKINS':
-    case 'PULL_REQUEST':
-      return cicdMeta();
-    case 'KUBERNETES':
-      return kubernetesMeta();
-    case 'DOCKER':
-      return dockerMeta();
-    case 'BLACKBOX':
-      return blackboxMeta();
-    case 'DEPLOYMENT':
-      return deploymentMeta();
-    case 'SYSTEM_LOGS':
-      return logsMeta(false);
-    case 'INCIDENT':
-      return logsMeta(true);
-    default:
-      break;
+function renderToolIcon(iconKey: NotificationToolIconKey): React.ReactNode {
+  switch (iconKey) {
+    case 'cicd':
+      return <GitBranch className="h-3.5 w-3.5" />;
+    case 'kubernetes':
+      return <Server className="h-3.5 w-3.5" />;
+    case 'docker':
+      return <Box className="h-3.5 w-3.5" />;
+    case 'blackbox':
+      return <Globe className="h-3.5 w-3.5" />;
+    case 'deployments':
+      return <Rocket className="h-3.5 w-3.5" />;
+    case 'metrics':
+      return <Activity className="h-4 w-4" />;
+    case 'logs':
+      return <FileText className="h-3.5 w-3.5" />;
   }
-
-  // Legacy inference when sourceType is missing or unknown.
-  if (type === 'METRIC_ANOMALY') {
-    return metricsMeta('Prometheus');
-  }
-  if (
-    raw.includes('GITHUB') ||
-    raw.includes('PIPELINE') ||
-    raw.includes('JENKINS') ||
-    raw.includes('GITLAB') ||
-    raw.includes('PULL_REQUEST') ||
-    n.pipelineRunId != null
-  ) {
-    return cicdMeta();
-  }
-  if (raw.includes('KUBE') || raw.includes('POD') || raw.includes('CRASHLOOP') || raw.includes('K8S')) {
-    return kubernetesMeta();
-  }
-  if (raw.includes('DOCKER') || raw.includes('CONTAINER')) {
-    return dockerMeta();
-  }
-  if (raw.includes('BLACKBOX') || raw.includes('PROBE') || raw.includes('TLS') || raw.includes('HTTP 5')) {
-    return blackboxMeta();
-  }
-  if (raw.includes('DEPLOY')) {
-    return deploymentMeta();
-  }
-  return logsMeta(raw.includes('INCIDENT'));
 }
 
 export const NotificationCenter: React.FC = () => {
-  const { currentProjectId } = useProject();
-
-  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState('');
+  const { currentProject, currentProjectId } = useProject();
+  const userId = useOptionalNotificationUserId();
 
   const [activeTab, setActiveTab] = useState<ToolTab>('all');
   const [groupByIncident, setGroupByIncident] = useState(true);
   const [unreadOnly, setUnreadOnly] = useState(false);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [searchInput, setSearchInput] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [selectedQueueId, setSelectedQueueId] = useState<number | null>(null);
+  const [activeGroupMemberId, setActiveGroupMemberId] = useState<number | null>(null);
   const [analyzingId, setAnalyzingId] = useState<number | null>(null);
-  const hasLoadedRef = useRef(false);
-  const fetchSeqRef = useRef(0);
-  const analyzedTimestampsRef = useRef<Map<number, number>>(new Map());
+  const [actionError, setActionError] = useState('');
+  const [manualRefreshing, setManualRefreshing] = useState(false);
 
-  const fetchNotifications = useCallback(async (isManual = false) => {
-    const seq = ++fetchSeqRef.current;
-    const startedAt = Date.now();
-    if (isManual) setRefreshing(true);
-    try {
-      const data = await api.getNotifications();
-      if (seq !== fetchSeqRef.current) return;
-      hasLoadedRef.current = true;
-      setNotifications((prev) => {
-        const prevById = new Map(prev.map((n) => [n.notificationId, n]));
-        return data.map((item) => {
-          const analyzedAt = analyzedTimestampsRef.current.get(item.notificationId);
-          if (analyzedAt && analyzedAt >= startedAt) {
-            return prevById.get(item.notificationId) ?? item;
-          }
-          return item;
-        });
-      });
-      setError('');
-    } catch (err) {
-      if (seq !== fetchSeqRef.current) return;
-      if (isManual || !hasLoadedRef.current) {
-        setError(errorMessage(err, 'Could not fetch notifications. Check connection.'));
-      }
-    } finally {
-      if (seq === fetchSeqRef.current) {
-        setLoading(false);
-        setRefreshing(false);
-      }
-    }
-  }, []);
+  const listRef = useRef<HTMLDivElement | null>(null);
+  const pendingScrollTopRef = useRef<number | null>(null);
+  const scopeVersionRef = useRef(0);
+  const activeProjectIdRef = useRef<number | null>(currentProjectId);
+  const activeUserIdRef = useRef<number | null>(userId);
+
+  // Debounce server-side search by ~300ms.
+  useEffect(() => {
+    const trimmed = searchInput.trim();
+    if (trimmed === debouncedSearch) return;
+    const timer = setTimeout(() => {
+      setDebouncedSearch(trimmed);
+    }, SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [searchInput, debouncedSearch]);
+
+  const filterResetKey = `${userId ?? 'anon'}|${currentProjectId ?? 'all'}|${activeTab}|${unreadOnly ? '1' : '0'}|${debouncedSearch}|${groupByIncident ? '1' : '0'}`;
 
   useEffect(() => {
-    fetchNotifications();
-    const interval = setInterval(() => {
-      if (typeof document === 'undefined' || !document.hidden) {
-        fetchNotifications(false);
-      }
-    }, 15000);
-    return () => clearInterval(interval);
-  }, [fetchNotifications]);
+    if (activeProjectIdRef.current !== currentProjectId || activeUserIdRef.current !== userId) {
+      activeProjectIdRef.current = currentProjectId;
+      activeUserIdRef.current = userId;
+      scopeVersionRef.current += 1;
+      setAnalyzingId(null);
+      setActionError('');
+      setManualRefreshing(false);
+    }
+  }, [currentProjectId, userId]);
 
-  const handleMarkRead = async (id: number) => {
+  useEffect(() => {
+    setSelectedQueueId(null);
+    setActiveGroupMemberId(null);
+    setActionError('');
+    pendingScrollTopRef.current = null;
+    if (listRef.current) {
+      listRef.current.scrollTop = 0;
+    }
+  }, [filterResetKey]);
+
+  const summaryQuery = useNotificationSummary(currentProjectId, {
+    refetchInterval: 15_000,
+  });
+
+  const feed = useNotificationFeed({
+    projectId: currentProjectId,
+    limit: NOTIFICATION_DEFAULT_PAGE_SIZE,
+    unreadOnly,
+    tool: activeTab,
+    search: debouncedSearch,
+    groupByIncident,
+    refetchInterval: 15_000,
+  });
+
+  const markReadMutation = useMarkNotificationReadMutation();
+  const markAllReadMutation = useMarkAllNotificationsReadMutation();
+  const analyzeMutation = useAnalyzeNotificationMutation();
+
+  // Preserve scroll position when appending older pages via Load more.
+  useLayoutEffect(() => {
+    if (pendingScrollTopRef.current != null && listRef.current) {
+      listRef.current.scrollTop = pendingScrollTopRef.current;
+      pendingScrollTopRef.current = null;
+    }
+  }, [feed.items.length]);
+
+  // Keep selection anchored on an existing row during refreshes; select first row when empty/reset.
+  useEffect(() => {
+    if (feed.items.length === 0) {
+      setSelectedQueueId(null);
+      setActiveGroupMemberId(null);
+      return;
+    }
+    if (
+      selectedQueueId == null ||
+      !feed.items.some((item) => item.notificationId === selectedQueueId)
+    ) {
+      setSelectedQueueId(feed.items[0].notificationId);
+      setActiveGroupMemberId(null);
+    }
+  }, [feed.items, selectedQueueId]);
+
+  const selectedQueueItem: NotificationItemDto | null = useMemo(() => {
+    if (feed.items.length === 0) return null;
+    return (
+      feed.items.find((item) => item.notificationId === selectedQueueId) ??
+      feed.items[0]
+    );
+  }, [feed.items, selectedQueueId]);
+
+  const isGroupedSelected = Boolean(
+    groupByIncident &&
+      selectedQueueItem &&
+      selectedQueueItem.projectId != null &&
+      selectedQueueItem.incidentId != null &&
+      (selectedQueueItem.groupCount ?? 1) > 1,
+  );
+
+  const groupFeed = useIncidentGroupNotifications({
+    projectId: isGroupedSelected ? (selectedQueueItem?.projectId ?? null) : null,
+    incidentId: isGroupedSelected ? (selectedQueueItem?.incidentId ?? null) : null,
+    limit: NOTIFICATION_DEFAULT_PAGE_SIZE,
+    unreadOnly,
+    tool: activeTab,
+    search: debouncedSearch,
+    enabled: isGroupedSelected,
+  });
+
+  const activeGroupMembers = useMemo(() => {
+    if (!selectedQueueItem) return [];
+    if (!isGroupedSelected) return [selectedQueueItem];
+    if (groupFeed.items.length === 0) return [selectedQueueItem];
+    return groupFeed.items;
+  }, [selectedQueueItem, isGroupedSelected, groupFeed.items]);
+
+  const selected: NotificationItemDto | null = useMemo(() => {
+    if (!selectedQueueItem) return null;
+    if (!isGroupedSelected || activeGroupMemberId == null) return selectedQueueItem;
+    return (
+      activeGroupMembers.find((item) => item.notificationId === activeGroupMemberId) ??
+      selectedQueueItem
+    );
+  }, [selectedQueueItem, isGroupedSelected, activeGroupMemberId, activeGroupMembers]);
+
+  const summary = summaryQuery.data;
+  const tabCounts: Record<ToolTab, number> = useMemo(
+    () => ({
+      all: summary?.totalCount ?? 0,
+      cicd: summary?.toolCounts?.cicd ?? 0,
+      kubernetes: summary?.toolCounts?.kubernetes ?? 0,
+      docker: summary?.toolCounts?.docker ?? 0,
+      blackbox: summary?.toolCounts?.blackbox ?? 0,
+      logs: summary?.toolCounts?.logs ?? 0,
+      deployments: summary?.toolCounts?.deployments ?? 0,
+      metrics: summary?.toolCounts?.metrics ?? 0,
+    }),
+    [summary],
+  );
+  const unreadCount = summary?.unreadCount ?? 0;
+
+  const markAllScopeLabel =
+    currentProjectId != null
+      ? `${currentProject?.name ?? currentProject?.projectName ?? `project #${currentProjectId}`} + global`
+      : 'all authorized';
+
+  const handleRefresh = async () => {
+    setManualRefreshing(true);
+    setActionError('');
     try {
-      await api.markNotificationRead(id);
-      setNotifications((prev) =>
-        prev.map((n) => (n.notificationId === id ? { ...n, read: true } : n)),
-      );
+      await Promise.all([summaryQuery.refetch(), feed.refetch()]);
+    } finally {
+      setManualRefreshing(false);
+    }
+  };
+
+  const handleLoadMore = async () => {
+    if (listRef.current) {
+      pendingScrollTopRef.current = listRef.current.scrollTop;
+    }
+    await feed.loadMore();
+  };
+
+  const handleMarkRead = async (item: NotificationItemDto) => {
+    const scopeVersion = scopeVersionRef.current;
+    const reqProjectId = currentProjectId;
+    const reqUserId = userId;
+    setActionError('');
+    try {
+      await markReadMutation.mutateAsync({
+        notificationId: item.notificationId,
+        projectId: reqProjectId,
+        knownItem: item,
+      });
     } catch (err) {
-      setError(errorMessage(err, 'Failed to update notification'));
+      if (
+        scopeVersion === scopeVersionRef.current &&
+        reqProjectId === activeProjectIdRef.current &&
+        reqUserId === activeUserIdRef.current
+      ) {
+        setActionError(errorMessage(err, 'Failed to update notification'));
+      }
     }
   };
 
   const handleMarkAllRead = async () => {
+    const scopeVersion = scopeVersionRef.current;
+    const reqProjectId = currentProjectId;
+    const reqUserId = userId;
+    setActionError('');
     try {
-      await api.markAllNotificationsRead();
-      setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+      await markAllReadMutation.mutateAsync({ projectId: reqProjectId });
     } catch (err) {
-      setError(errorMessage(err, 'Failed to mark all as read'));
+      if (
+        scopeVersion === scopeVersionRef.current &&
+        reqProjectId === activeProjectIdRef.current &&
+        reqUserId === activeUserIdRef.current
+      ) {
+        setActionError(errorMessage(err, 'Failed to mark all as read'));
+      }
     }
   };
 
   const handleAnalyzeNotification = async (id: number) => {
+    const scopeVersion = scopeVersionRef.current;
+    const reqProjectId = currentProjectId;
+    const reqUserId = userId;
     setAnalyzingId(id);
+    setActionError('');
     try {
-      const updated = await api.analyzeNotification(id);
-      analyzedTimestampsRef.current.set(id, Date.now());
-      setNotifications((prev) =>
-        prev.map((n) => (n.notificationId === id ? updated : n)),
-      );
-      setError('');
+      await analyzeMutation.mutateAsync({
+        notificationId: id,
+        projectId: reqProjectId,
+      });
     } catch (err) {
-      setError(errorMessage(err, 'AI analysis unavailable for this alert right now.'));
+      if (
+        scopeVersion === scopeVersionRef.current &&
+        reqProjectId === activeProjectIdRef.current &&
+        reqUserId === activeUserIdRef.current
+      ) {
+        setActionError(errorMessage(err, 'AI analysis unavailable for this alert right now.'));
+      }
     } finally {
-      setAnalyzingId(null);
+      if (
+        scopeVersion === scopeVersionRef.current &&
+        reqProjectId === activeProjectIdRef.current &&
+        reqUserId === activeUserIdRef.current
+      ) {
+        setAnalyzingId((current) => (current === id ? null : current));
+      }
     }
   };
 
-  const scopedNotifications = useMemo(() => {
-    if (currentProjectId == null) return notifications;
-    return notifications.filter((n) => n.projectId == null || n.projectId === currentProjectId);
-  }, [notifications, currentProjectId]);
-
-  const tabCounts = useMemo(() => {
-    const counts: Record<ToolTab, number> = {
-      all: scopedNotifications.length,
-      cicd: 0,
-      kubernetes: 0,
-      docker: 0,
-      blackbox: 0,
-      logs: 0,
-      deployments: 0,
-      metrics: 0,
-    };
-    scopedNotifications.forEach((n) => {
-      counts[classifyTool(n).tab] += 1;
-    });
-    return counts;
-  }, [scopedNotifications]);
-
-  const filteredNotifications = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    return scopedNotifications.filter((n) => {
-      if (unreadOnly && n.read) return false;
-      if (activeTab !== 'all' && classifyTool(n).tab !== activeTab) return false;
-      if (!q) return true;
-      return `${n.title ?? ''} ${n.message ?? ''} ${n.sourceType ?? ''} ${n.aiExplanation ?? ''} ${n.aiRemediation ?? ''}`
-        .toLowerCase()
-        .includes(q);
-    });
-  }, [scopedNotifications, unreadOnly, activeTab, searchQuery]);
-
-  useEffect(() => {
-    if (filteredNotifications.length === 0) {
-      setSelectedId(null);
-      return;
-    }
-    if (!selectedId || !filteredNotifications.some((n) => n.notificationId === selectedId)) {
-      setSelectedId(filteredNotifications[0].notificationId);
-    }
-  }, [filteredNotifications, selectedId]);
-
-  const selected = useMemo(
-    () => filteredNotifications.find((n) => n.notificationId === selectedId) ?? null,
-    [filteredNotifications, selectedId],
-  );
-
-  // Only combine records when the server explicitly linked them to the same project incident.
-  const groups = useMemo(() => {
-    const result = new Map<string, NotificationItem[]>();
-    for (const n of filteredNotifications) {
-      const key = groupByIncident && n.projectId && n.incidentId
-        ? `incident-${n.projectId}-${n.incidentId}` : `notice-${n.notificationId}`;
-      const group = result.get(key);
-      if (group) group.push(n);
-      else result.set(key, [n]);
-    }
-    return [...result.values()];
-  }, [filteredNotifications, groupByIncident]);
-  const selectedGroup = groups.find(group => group.some(n => n.notificationId === selectedId));
-
-  const unreadCount = scopedNotifications.filter((n) => !n.read).length;
+  const handleResetFilters = () => {
+    setUnreadOnly(false);
+    setActiveTab('all');
+    setSearchInput('');
+    setDebouncedSearch('');
+  };
 
   const toolTabs: { key: ToolTab; label: string; icon: React.ReactNode }[] = [
     { key: 'all', label: 'All Alerts', icon: <Bell className="h-3.5 w-3.5" /> },
@@ -356,7 +331,44 @@ export const NotificationCenter: React.FC = () => {
     { key: 'deployments', label: 'Deployments', icon: <Rocket className="h-3.5 w-3.5" /> },
   ];
 
+  const feedAuthError = isAuthorizationError(feed.error);
+  const summaryAuthError = isAuthorizationError(summaryQuery.error);
+  const hasAuthError = feedAuthError || summaryAuthError;
+  const authErrorObject = feedAuthError ? feed.error : summaryQuery.error;
+  const authErrorStatus = getNotificationErrorStatus(authErrorObject);
+
+  useEffect(() => {
+    if (hasAuthError) {
+      setSelectedQueueId(null);
+      setActiveGroupMemberId(null);
+      setAnalyzingId(null);
+      setActionError('');
+    }
+  }, [hasAuthError]);
+
+  const feedErrorMessage = feed.isError
+    ? errorMessage(
+        feed.error,
+        feedAuthError
+          ? 'You do not have access to this project.'
+          : 'Could not fetch notifications. Check connection.',
+      )
+    : '';
+  const summaryErrorMessage = summaryQuery.isError
+    ? errorMessage(
+        summaryQuery.error,
+        summaryAuthError
+          ? 'You do not have access to this project.'
+          : 'Could not refresh notification counts.',
+      )
+    : '';
+  const bannerError =
+    actionError ||
+    (feed.items.length > 0 ? feedErrorMessage : '') ||
+    (!feed.isError && summaryQuery.isError ? summaryErrorMessage : '');
   const selectedMeta = selected ? classifyTool(selected) : null;
+  const hasFilters = Boolean(unreadOnly || activeTab !== 'all' || searchInput.trim() || debouncedSearch);
+  const showRefreshing = manualRefreshing || (feed.isRefetching && !feed.isLoading);
 
   return (
     <SidebarLayout>
@@ -384,32 +396,37 @@ export const NotificationCenter: React.FC = () => {
                 <button
                   type="button"
                   onClick={handleMarkAllRead}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-op-border bg-op-surface px-3.5 py-2 text-xs font-semibold text-op-fg hover:bg-op-raised transition-colors"
+                  disabled={markAllReadMutation.isPending}
+                  title={`Marks all unread alerts in ${markAllScopeLabel} as read, across search, tab filters, and unloaded pages`}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-op-border bg-op-surface px-3.5 py-2 text-xs font-semibold text-op-fg hover:bg-op-raised transition-colors disabled:opacity-50"
                 >
                   <CheckCheck className="h-3.5 w-3.5 text-op-sage" />
-                  <span>Mark all read ({unreadCount})</span>
+                  <span>Mark all read: {markAllScopeLabel} ({unreadCount})</span>
                 </button>
               )}
               <button
                 type="button"
-                onClick={() => fetchNotifications(true)}
-                disabled={refreshing}
+                onClick={handleRefresh}
+                disabled={manualRefreshing}
                 className="github-sync-button px-4 py-2 bg-op-accent hover:bg-op-accent-hover text-op-accent-fg text-xs font-semibold rounded-xl transition-colors flex items-center gap-2 disabled:opacity-50"
               >
-                <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+                <RefreshCw className={`w-3.5 h-3.5 ${showRefreshing ? 'animate-spin' : ''}`} />
                 <span>Refresh</span>
               </button>
             </div>
           </header>
 
           <div className="github-activity-content">
-            {error && (
-              <div className="github-activity-alert p-3.5 git-badge-fail rounded-xl flex items-center justify-between gap-3 text-xs font-medium">
-                <div className="flex items-center gap-2">
+            {bannerError && (
+              <div
+                role="alert"
+                className="github-activity-alert p-3.5 git-badge-fail rounded-xl flex items-center justify-between gap-3 text-xs font-medium"
+              >
+                <div className="flex items-center gap-2 min-w-0">
                   <AlertCircle className="w-4 h-4 shrink-0" />
-                  <span>{error}</span>
+                  <span className="break-words">{bannerError}</span>
                 </div>
-                <button type="button" onClick={() => fetchNotifications(true)} className="font-semibold underline">
+                <button type="button" onClick={handleRefresh} className="font-semibold underline shrink-0">
                   Retry
                 </button>
               </div>
@@ -436,7 +453,7 @@ export const NotificationCenter: React.FC = () => {
                   ))}
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2 pb-2">
+                <div className="flex flex-wrap items-center gap-2 pb-2 w-full sm:w-auto">
                   <button
                     type="button"
                     onClick={() => setUnreadOnly((v) => !v)}
@@ -450,31 +467,70 @@ export const NotificationCenter: React.FC = () => {
                     <span>Unread ({unreadCount})</span>
                   </button>
 
-                  <button type="button" aria-pressed={groupByIncident} onClick={() => setGroupByIncident(v => !v)}
-                    className="rounded-lg border border-op-border px-3 py-1.5 text-xs font-medium">
+                  <button
+                    type="button"
+                    aria-pressed={groupByIncident}
+                    onClick={() => setGroupByIncident((v) => !v)}
+                    className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
+                      groupByIncident
+                        ? 'border-op-sage bg-op-sage-soft text-op-sage'
+                        : 'border-op-border bg-op-surface text-op-muted hover:text-op-fg'
+                    }`}
+                  >
                     {groupByIncident ? 'Grouped by incident' : 'Group by incident'}
                   </button>
-                  <div className="relative">
+
+                  <div className="relative flex-1 sm:flex-initial min-w-0">
                     <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-op-muted" />
                     <input
                       type="text"
                       aria-label="Search notifications"
-                      value={searchQuery}
-                      onChange={(e) => setSearchQuery(e.target.value)}
+                      value={searchInput}
+                      onChange={(e) => setSearchInput(e.target.value)}
                       placeholder="Search alerts, error cause, rescue..."
-                      className="w-56 sm:w-64 rounded-lg border border-op-border bg-op-surface py-1.5 pl-8 pr-3 text-xs text-op-fg placeholder:text-op-subtle outline-none focus:border-op-border-strong"
+                      className="w-full sm:w-64 rounded-lg border border-op-border bg-op-surface py-1.5 pl-8 pr-3 text-xs text-op-fg placeholder:text-op-subtle outline-none focus:border-op-border-strong"
                     />
                   </div>
                 </div>
               </div>
 
               {/* Split-Pane Error & AI Rescue Workbench */}
-              {loading && notifications.length === 0 ? (
-                <div className="github-activity-loading">
+              {feed.isLoading && feed.items.length === 0 ? (
+                <div className="github-activity-loading" role="status" aria-live="polite">
                   <span />
                   <span>Loading unified alert feed...</span>
                 </div>
-              ) : filteredNotifications.length === 0 ? (
+              ) : feed.isError && feed.items.length === 0 ? (
+                <div className="github-empty-state" role="alert">
+                  <div className="github-empty-art" aria-hidden="true">
+                    <AlertCircle className="h-6 w-6 text-rose-500" />
+                  </div>
+                  <span className="github-empty-kicker">
+                    {hasAuthError
+                      ? authErrorStatus === 401
+                        ? 'Authentication required'
+                        : 'Access denied'
+                      : 'Connection error'}
+                  </span>
+                  <h3>
+                    {hasAuthError
+                      ? authErrorStatus === 401
+                        ? 'Session expired'
+                        : 'Access to this project was revoked'
+                      : 'Unable to load notifications'}
+                  </h3>
+                  <p>{feedErrorMessage || summaryErrorMessage}</p>
+                  <div className="mt-2 flex flex-wrap items-center justify-center gap-2.5">
+                    <button
+                      type="button"
+                      onClick={handleRefresh}
+                      className="github-empty-action"
+                    >
+                      Retry
+                    </button>
+                  </div>
+                </div>
+              ) : feed.items.length === 0 ? (
                 <div className="github-empty-state">
                   <div className="github-empty-art" aria-hidden="true">
                     <Bell className="h-6 w-6" />
@@ -485,14 +541,10 @@ export const NotificationCenter: React.FC = () => {
                     Errors from GitHub Actions, Kubernetes workloads, Docker containers, Blackbox probes, and deployments route here automatically with AI root-cause and rescue analysis.
                   </p>
                   <div className="mt-2 flex flex-wrap items-center justify-center gap-2.5">
-                    {(unreadOnly || activeTab !== 'all' || searchQuery) ? (
+                    {hasFilters ? (
                       <button
                         type="button"
-                        onClick={() => {
-                          setUnreadOnly(false);
-                          setActiveTab('all');
-                          setSearchQuery('');
-                        }}
+                        onClick={handleResetFilters}
                         className="github-empty-action"
                       >
                         Reset filters
@@ -511,30 +563,74 @@ export const NotificationCenter: React.FC = () => {
                 </div>
               ) : (
                 <div className="git-workbench-shell">
-                  {/* Left: Notification Queue */}
-                  <div className="git-workbench-list" role="list" aria-label="Notifications queue">
-                    {groups.map(group => {
-                      const n = group[0];
+                  {/* Left: Paginated Notification Queue */}
+                  <div
+                    ref={listRef}
+                    className="git-workbench-list flex flex-col"
+                    role="list"
+                    aria-label="Notifications queue"
+                  >
+                    {(feed.hasGap || feed.gapError) && (
+                      <div
+                        role="status"
+                        className="border-b border-op-border bg-op-raised/60 px-3 py-2 text-[11px] text-op-muted space-y-1.5"
+                      >
+                        <p className="leading-snug">
+                          {feed.gapError
+                            ? feed.gapError
+                            : 'Many newer alerts arrived; some older alerts between sections are not loaded yet.'}
+                        </p>
+                        <div className="flex flex-wrap items-center gap-2">
+                          {feed.hasGap && (
+                            <button
+                              type="button"
+                              onClick={() => void feed.loadGap()}
+                              disabled={feed.isBridging}
+                              className="font-semibold text-op-fg underline disabled:opacity-50"
+                            >
+                              {feed.isBridging ? 'Loading missing alerts...' : 'Load missing alerts'}
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => void feed.resetToLatest()}
+                            className="font-semibold text-op-sage underline"
+                          >
+                            Show latest
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                    {feed.items.map((n) => {
                       const meta = classifyTool(n);
-                      const isSelected = group === selectedGroup;
+                      const isSelected = selectedQueueItem?.notificationId === n.notificationId;
                       const hasAi = Boolean(n.aiExplanation || n.aiRemediation);
+                      const groupCount = n.groupCount ?? 1;
+                      const showUnreadDot = groupByIncident
+                        ? Boolean(n.groupHasUnread ?? !n.read)
+                        : !n.read;
 
                       return (
                         <button
                           key={n.notificationId}
                           type="button"
-                          onClick={() => setSelectedId(n.notificationId)}
+                          onClick={() => {
+                            setSelectedQueueId(n.notificationId);
+                            setActiveGroupMemberId(null);
+                          }}
                           data-selected={isSelected}
                           className="git-workbench-row"
                         >
                           <div className="flex w-full items-center justify-between gap-2">
                             <span className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase ${meta.badgeClass}`}>
-                              {meta.icon}
+                              {renderToolIcon(meta.iconKey)}
                               <span>{meta.label}</span>
                             </span>
                             <span className="flex items-center gap-1.5 text-[10.5px] text-op-subtle shrink-0">
-                              {group.length > 1 && <span>{group.length} linked</span>}
-                              {group.some(item => !item.read) && (
+                              {groupByIncident && groupCount > 1 && (
+                                <span>{groupCount} linked</span>
+                              )}
+                              {showUnreadDot && (
                                 <span className="h-1.5 w-1.5 rounded-full bg-rose-500" title="Unread" />
                               )}
                               <span>{new Date(n.createdAt).toLocaleDateString()}</span>
@@ -561,27 +657,95 @@ export const NotificationCenter: React.FC = () => {
                         </button>
                       );
                     })}
+
+                    <div className="mt-auto border-t border-op-border p-3 space-y-2 bg-op-surface">
+                      <div className="text-[11px] text-op-subtle text-center">
+                        Showing {feed.items.length} loaded
+                        {!unreadOnly && activeTab === 'all' && !debouncedSearch && !groupByIncident && summary
+                          ? ` of ${summary.totalCount}`
+                          : ''}
+                      </div>
+                      {feed.loadMoreError && (
+                        <div className="text-[11px] text-rose-500 text-center" role="alert">
+                          {feed.loadMoreError}
+                        </div>
+                      )}
+                      {feed.hasMore && (
+                        <button
+                          type="button"
+                          onClick={handleLoadMore}
+                          disabled={feed.isLoadingMore}
+                          aria-busy={feed.isLoadingMore}
+                          aria-label="Load more notifications"
+                          className="w-full rounded-lg border border-op-border bg-op-raised px-3 py-2 text-xs font-semibold text-op-fg hover:border-op-border-strong transition-colors disabled:opacity-50"
+                        >
+                          {feed.isLoadingMore ? 'Loading older alerts...' : feed.loadMoreError ? 'Retry loading more' : 'Load more'}
+                        </button>
+                      )}
+                    </div>
                   </div>
 
                   {/* Right: Dedicated Error Context & AI Rescue Panel */}
                   {selected && selectedMeta && (
                     <div className="p-5 sm:p-6 space-y-5 min-w-0">
-                      {selectedGroup && selectedGroup.length > 1 && (
-                        <label className="block text-xs font-semibold">Incident #{selected.incidentId} · {selectedGroup.length} linked notifications
-                          <select className="mt-2 block w-full rounded-lg border border-op-border bg-op-surface p-2"
-                            value={selected.notificationId} onChange={e => setSelectedId(Number(e.target.value))}>
-                            {selectedGroup.map(item => <option key={item.notificationId} value={item.notificationId}>
-                              {new Date(item.createdAt).toLocaleString()} · {item.title || item.message}
-                            </option>)}
-                          </select>
-                        </label>
+                      {isGroupedSelected && selectedQueueItem && (
+                        <div className="space-y-2">
+                          <label className="block text-xs font-semibold text-op-fg">
+                            Incident #{selectedQueueItem.incidentId} · {selectedQueueItem.groupCount} linked notifications
+                            <select
+                              className="mt-2 block w-full rounded-lg border border-op-border bg-op-surface p-2 text-xs text-op-fg"
+                              value={selected.notificationId}
+                              onChange={(e) => setActiveGroupMemberId(Number(e.target.value))}
+                            >
+                              {activeGroupMembers.map((item) => (
+                                <option key={item.notificationId} value={item.notificationId}>
+                                  {new Date(item.createdAt).toLocaleString()} · {item.title || item.message}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                          {groupFeed.isLoading && (
+                            <p className="text-[11px] text-op-subtle" role="status">
+                              Loading linked incident alerts...
+                            </p>
+                          )}
+                          {groupFeed.isError && (
+                            <div className="flex items-center justify-between gap-2 text-[11px] text-rose-500" role="alert">
+                              <span>{errorMessage(groupFeed.error, 'Could not load incident alerts.')}</span>
+                              <button type="button" onClick={() => void groupFeed.refetch()} className="underline font-semibold">
+                                Retry
+                              </button>
+                            </div>
+                          )}
+                          {groupFeed.hasMore && (
+                            <button
+                              type="button"
+                              onClick={() => void groupFeed.loadMore()}
+                              disabled={groupFeed.isLoadingMore}
+                              aria-busy={groupFeed.isLoadingMore}
+                              className="inline-flex items-center gap-1.5 rounded-lg border border-op-border bg-op-surface px-3 py-1.5 text-[11px] font-semibold text-op-fg hover:bg-op-raised transition-colors disabled:opacity-50"
+                            >
+                              {groupFeed.isLoadingMore
+                                ? 'Loading incident alerts...'
+                                : groupFeed.loadMoreError
+                                ? 'Retry loading incident alerts'
+                                : 'Load more in incident'}
+                            </button>
+                          )}
+                          {groupFeed.loadMoreError && (
+                            <p className="text-[11px] text-rose-500" role="alert">
+                              {groupFeed.loadMoreError}
+                            </p>
+                          )}
+                        </div>
                       )}
+
                       {/* Header Strip */}
                       <div className="flex flex-wrap items-start justify-between gap-4 border-b border-op-border pb-4">
                         <div className="space-y-1.5 min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-2">
                             <span className={`inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-[10.5px] font-semibold uppercase ${selectedMeta.badgeClass}`}>
-                              {selectedMeta.icon}
+                              {renderToolIcon(selectedMeta.iconKey)}
                               <span>{selectedMeta.label}</span>
                             </span>
                             <span className="rounded-md border border-op-border bg-op-raised px-2 py-0.5 text-[10px] font-mono text-op-muted">
@@ -591,11 +755,11 @@ export const NotificationCenter: React.FC = () => {
                               {new Date(selected.createdAt).toLocaleString()}
                             </span>
                           </div>
-                          <h2 className="text-base sm:text-lg font-semibold text-op-fg leading-snug">
+                          <h2 className="text-base sm:text-lg font-semibold text-op-fg leading-snug break-words">
                             {selected.title || selected.message}
                           </h2>
                           {selected.title && selected.title !== selected.message && (
-                            <p className="text-xs text-op-muted leading-relaxed">{selected.message}</p>
+                            <p className="text-xs text-op-muted leading-relaxed break-words">{selected.message}</p>
                           )}
                         </div>
 
@@ -603,7 +767,7 @@ export const NotificationCenter: React.FC = () => {
                           {!selected.read && (
                             <button
                               type="button"
-                              onClick={() => handleMarkRead(selected.notificationId)}
+                              onClick={() => handleMarkRead(selected)}
                               className="inline-flex items-center gap-1.5 rounded-lg border border-op-border bg-op-surface px-3 py-1.5 text-xs font-medium text-op-fg hover:bg-op-raised transition-colors"
                             >
                               <Check className="h-3.5 w-3.5 text-op-sage" />
@@ -637,7 +801,7 @@ export const NotificationCenter: React.FC = () => {
                                 <AlertTriangle className="h-3.5 w-3.5" />
                                 <span>How the error occurred</span>
                               </div>
-                              <p className="text-xs sm:text-[13px] leading-relaxed text-op-fg whitespace-pre-wrap">
+                              <p className="text-xs sm:text-[13px] leading-relaxed text-op-fg whitespace-pre-wrap break-words">
                                 <RichInlineText text={selected.aiExplanation} />
                               </p>
                             </div>
@@ -649,7 +813,7 @@ export const NotificationCenter: React.FC = () => {
                                 <Wrench className="h-3.5 w-3.5" />
                                 <span>AI Rescue Plan · How to rectify it</span>
                               </div>
-                              <p className="text-xs sm:text-[13px] leading-relaxed text-op-fg whitespace-pre-wrap">
+                              <p className="text-xs sm:text-[13px] leading-relaxed text-op-fg whitespace-pre-wrap break-words">
                                 <RichInlineText text={selected.aiRemediation} />
                               </p>
                             </div>
@@ -678,21 +842,30 @@ export const NotificationCenter: React.FC = () => {
                         </div>
                       )}
 
-                      {selected.incidentId && selected.projectId && (
-                        <div className="flex flex-wrap items-center gap-3">
-                          <Link className="text-sm font-semibold underline" to={`/incidents?incident=${selected.incidentId}&project=${selected.projectId}`}>
-                            Investigate incident #{selected.incidentId} →
-                          </Link>
-                          <Link
-                            className="inline-flex items-center gap-1.5 rounded-lg border border-op-border bg-op-raised px-3 py-1.5 text-xs font-semibold text-op-fg hover:border-op-border-strong transition-colors"
-                            to={`/incidents?incident=${selected.incidentId}&project=${selected.projectId}&section=remediation`}
-                          >
-                            <Wrench className="h-3.5 w-3.5 text-op-sage" />
-                            <span>Open Guided Remediation →</span>
-                          </Link>
-                        </div>
+                      {(() => {
+                        const incidentPath = getIncidentInvestigationPath(selected);
+                        const remediationPath = getGuidedRemediationPath(selected);
+                        if (!incidentPath || !remediationPath) return null;
+                        return (
+                          <div className="flex flex-wrap items-center gap-3">
+                            <Link className="text-sm font-semibold underline" to={incidentPath}>
+                              Investigate incident #{selected.incidentId} →
+                            </Link>
+                            <Link
+                              className="inline-flex items-center gap-1.5 rounded-lg border border-op-border bg-op-raised px-3 py-1.5 text-xs font-semibold text-op-fg hover:border-op-border-strong transition-colors"
+                              to={remediationPath}
+                            >
+                              <Wrench className="h-3.5 w-3.5 text-op-sage" />
+                              <span>Open Guided Remediation →</span>
+                            </Link>
+                          </div>
+                        );
+                      })()}
+                      {selected.projectId && (
+                        <Link className="text-sm underline" to={'/operations?project=' + selected.projectId}>
+                          View project timeline →
+                        </Link>
                       )}
-                      {selected.projectId && <Link className="text-sm underline" to={'/operations?project=' + selected.projectId}>View project timeline →</Link>}
                       {/* Bottom Action Strip: Deep Link + Copilot */}
                       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-op-border pt-4">
                         <Link

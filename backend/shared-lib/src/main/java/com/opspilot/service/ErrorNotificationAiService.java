@@ -76,9 +76,10 @@ public class ErrorNotificationAiService {
     }
 
     /**
-     * Re-evaluates and persists AI analysis on an existing notification (used by Notification Center).
+     * Re-evaluates and populates AI analysis fields on an existing notification without saving it,
+     * allowing callers to persist only AI columns without racing with concurrent read-state writes.
      */
-    public NotificationEntity analyzeExisting(NotificationEntity notif) {
+    public NotificationEntity populateAnalysis(NotificationEntity notif) {
         if (notif == null) return null;
         String tool = normalizeSourceType(notif.getSourceType(), notif.getType(), notif.getMessage(), notif.getTitle());
         notif.setSourceType(tool);
@@ -89,7 +90,15 @@ public class ErrorNotificationAiService {
         notif.setAiExplanation(insight.howItOccurred());
         notif.setAiRemediation(insight.howToRectify());
         sanitizeColumns(notif);
-        return notificationRepository.save(notif);
+        return notif;
+    }
+
+    /**
+     * Re-evaluates and persists AI analysis on an existing notification (used by Notification Center).
+     */
+    public NotificationEntity analyzeExisting(NotificationEntity notif) {
+        if (notif == null) return null;
+        return notificationRepository.save(populateAnalysis(notif));
     }
 
     static String normalizeSourceType(String explicitSource, String type, String message, String context) {

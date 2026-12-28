@@ -1,17 +1,44 @@
 import React from 'react';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { act, render, screen, waitFor, fireEvent } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { GithubActivity } from './GithubActivity';
 import { api } from '../services/api';
+import { ProjectContext, type ProjectContextValue } from '../context/ProjectContext';
+import { ensureNotificationSyncUser, resetNotificationSyncState } from '../lib/notificationEvents';
+import { notificationKeys } from '../hooks/useNotifications';
+
+const mockSelectProject = vi.fn();
 
 vi.mock('../components/SidebarLayout', () => ({
   SidebarLayout: ({ children }: { children: React.ReactNode }) => <div data-testid="sidebar-layout">{children}</div>,
 }));
 
-vi.mock('../context/ProjectContext', () => ({
-  useProject: () => ({ currentProjectId: null, currentProject: null, selectProject: vi.fn() }),
-}));
+const renderGithub = (currentProjectId: number | null = null, queryClient?: QueryClient) => {
+  const client = queryClient ?? new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const value: ProjectContextValue = {
+    projects: [{ id: 1, projectName: 'OpsPilot', status: 'Active', createdAt: '2026-12-01T00:00:00Z' } as never],
+    projectsLoading: false,
+    projectsError: false,
+    currentProject: currentProjectId === 1 ? ({ id: 1, projectName: 'OpsPilot', status: 'Active', createdAt: '2026-12-01T00:00:00Z' } as never) : null,
+    currentProjectId,
+    selectProject: mockSelectProject,
+    refreshProjects: vi.fn().mockResolvedValue(undefined),
+  };
+  return {
+    client,
+    ...render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter>
+          <ProjectContext.Provider value={value}>
+            <GithubActivity />
+          </ProjectContext.Provider>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    ),
+  };
+};
 
 vi.mock('../services/api', () => ({
   api: {
@@ -21,6 +48,7 @@ vi.mock('../services/api', () => ({
     getPipelineRuns: vi.fn(),
     getAllDeployments: vi.fn(),
     getNotifications: vi.fn(),
+    getNotificationSummary: vi.fn(),
     syncAllGitHub: vi.fn(),
     analyzePipelineRun: vi.fn(),
     markNotificationRead: vi.fn(),
@@ -30,6 +58,8 @@ vi.mock('../services/api', () => ({
 describe('GithubActivity Page', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    resetNotificationSyncState();
+    ensureNotificationSyncUser(null);
     vi.mocked(api.getProjects).mockResolvedValue([
       { id: 1, projectName: 'OpsPilot', status: 'Active', createdAt: '2026-12-01T00:00:00Z' } as never,
     ]);
@@ -83,8 +113,11 @@ describe('GithubActivity Page', () => {
       },
     ]);
     vi.mocked(api.getAllDeployments).mockResolvedValue([]);
-    vi.mocked(api.getNotifications).mockResolvedValue([
-      {
+    vi.mocked(api.getNotificationSummary).mockResolvedValue({
+      totalCount: 1,
+      unreadCount: 1,
+      unreadAiCount: 1,
+      latestUnreadAiAlert: {
         notificationId: 501,
         type: 'PIPELINE_AI_DIAGNOSIS',
         title: 'AI Error Analysis · CI Build & Test (TEST_FAILURE)',
@@ -95,22 +128,15 @@ describe('GithubActivity Page', () => {
         read: false,
         createdAt: '2026-12-09T08:06:00Z',
       },
-    ]);
+      toolCounts: { cicd: 1, kubernetes: 0, docker: 0, blackbox: 0, logs: 0, deployments: 0, metrics: 0 },
+    });
   });
 
   it('renders GitHub Actions logs, AI error diagnosis, commits, and pull request tabs', async () => {
-    render(
-      <MemoryRouter>
-        <GithubActivity />
-      </MemoryRouter>
-    );
+    renderGithub();
 
-    await waitFor(() => {
-      expect(screen.getByText(/GitHub Activity & CI Intelligence/i)).toBeInTheDocument();
-    });
-
-    // Header links out to centralized Notification Center + Actions log inspector shows AI diagnosis
-    expect(screen.getByRole('link', { name: /1 AI Alert/i })).toHaveAttribute('href', '/notifications');
+    expect(await screen.findByRole('link', { name: /1 AI Alert/i })).toHaveAttribute('href', '/notifications');
+    expect(api.getNotifications).not.toHaveBeenCalled();
     expect(screen.getAllByText(/Automated test execution failed in Run Tests/i).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/Run the failing test suite locally/i).length).toBeGreaterThan(0);
     expect(screen.getByText(/Tests failed: expected 200 but was 401/i)).toBeInTheDocument();
@@ -134,17 +160,12 @@ describe('GithubActivity Page', () => {
       analyzed_failures: 1,
     });
 
-    render(
-      <MemoryRouter>
-        <GithubActivity />
-      </MemoryRouter>
-    );
+    renderGithub();
 
-    await waitFor(() => {
-      expect(screen.getByRole('button', { name: /Sync GitHub Activity/i })).toBeInTheDocument();
-    });
+    const syncBtn = await screen.findByRole('button', { name: /Sync GitHub Activity/i });
+    await screen.findByRole('link', { name: /1 AI Alert/i });
 
-    fireEvent.click(screen.getByRole('button', { name: /Sync GitHub Activity/i }));
+    fireEvent.click(syncBtn);
 
     await waitFor(() => {
       expect(api.syncAllGitHub).toHaveBeenCalledWith('ALL');
@@ -176,18 +197,13 @@ describe('GithubActivity Page', () => {
       },
     ]);
 
-    render(
-      <MemoryRouter>
-        <GithubActivity />
-      </MemoryRouter>
-    );
+    renderGithub();
 
-    await waitFor(() => {
-      expect(screen.getByRole('button', { name: /^Filter$/i })).toBeInTheDocument();
-    });
+    await screen.findByRole('button', { name: /^Filter$/i });
+    await screen.findByText('fix: main branch patch').catch(() => undefined);
 
     fireEvent.click(screen.getByRole('button', { name: /Commit Logs/i }));
-    expect(screen.getByText('fix: main branch patch')).toBeInTheDocument();
+    expect(await screen.findByText('fix: main branch patch')).toBeInTheDocument();
     expect(screen.getByText('feat: feature branch commit')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /^Filter$/i }));
@@ -198,5 +214,37 @@ describe('GithubActivity Page', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Reset/i }));
     expect(screen.getByText('feat: feature branch commit')).toBeInTheDocument();
+  });
+
+  it('uses summary.unreadAiCount scoped to active project, updates ProjectContext on dropdown change, and syncs via React Query', async () => {
+    const { client } = renderGithub(1);
+
+    await waitFor(() => {
+      expect(api.getNotificationSummary).toHaveBeenCalledWith(1, expect.any(AbortSignal));
+      expect(screen.getByRole('link', { name: /1 AI Alert/i })).toBeInTheDocument();
+    });
+    expect(api.getNotifications).not.toHaveBeenCalled();
+
+    // Wait for initial GithubActivity Promise.all data load to settle cleanly before switching state.
+    await screen.findByRole('button', { name: /Commit Logs/i });
+
+    act(() => {
+      client.setQueryData(notificationKeys.summary(null, 1), {
+        totalCount: 1,
+        unreadCount: 0,
+        unreadAiCount: 0,
+        latestUnreadAiAlert: null,
+        toolCounts: { cicd: 1, kubernetes: 0, docker: 0, blackbox: 0, logs: 0, deployments: 0, metrics: 0 },
+      });
+    });
+    await waitFor(() => {
+      expect(screen.queryByRole('link', { name: /1 AI Alert/i })).not.toBeInTheDocument();
+    });
+
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: '-1' } });
+    expect(mockSelectProject).toHaveBeenCalledWith(null);
+    await waitFor(() => {
+      expect(api.getNotificationSummary).toHaveBeenCalledWith(null, expect.any(AbortSignal));
+    });
   });
 });

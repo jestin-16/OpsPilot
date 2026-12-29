@@ -140,7 +140,7 @@ OpsPilot provides first-class native connectors with unified credential vaulting
 - **Multi-Domain Neural Classification & Seq2Seq Remediation**: `OpsPilot-NeuralTransformer-v2` (2-layer, 8-head Transformer with GELU activations and mean+max dual-pooling fusion across 15 failure categories) achieves **99.88% test accuracy** and **99.72% macro-F1** on **5,141 evaluation records** ([evaluation_report.json](ai-service/models/evaluation_report.json)), paired with `AIOpsSeq2SeqTransformer` for remediation guidance.
 - **Sub-Millisecond ONNX INT8 Quantization**: Quantized with dynamic INT8 precision (`2.44 MB`), running in **1.32 ms mean latency** (**756.6 req/s**, **1.51× speedup** vs PyTorch FP32 in [onnx_benchmark_report.json](ai-service/models/onnx_benchmark_report.json)).
 - **Continuous Learning & Drift Adaptation**: Built-in vocabulary drift detector (`/api/v1/ai/drift-check`, `retrain_job.py`) and safety-gated fine-tuning pipeline with replay buffer regularization.
-- **Phase 2 AIOps Modules (Steps 1–9 — see [phase.md](phase.md))**:
+- **Phase 2 AIOps Modules (Steps 1–9)**:
   - **Unified Notification Center & AI Error Mapping**: Tool-filtered inbox (`CI/CD`, `Kubernetes`, `Docker`, `Blackbox`, `Logs`, `Deployments`, `Metrics`) with inline root-cause explanation, rescue steps, and incident grouping.
   - **Intelligent Incident Analysis & Operational Timeline**: Automated 30-minute pre-incident investigation reports (`InvestigationService`), paginated project timeline, and read-only recovery verification.
   - **Deployment Intelligence & Pre-Deploy Risk Checks**: Itemized risk scoring (`0–100`), rollout strategy recommendations, and persisted pre-deploy check calibration.
